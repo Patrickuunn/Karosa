@@ -17,11 +17,19 @@ static func ensure() -> Workshop:
 	return workshop
 
 
-## Starts over from Day 1 with an empty cart and starting money.
+## Starts over from Day 1 with an empty cart and starting money, in the
+## current save slot. `tutorial` plays the first-day tour.
 ## (Singleplayer only. Multiplayer will not offer a restart.)
-static func new_game(days := Workshop.DEFAULT_DAYS) -> Workshop:
+static func new_game(days := Workshop.DEFAULT_DAYS, tutorial := false) -> Workshop:
 	chosen_days = days
 	workshop = Workshop.new(SlotGrid.new(load("res://data/chassis/starter.tres")), days)
+	workshop.tutorial_pending = tutorial
+	workshop.fresh_start = true
+	# Codes redeemed before there was any save go to the first new game.
+	var pending := Settings.take_pending_codes()
+	for code: String in pending:
+		workshop.money += int(pending[code])
+		workshop.redeemed.append(code)
 	grid = workshop.grid
 	world_state = {}
 	return workshop
@@ -38,11 +46,17 @@ static func reset() -> void:
 static func save(world := {}) -> bool:
 	if workshop == null:
 		return false
-	return SaveGame.write({"shop": workshop.to_dict(), "chosen_days": chosen_days, "world": world})
+	var ok := SaveGame.write({"shop": workshop.to_dict(), "chosen_days": chosen_days, "world": world})
+	if ok:
+		Settings.remember_slot(SaveGame.slot)
+	return ok
 
 
-## Loads the saved game into memory. Returns false if there is none.
-static func load_saved() -> bool:
+## Loads a saved game into memory (the current slot, or slot `n`).
+## Returns false if there is none.
+static func load_saved(n := -1) -> bool:
+	if n >= 0:
+		SaveGame.use_slot(n)
 	var data := SaveGame.read()
 	if data.is_empty() or not data.has("shop"):
 		return false
@@ -50,4 +64,5 @@ static func load_saved() -> bool:
 	grid = workshop.grid
 	chosen_days = int(data.get("chosen_days", workshop.parade_day))
 	world_state = data.get("world", {})
+	Settings.remember_slot(SaveGame.slot)
 	return true

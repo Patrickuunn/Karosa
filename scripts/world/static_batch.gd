@@ -217,6 +217,9 @@ func commit(parent: Node) -> void:
 		parent.add_child(node)
 	if body.get_child_count() > 0:
 		parent.add_child(body)
+	else:
+		# Nothing solid: free the unused body so it doesn't leak.
+		body.free()
 	_surfaces.clear()
 
 

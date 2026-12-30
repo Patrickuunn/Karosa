@@ -3,10 +3,10 @@
 ## Start here
 Continue my game **Karosa** (`Patrickuunn/Karosa`, branch `main`). Read this, then `.kiro/steering/` and the code before changing anything. Where this file and the code disagree, the code is right. Don't rebuild what exists. Ask me what to work on if I haven't said.
 
-PR #11 (trisikad update) was open when this was written. Check whether it is merged before branching. If it isn't, branch from `feature/trisikad-floods`.
+PR #12 (jobs, derby and saves update, branch `feature/jobs-derby-saves`) was open when this was written. Check whether it is merged before branching. If it isn't, branch from `feature/jobs-derby-saves`.
 
 ## The game
-A Philippine fiesta float-parade and barangay life game. Godot 4.8 stable, GDScript only, about 12,500 lines. All art and sound are made in code. Zero budget. No AI models inside the game.
+A Philippine fiesta float-parade and barangay life game. Godot 4.8 stable, GDScript only, about 15,000 lines. All art and sound are made in code. Zero budget. No AI models inside the game.
 
 Design rules: parts snap into fixed sockets with hard caps; no freeform cutting or physics attachment; no per-prop ragdolls; breakaway props don't change collision.
 
@@ -17,13 +17,17 @@ Design rules: parts snap into fixed sockets with hard caps; no freeform cutting 
 - Keep the current blocky look (`.kiro/steering/art-style.md`).
 
 ## What's in the game
-- **Menu:** Singleplayer (always asks 2 to 7 days, or Continue saved game), Controls, Settings (brightness, mouse, music volume, night scares, fullscreen). Multiplayer and Soapbox Derby are locked. Autosave and a Save game button.
-- **World:** first-person barangay and provincial road, shops (junk, Fiesta Supply, flowers, tires), vulcanizing, barangay hall permit window, junk hills, minimap with time-of-day colours, people who chat and say "excuse me po", day and night music, night scares (White Lady, Kapre, Manananggal).
-- **Cart:** 24 sockets (decorations, walls and roof, mirrors), chassis extension, wheels and rims, tire pressure and punctures, horn, three steering wheels, e-bike motor with solar panel, seal kit and waterproof parts, visible rider with fixed-gear pedals, first and third person.
-- **Money:** recyclables and old things sold to Mang Berto (with confirmation), scrap pile at PHP 6 per kg, parade prizes, trisikad passengers (permit, sofa, route line, fares).
+- **Menu:** Singleplayer (list of saves with Continue and Delete; new game asks 2 to 7 days and whether to play the tutorial), Soapbox Derby (unlocks when the default save has a parade-ready karosa), Controls, Settings (brightness, mouse, music volume, night scares, fullscreen), Codes (`KarosaSaDavao` = PHP 500, once per save). Multiplayer is locked. Autosave and a Save game button.
+- **Saves:** slot 0 is the default save (`save.json`), never deletable; extra slots `save_1.json` to `save_7.json` can be deleted. Max 8.
+- **First day:** you wake up in bed; optional tutorial tour of every place (left-click next, Backspace skips).
+- **World:** first-person barangay and provincial road, shops (junk, Fiesta Supply, flowers, tires with a gear rack), vulcanizing, barangay hall permit window (fee PHP 100 to 200) and requests board, Aling Pacing's delivery depot (south road), night market (east road), repair stall at home, savings board, junk hills, minimap with time-of-day colours, people who chat and say "excuse me po", day and night music, night scares (White Lady, Kapre, Manananggal).
+- **Cart:** 32 sockets (decorations incl. 4 roof corners, walls and roof, mirrors, 4 flower boxes), a fixed delivery basket behind the seat, fixie gears (4 levels), chassis extension, wheels and rims, tire pressure and punctures, horn, three steering wheels, e-bike motor with solar panel, seal kit and waterproof parts, visible rider with fixed-gear pedals, first and third person.
+- **Money:** recyclables and old things sold to Mang Berto (with confirmation), scrap pile at PHP 6 per kg, parade prizes, trisikad passengers (permit, sofa, route line, fares), deliveries, daily requests, flood rescue (can decline), repair stall queue, night market on fiesta nights. Savings goals: bigger garage (PHP 1500), roofed float chassis (PHP 3000).
 - **Weather and time:** rain, storms, lingering floods, neck-deep danger floods, road mud, short and long brownouts, curfew and tanod, no-curfew nights with dizziness.
 - **Shops** restock daily with limited counts.
-- **Parade:** five camera views, right-drag orbit, wheel zoom, judges, rivals, crowd.
+- **Parade:** five camera views (first person matches free roam), right-drag orbit, wheel zoom, judges, rivals, crowd. The cart's condition, flats and gears carry over; potholes can puncture; flats come home.
+- **Soapbox Derby:** downhill time trial with the default save's karosa vs three rivals; best time in settings.
+- **Fixes in PR #12:** getting off or pressing Unstuck on the provincial road no longer sends you home (an old bound only allowed the barangay); Unstuck brings the cart if it's far or stuck; the map edge is clamped; falling through sends you to your last safe spot; music pauses in menus and fades.
 - Every item and where to get it: `docs/ITEMS.md`. Controls: `README.md`.
 
 ## Code map
@@ -33,11 +37,14 @@ Design rules: parts snap into fixed sockets with hard caps; no freeform cutting 
 | `scripts/world/town.gd` | Map, buildings, hills, parade route, spawn spots |
 | `scripts/world/mesh_kit.gd` | All models, cart, rider posing |
 | `scripts/world/workshop.gd` | Rules and save data (no rendering) |
-| `scripts/world/passengers.gd`, `popups.gd` | Trisikad jobs and routes, permit and selling forms |
+| `scripts/world/passengers.gd`, `popups.gd` | Trisikad jobs and routes; permit, selling, board, rescue and savings forms |
+| `scripts/world/deliveries.gd`, `requests.gd`, `rescue.gd`, `repairs.gd`, `night_market.gd` | Side jobs |
+| `scripts/world/tutorial.gd` | First-day tour |
+| `scripts/derby/` | Soapbox Derby rules and scene |
 | `scripts/world/weather.gd`, `day_night.gd`, `scares.gd` | Rain, flood, mud, sky, night scares |
 | `scripts/world/hud.gd`, `catalog.gd` | HUD and maps, item lists and daily stock |
 | `scripts/parade/` | Parade rules, scene, crowd |
-| `scripts/core/` | Save, settings, keys, sounds and music, fonts |
+| `scripts/core/` | Save slots, settings, keys, codes, sounds and music, fonts |
 | `data/` | Chassis, items, synergies (`.tres`) |
 
 ## Testing
@@ -48,7 +55,7 @@ godot --headless --script res://tests/parade_tests.gd
 godot --headless --script res://tests/layout_tests.gd
 godot --headless --fixed-fps 60 --script res://tests/world_tests.gd
 ```
-All four passed with 0 debugger warnings at PR #11.
+All four passed with 0 debugger warnings at PR #12.
 
 ## Sandbox notes
 - Godot isn't preinstalled. Download `Godot_v4.8-stable_linux.x86_64.zip` from the `godotengine/godot` release `4.8-stable` with `gh api` (header `Accept: application/octet-stream`) into `/projects/sandbox/.tools/`. Set `HOME=/projects/sandbox/.tools/home`.
@@ -62,13 +69,13 @@ All four passed with 0 debugger warnings at PR #11.
 - Suspension system (requested for later).
 - Traffic (moving jeepneys, tricycles, motorcycles that stop for people).
 - Narrow alleyways in Barangay Karosa.
-- Soapbox Derby, multiplayer, accounts, the other parade modes.
+- Multiplayer, accounts, the other parade modes. Derby is a first version (one course).
 - Tipping, bent axles, misaligned wheels.
 - itch.io web export (never tested).
 - Real art, voice and music recordings.
 
-## To playtest from PR #11
-Permit and passengers (are fares fair?), steering wheel in first person, mirrors, e-bike motor, potholes, deep floods, mud, a no-curfew night, the junk hills.
+## To playtest from PR #12
+Out of bounds on the provincial road (G and Unstuck), the tutorial and waking up in bed, deliveries (do things fall off too often?), the requests board, a flood rescue, the repair queue, a night market night, the garage and float chassis, gears, flower boxes and roof corners, the parade with a flat tire, save slots and Delete, Codes, the Soapbox Derby (is it fun? too easy?).
 
 ## Ideas I was offered but haven't chosen
-Delivery jobs, a daily requests board, flood rescue, cart ads, repair side jobs, a night market stall, reputation and tips, a savings goal (bigger garage or float chassis), a first-day tutorial. Suggested first: delivery jobs and the requests board.
+Cart ads (declined), reputation and tips.

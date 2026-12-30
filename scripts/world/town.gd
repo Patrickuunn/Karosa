@@ -40,6 +40,24 @@ const UPGRADE_SPOT := Vector3(60.0, 0, -6.0)
 const VULCANIZER := Vector3(58, 0, -6.4)
 ## The permit window outside the barangay hall.
 const PERMIT_DESK := Vector3(-39.4, 0, -63.6)
+## The daily requests board, beside the barangay hall.
+const REQUESTS_BOARD := Vector3(-45.0, 0, -63.2)
+## Flood evacuees are dropped off in front of the barangay hall.
+const EVAC := Vector3(-31.0, 0.12, -64.6)
+## Aling Pacing's rice, ice and water depot by the south road, past the
+## rice fields: where delivery jobs start.
+const DEPOT := Vector3(7.8, 0, 134.0)
+## Where Aling Pacing stands to hand out deliveries.
+const DEPOT_KEEPER := Vector3(9.8, 0, 134.0)
+## The night market on the east road out of town, open on fiesta nights.
+const NIGHT_MARKET := Vector3(138.0, 0, -7.8)
+## Your table at the night market.
+const MARKET_TABLE := Vector3(138.0, 0, -11.0)
+## Your repair stall at the yard fence, and the queue on the sidewalk.
+const REPAIR_STALL := Vector3(39.5, 0, 8.4)
+const REPAIR_QUEUE := Vector3(39.5, 0.12, 6.3)
+## The savings board by your front door.
+const SAVINGS_BOARD := Vector3(26.6, 0, 21.9)
 ## Climbable heaps of junk behind the junk yard: [centre, radius, height].
 const JUNK_HILLS := [[Vector3(33, 0, -36), 9.0, 3.6], [Vector3(46, 0, -42), 6.5, 2.8], [Vector3(27.5, 0, -45), 5.5, 2.4]]
 ## A hill's flat top, as a share of its radius.
@@ -74,6 +92,9 @@ var bumps: Array[Dictionary] = []
 var shops: Array[Dictionary] = []
 ## Areas where street scrap must not spawn (shop floors).
 var no_scrap: Array[Rect2] = []
+## Places that take deliveries: { name, label, pos } where pos is the
+## road edge in front.
+var stores: Array[Dictionary] = []
 var b := StaticBatch.new()
 var root: Node3D
 var rng := RandomNumberGenerator.new()
@@ -106,7 +127,12 @@ func _build(with_life: bool) -> void:
 	_outskirts()
 	_street_furniture()
 	_permit_window()
+	_requests_board()
 	_junk_hills()
+	_depot()
+	_night_market()
+	_repair_stall()
+	signboard(SAVINGS_BOARD, 0.0, "IPON\n(savings board)", 0.005, Color(0.3, 0.55, 0.3), Color(1, 1, 0.9), 1.0)
 	# After the poles, so the banderitas can be tied to them.
 	_parade_dressing()
 	b.commit(root)
@@ -481,6 +507,70 @@ func _permit_window() -> void:
 	sign_text(xf, Vector3(0, 2.58, 0.14), "PERMIT WINDOW\nTRISIKAD / PASSENGERS", 0.0028, Color(0.1, 0.2, 0.55), Color(1, 1, 1))
 
 
+## A corkboard beside the barangay hall with today's requests.
+func _requests_board() -> void:
+	signboard(REQUESTS_BOARD, 0.0, "REQUESTS BOARD\nMga pakiusap ngayong araw", 0.0042, Color(0.6, 0.42, 0.25), Color(1, 0.97, 0.85), 1.0)
+	var xf := lot(REQUESTS_BOARD, 0.0)
+	for k in 3:
+		lbox(xf, Vector3(-0.55 + k * 0.55, 1.2, -0.09), Vector3(0.4, 0.5, 0.01), "plain", Color(0.98, 0.97, 0.9))
+
+
+## Aling Pacing's depot: rice sacks, ice and water jugs for the stores.
+func _depot() -> void:
+	var xf := lot(DEPOT, PI / 2.0)
+	var wall := Color(0.92, 0.9, 0.8)
+	lbox(xf, Vector3(0, 0, 7.0), Vector3(10.0, 3.2, 0.2), "hollow_block", wall, true)
+	for side: float in [-1.0, 1.0]:
+		lbox(xf, Vector3(side * 5.0, 0, 3.5), Vector3(0.2, 3.2, 7.0), "hollow_block", wall, true)
+	lbox(xf, Vector3(0, 0, 3.5), Vector3(10.0, 0.08, 7.0), "concrete", Color(0.75, 0.74, 0.7))
+	lbox(xf, Vector3(0, 3.2, 3.0), Vector3(10.6, 0.1, 8.4), "roof", Color(0.35, 0.5, 0.75))
+	for x: float in [-4.9, 4.9]:
+		lbox(xf, Vector3(x, 0, -1.0), Vector3(0.15, 3.2, 0.15), "metal", Color(0.3, 0.3, 0.32), true)
+	lbox(xf, Vector3(0, 3.3, -1.1), Vector3(9.0, 0.9, 0.1), "plain", Color(0.15, 0.45, 0.25))
+	sign_text(xf, Vector3(0, 3.75, -1.17), "BIGASAN AT YELO NI ALING PACING\nRice - Ice - Water - Deliveries", 0.0046, Color(1, 0.97, 0.8))
+	# Stacks of rice sacks, an ice chest and rows of water jugs.
+	for k in 3:
+		for h in 3 - k % 2:
+			lbox(xf, Vector3(-3.8 + k * 0.8, h * 0.24, 5.6), Vector3(0.7, 0.24, 0.5), "fabric", Color(0.93, 0.9, 0.8).darkened(h * 0.04))
+	lbox(xf, Vector3(1.6, 0, 5.8), Vector3(1.8, 0.9, 0.9), "metal", Color(0.85, 0.9, 0.95), true)
+	sign_text(xf, Vector3(1.6, 1.2, 5.3), "YELO", 0.004, Color(0.2, 0.4, 0.8), Color(1, 1, 1))
+	for k in 8:
+		b.post(xf * Vector3(3.2 + (k % 4) * 0.4, 0, 3.6 + floori(k / 4.0) * 0.45), 0.15, 0.4, w("plain"), Color(0.35, 0.65, 0.95), 10)
+	lbox(xf, Vector3(0, 0, 1.4), Vector3(3.0, 0.95, 0.6), "wood", Color(0.55, 0.38, 0.22), true)
+	no_scrap.append(_rect_of(xf, Vector3(0, 0, 3.0), Vector2(11.0, 9.0)))
+
+
+## A row of tiangge stalls with string lights on the east road. On fiesta
+## nights vendors fill them and you can sell your painted work.
+func _night_market() -> void:
+	var xf := lot(NIGHT_MARKET, PI)
+	b.cube(xf * Vector3(0, 0.03, 5.0), Vector3(26.0, 0.04, 11.0), w("dirt"), Color(0.75, 0.68, 0.55))
+	var colors := [Color(0.9, 0.25, 0.3), Color(0.2, 0.45, 0.85), Color(1.0, 0.75, 0.15), Color(0.3, 0.7, 0.4), Color(0.9, 0.45, 0.75)]
+	for k in 5:
+		var x := -10.0 + k * 5.0
+		lbox(xf, Vector3(x, 0, 3.2), Vector3(3.2, 0.85, 0.9), "wood", Color(0.6, 0.42, 0.25), true)
+		lbox(xf, Vector3(x, 0.85, 3.2), Vector3(3.25, 0.02, 0.95), "fabric", colors[k])
+		for side: float in [-1.6, 1.6]:
+			for z: float in [2.2, 4.4]:
+				lbox(xf, Vector3(x + side, 0, z), Vector3(0.08, 2.4, 0.08), "bamboo")
+		lbox(xf, Vector3(x, 2.4, 3.3), Vector3(3.6, 0.05, 2.8), "fabric", colors[(k + 2) % colors.size()])
+	signboard(xf * Vector3(0, 0, -0.6), PI, "NIGHT MARKET - TIANGGE SA GABI\nOpen on fiesta nights (no curfew)", 0.0042, Color(0.15, 0.12, 0.3), Color(1, 0.85, 0.35), 2.6)
+	sign_text(xf, Vector3(0, 1.4, 2.65), "YOUR TABLE\nSell painted work", 0.003, Color(1, 0.95, 0.7))
+	no_scrap.append(_rect_of(xf, Vector3(0, 0, 4.0), Vector2(27.0, 9.0)))
+
+
+## Your little repair stall at the yard fence.
+func _repair_stall() -> void:
+	var xf := lot(REPAIR_STALL, 0.0)
+	lbox(xf, Vector3.ZERO, Vector3(1.8, 0.85, 0.6), "wood", Color(0.62, 0.42, 0.25), true)
+	lbox(xf, Vector3(0, 0.85, 0), Vector3(1.85, 0.03, 0.65), "metal", Color(0.4, 0.42, 0.45))
+	for x: float in [-0.85, 0.85]:
+		lbox(xf, Vector3(x, 0.85, 0.25), Vector3(0.06, 1.3, 0.06), "bamboo")
+	lbox(xf, Vector3(0, 2.15, 0.0), Vector3(2.1, 0.05, 1.1), "fabric", Color(0.2, 0.5, 0.8))
+	lbox(xf, Vector3(0, 1.7, -0.32), Vector3(1.9, 0.42, 0.05), "plain", Color(0.98, 0.95, 0.85))
+	sign_text(xf, Vector3(0, 1.91, -0.36), "AYOS SILYA AT BENTILADOR\n(repairs)", 0.0026, Color(0.7, 0.1, 0.1), Color(1, 1, 1))
+
+
 ## Height of the junk hills at a point (0 away from them).
 static func junk_hill_height(p: Vector2) -> float:
 	var best := 0.0
@@ -681,6 +771,7 @@ func sari_sari(xf: Transform3D, owner: String) -> void:
 		lbox(xf, Vector3(-1.4 + k * 0.3, 1.7, -0.25), Vector3(0.16, 0.5, 0.02), "fabric", Color.from_hsv(rng.randf(), 0.8, 1.0))
 	lbox(xf, Vector3(0, 2.35, -0.45), Vector3(4.2, 0.7, 0.08), "plain", Color(0.85, 0.12, 0.15))
 	sign_text(xf, Vector3(0, 2.72, -0.5), "SARI-SARI STORE\n" + owner, 0.006, Color(1, 1, 0.9))
+	stores.append({"name": owner, "label": "%s's sari-sari store" % owner, "pos": xf * Vector3(0, 0, -3.4)})
 	lbox(xf, Vector3(0, 0, -1.6), Vector3(2.0, 0.45, 0.4), "wood", Color(0.55, 0.38, 0.22), true)
 	lbox(xf, Vector3(2.6, 0, -0.9), Vector3(0.5, 1.0, 0.5), "fabric", Color(0.2, 0.4, 0.8))  # cooler
 	sign_text(xf, Vector3(2.6, 1.2, -1.2), "ICE\nCOLD", 0.003, Color.WHITE)
@@ -708,6 +799,7 @@ func karinderya(xf: Transform3D) -> void:
 	sign_text(xf, Vector3(0, 3.55, -3.36), "KARINDERYA NI MANG TONYO", 0.0065, Color(0.6, 0.05, 0.05), Color(1, 1, 0.9))
 	lbox(xf, Vector3(-3.6, 0, 0.95), Vector3(1.2, 1.8, 0.08), "plain", Color(0.1, 0.2, 0.15))
 	sign_text(xf, Vector3(-3.6, 1.2, 0.9), "MENU\nAdobo 60\nSinigang 75\nPancit 50\nLumpia 25\nKanin 15", 0.0032, Color(1, 1, 0.9))
+	stores.append({"name": "Mang Tonyo", "label": "the karinderya", "pos": xf * Vector3(0, 0, -3.4)})
 
 
 func panaderya(xf: Transform3D) -> void:
@@ -717,6 +809,7 @@ func panaderya(xf: Transform3D) -> void:
 		b.sphere(xf * Vector3(-1.4 + k * 0.4, 1.35, -0.4), Vector3(0.14, 0.09, 0.12), w("plain"), Color(0.85, 0.6, 0.3), 3, 6)
 	lbox(xf, Vector3(0, 2.3, -0.4), Vector3(5.6, 0.9, 0.08), "wood", Color(0.55, 0.3, 0.15))
 	sign_text(xf, Vector3(0, 2.75, -0.46), "PANADERYA\nMAINIT NA PANDESAL", 0.0052, Color(1, 0.9, 0.6))
+	stores.append({"name": "Aling Dely", "label": "the panaderya", "pos": xf * Vector3(0, 0, -3.4)})
 
 
 func vulcanizing(xf: Transform3D) -> void:
@@ -869,6 +962,10 @@ func store(xf: Transform3D, kind: String, title: String, wall: Color, awning: Co
 		lbox(xf, Vector3(-2.4 + t * 3.2, 0, 2.6), Vector3(3.0, 0.8, 1.1), "wood", Color(0.62, 0.42, 0.25), true)
 		lbox(xf, Vector3(-2.4 + t * 3.2, 0.8, 2.6), Vector3(3.05, 0.02, 1.15), "fabric", awning)
 	if kind == "wheels":
+		# The gear rack: chainrings and sprockets on their own table.
+		lbox(xf, Vector3(3.9, 0, 4.2), Vector3(1.0, 0.8, 1.7), "wood", Color(0.45, 0.45, 0.5), true)
+		var gear_sign := sign_text(xf, Vector3(3.4, 1.3, 4.2), "GEARS", 0.004, Color(1, 0.85, 0.3))
+		gear_sign.rotation.y += PI / 2.0
 		# Towers of tires and a rack of rims along the back wall.
 		for t in 4:
 			for k in 4 + t % 2:
@@ -910,6 +1007,10 @@ func _shop_record(kind: String, xf: Transform3D, keeper: Vector3, keeper_yaw: fl
 			locals.append(Vector3(x, 0.82, 2.6))
 	for local in locals:
 		entry.spots.append({"pos": xf * local, "yaw": yaw})
+	entry["gear_spots"] = []
+	if kind == "wheels":
+		for z: float in [3.65, 4.2, 4.75]:
+			entry.gear_spots.append({"pos": xf * Vector3(3.9, 0.82, z), "yaw": yaw + PI / 2.0})
 	shops.append(entry)
 
 

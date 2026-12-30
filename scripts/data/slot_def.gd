@@ -4,7 +4,8 @@ extends Resource
 
 ## PANEL sockets take a flat wall or roof piece (plywood, yero, karton...)
 ## that is drawn to fit the cart, instead of the item's own model.
-enum Socket { FRONT, ROOF, SIDE_L, SIDE_R, TAIL, DECK, PANEL, MIRROR }
+## PLANTER sockets are flower boxes hung on the sides: flowers only.
+enum Socket { FRONT, ROOF, SIDE_L, SIDE_R, TAIL, DECK, PANEL, MIRROR, PLANTER }
 
 @export var id: StringName
 @export var socket: Socket = Socket.DECK

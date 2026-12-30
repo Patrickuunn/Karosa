@@ -6,7 +6,7 @@ extends RefCounted
 ## Floral: flowers on the float.
 
 
-static func rate(grid: SlotGrid, covered := false) -> Dictionary:
+static func rate(grid: SlotGrid, covered := false, float_chassis := false) -> Dictionary:
 	var stats := StatCalculator.calculate(grid, Catalog.SYNERGIES)
 	var kinds := {}
 	var colors := {}
@@ -25,7 +25,7 @@ static func rate(grid: SlotGrid, covered := false) -> Dictionary:
 			colors[placed.get("tint", Color.WHITE).to_html()] = true
 		finish += int(placed.state) / 2.0
 	return {
-		"Spectacle": clampi(roundi(stats.hype / 14.0) + (2 if covered else 0), 0, 10),
+		"Spectacle": clampi(roundi(stats.hype / 14.0) + (2 if covered else 0) + (1 if float_chassis else 0), 0, 10),
 		"Variety": mini(kinds.size() + colors.size(), 10),
 		"Craftsmanship": roundi(10.0 * finish / parts) if parts else 0,
 		"Floral": mini(flowers * 2 + (1 if covered else 0), 10),

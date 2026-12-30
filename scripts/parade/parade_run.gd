@@ -48,6 +48,14 @@ var _last_hits := 0
 var _last_count := 4
 var _steer_input := 0.0
 var _pause_panel := PanelContainer.new()
+## Front-wheel angle, smoothed like the free-roam cart (positive is left).
+var _steer := 0.0
+var _rear_angle := 0.0
+var _tire_mounts: Array[Node3D] = []
+## First-person look, the same as riding in free roam: the mouse turns
+## your head and it drifts back to the road.
+var _look_yaw := 0.0
+var _look_pitch := 0.0
 
 
 func _ready() -> void:
@@ -62,7 +70,10 @@ func _ready() -> void:
 	sky.hour = 16.6
 	add_child(sky)
 	sky.focus = rig
-	sim = ParadeSim.new(grid, _stats, Town.parade_layout(), shop.wheel_level, shop.condition, shop.covered)
+	sim = ParadeSim.new(grid, _stats, Town.parade_layout(), shop.wheel_level, shop.condition, shop.covered, {
+		"tires": shop.tires, "punctured": shop.punctured, "gear_top": shop.gear_top(), "gear_pull": shop.gear_pull(),
+		"motor": shop.motor_power(), "float": shop.float_chassis})
+	sim.dice.randomize()
 	add_child(camera)
 	camera.current = true
 	camera.far = 600.0
@@ -86,6 +97,10 @@ func _build_float(grid: SlotGrid) -> void:
 	_driver.visible = true
 	_crank = body.get_node("Body/Crank")
 	_spin_wheel = body.get_node("Body/SteeringWheel/Spin")
+	for i in 4:
+		var mount := model.find_child("Tire%d" % i, true, false) as Node3D
+		if mount:
+			_tire_mounts.append(mount)
 	for slot in grid.chassis.slots:
 		var node := model.find_child(String(slot.id), true, false) as Node3D
 		if node:
@@ -254,6 +269,11 @@ func _key(key: Key) -> float:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and VIEWS[_view] == "First person" and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var look := 0.0025 * Settings.mouse_scale
+		_look_yaw = clampf(_look_yaw - event.relative.x * look, -2.0, 2.0)
+		_look_pitch = clampf(_look_pitch - event.relative.y * look, -0.6, 0.9)
+		return
 	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		var turn := 0.005 * Settings.mouse_scale
 		_orbit_yaw = wrapf(_orbit_yaw - event.relative.x * turn, -PI, PI)
@@ -271,6 +291,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		_view = (_view + 1) % VIEWS.size()
 		_orbit_yaw = 0.0
 		_orbit_pitch = 0.0
+		_look_yaw = 0.0
+		_look_pitch = 0.0
 		_zoom = 1.0
 	elif (event.physical_keycode == KEY_ENTER or Keys.is_event(event, "perform")) and _state == "intro" and _clock > 1.0:
 		_clock = INTRO_TIME
@@ -323,7 +345,16 @@ func _toggle_pause() -> void:
 	var on := not get_tree().paused
 	get_tree().paused = on
 	_pause_panel.visible = on
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if _music:
+		_music.stream_paused = on
+	_capture_mouse(not on)
+
+
+## The mouse is captured while you drive, like riding in free roam, and
+## free in menus and on the results screen.
+func _capture_mouse(on: bool) -> void:
+	var driving := _state == "countdown" or _state == "drive"
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if on and driving else Input.MOUSE_MODE_VISIBLE
 
 
 func _physics_process(delta: float) -> void:
@@ -334,6 +365,7 @@ func _physics_process(delta: float) -> void:
 			if _clock >= INTRO_TIME:
 				_state = "countdown"
 				_clock = 0.0
+				_capture_mouse(true)
 		"countdown":
 			var n := 3 - int(_clock)
 			_big.text = str(n) if n > 0 else "GO!"
@@ -394,11 +426,18 @@ func _place_convoy(delta: float) -> void:
 	rig.rotation.y = pose.yaw
 	if not sim.wiped_out:
 		body.rotation.z = -deg_to_rad(sim.visual_lean())
+	# Front wheels and the steering wheel turn the same way as in free roam.
+	var max_steer := 0.55 / (1.0 + sim.speed * 0.09)
+	_steer = move_toward(_steer, -_steer_input * max_steer, 2.2 * delta)
 	for steer in get_tree().get_nodes_in_group("steer"):
 		if rig.is_ancestor_of(steer):
-			steer.rotation.y = -_steer_input * 0.35
+			steer.rotation.y = _steer
+	var radius := MeshKit.wheel_radius(shop.wheel_level)
+	_rear_angle -= sim.speed * delta / radius
 	for wheel in get_tree().get_nodes_in_group("wheel"):
-		wheel.rotation.x -= sim.speed * delta / 0.45 if rig.is_ancestor_of(wheel) else sim.lead_speed * delta / 0.45
+		wheel.rotation.x -= sim.speed * delta / radius if rig.is_ancestor_of(wheel) else sim.lead_speed * delta / 0.45
+	for i in _tire_mounts.size():
+		MeshKit.squash_tire(_tire_mounts[i], sim.tires[i])
 	for crew in _crew:
 		crew.marching = sim.speed > 0.3
 		crew.excitement = 1.0 if sim.performing else 0.5
@@ -475,9 +514,9 @@ func _intro() -> void:
 
 
 func _chase_camera(delta: float, snap := false) -> void:
-	_spin_wheel.rotation.z = move_toward(_spin_wheel.rotation.z, _steer_input * 1.4, 4.0 * delta)
-	_crank.rotation.x = -sim.s / 0.45 * 0.73
-	MeshKit.pose_driver(body, _driver, _crank, _spin_wheel, _spin_wheel.rotation.z / 3.0)
+	_spin_wheel.rotation.z = _steer * 3.0
+	_crank.rotation.x = _rear_angle * shop.crank_ratio()
+	MeshKit.pose_driver(body, _driver, _crank, _spin_wheel, _steer)
 	(_driver.get_node("Torso/Head") as Node3D).visible = VIEWS[_view] != "First person"
 	camera.fov = 82.0 if VIEWS[_view] == "First person" else 75.0
 	var pose := sim.pose()
@@ -488,12 +527,16 @@ func _chase_camera(delta: float, snap := false) -> void:
 	var want := target + back * 9.0 + Vector3(0, 3.8, 0)
 	match VIEWS[_view]:
 		"First person":
-			# From the driver's seat: the steering wheel, then the road.
+			# The same seat view as riding in free roam: from the rider's
+			# eyes, over the steering wheel, and the mouse turns your head.
 			var eye: Vector3 = (_driver.get_node("Torso") as Node3D).to_global(Vector3(0, 0.8, 0.02))
 			camera.global_position = eye
 			_cam_pos = eye
-			var look := (-back).rotated(Vector3.UP, _orbit_yaw)
-			look = look.rotated(look.cross(Vector3.UP).normalized(), _orbit_pitch * 0.6 - 0.3)
+			if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+				_look_yaw = move_toward(_look_yaw, 0.0, 0.8 * delta)
+				_look_pitch = move_toward(_look_pitch, 0.0, 0.8 * delta)
+			var look := (-back).rotated(Vector3.UP, _look_yaw)
+			look = look.rotated(look.cross(Vector3.UP).normalized(), _look_pitch - 0.3)
 			camera.look_at(eye + look * 10.0)
 			return
 		"High": want = target + back * 6.0 + Vector3(0, 13.0, 0)
@@ -527,8 +570,11 @@ func _update_ui() -> void:
 		hint = "too close!"
 	elif gap > ParadeSim.FLOW_GAP.y:
 		hint = "falling behind"
-	_readout.text = "Hype %d\nSpeed %d km/h\nGap ahead %.0f m (%s)\nLeaning %s\nView: %s (C)" % [sim.hype, roundi(sim.speed * 3.6), gap, hint,
-		"right" if sim.lean > 3.0 else "left" if sim.lean < -3.0 else "level", VIEWS[_view]]
+	var psi := PackedStringArray()
+	for i in 4:
+		psi.append(str(roundi(sim.tires[i] * shop.rated_psi())))
+	_readout.text = "Hype %d\nSpeed %d km/h\nGap ahead %.0f m (%s)\nLeaning %s\nTires %s psi%s\nView: %s (C)" % [sim.hype, roundi(sim.speed * 3.6), gap, hint,
+		"right" if sim.lean > 3.0 else "left" if sim.lean < -3.0 else "level", " ".join(psi), "  FLAT!" if sim.flats() > 0 else "", VIEWS[_view]]
 	if _state != "drive":
 		_alert.text = ""
 		return
@@ -554,6 +600,7 @@ func _update_ui() -> void:
 func _finish() -> void:
 	_state = "ending"
 	_clock = 0.0
+	_capture_mouse(false)
 	for i in _judges.size():
 		if not _judges[i].shown and sim.s > sim.judge_s[i] - ParadeSim.JUDGE_REACH:
 			_show_cards(i)
@@ -582,7 +629,7 @@ func _show_results() -> void:
 	_big.text = ""
 	for child in _results.get_children():
 		child.queue_free()
-	var design := JudgeScore.rate(shop.grid, shop.covered)
+	var design := JudgeScore.rate(shop.grid, shop.covered, shop.float_chassis)
 	var design_total := 0
 	for key: String in design:
 		design_total += design[key]
@@ -600,7 +647,11 @@ func _show_results() -> void:
 	_place = 1 + board.find(board.filter(func(row: Array) -> bool: return row[0].ends_with("(you)"))[0])
 	_prize = Workshop.prize(_place, design_total) if not sim.wiped_out else 50
 	shop.money += _prize
+	# The cart goes home the way it finished: worn, and with any flats.
 	shop.condition = sim.integrity
+	for i in 4:
+		shop.tires[i] = sim.tires[i]
+		shop.punctured[i] = sim.punctured[i]
 	shop.best_place = _place if shop.best_place == 0 else mini(shop.best_place, _place)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
@@ -624,6 +675,8 @@ func _show_results() -> void:
 	lines.append("Prize: PHP %d   (you now have PHP %d)" % [_prize, shop.money])
 	lines.append("Spend it at the junk shop, Fiesta Supply and the Dangwa Flower Shop,")
 	lines.append("and repair your cart at the saw bench (condition %d%%)." % roundi(shop.condition))
+	if shop.punctures() > 0:
+		lines.append("You have %d punctured tire%s: Mang Dado at the vulcanizing shop can patch them." % [shop.punctures(), "" if shop.punctures() == 1 else "s"])
 	body_text.text = "\n".join(lines)
 	box.add_child(body_text)
 	# The next fiesta starts now, so quitting from this screen keeps the prize.

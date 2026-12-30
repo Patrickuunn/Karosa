@@ -15,7 +15,7 @@ func _init() -> void:
 	var grid := SlotGrid.new(chassis)
 
 	var empty := StatCalculator.calculate(grid)
-	_check(chassis.slots.size() == 24, "starter has 15 decoration spots, 7 wall and roof spots and 2 mirror mounts")
+	_check(chassis.slots.size() == 32, "starter has 19 decoration spots, 7 wall and roof spots, 2 mirror mounts and 4 flower boxes")
 	_check(empty.total_mass == 120.0 and empty.com.is_equal_approx(chassis.base_com), "empty chassis stats")
 	_check(not grid.place(&"roof_front", drum), "rejects scrap over the slot mass cap")
 	_check(not grid.place(&"roof_front", arch), "roof only takes light items")
@@ -282,7 +282,16 @@ func _init() -> void:
 	# Permit and sofa.
 	var cab := Workshop.new(SlotGrid.new(chassis))
 	cab.grid.place(&"deck_rear_left", flower)
-	_check(cab.file_permit(150.0) and not cab.file_permit(150.0) and not cab.claim_permit("Pat"), "a permit is filed once and takes time")
+	var fees := {}
+	for d in range(1, 8):
+		cab.day = d
+		fees[cab.permit_fee()] = true
+	cab.day = 1
+	_check(fees.keys().all(func(f: int) -> bool: return f >= 100 and f <= 200 and f % 10 == 0) and fees.size() > 1, "the permit fee is PHP 100 to 200 and changes by day")
+	_check(not cab.file_permit(150.0) and cab.permit_problem().begins_with("The filing fee"), "no permit without the fee (you start with PHP %d)" % Workshop.START_MONEY)
+	cab.money = 500
+	var fee := cab.permit_fee()
+	_check(cab.file_permit(150.0) and cab.money == 500 - fee and not cab.file_permit(150.0) and not cab.claim_permit("Pat"), "a permit is filed once, costs PHP %d and takes time" % fee)
 	cab.tick_permit(149.0)
 	_check(not cab.permit_ready(), "not ready before the time is up")
 	_check(cab.tick_permit(2.0) and cab.permit_ready() and not cab.claim_permit("  "), "ready, but it needs a signature")
@@ -364,6 +373,7 @@ func _init() -> void:
 	var path := Passengers.street_route(Vector3(30, 0, 5), Vector3(-64, 0, -40))
 	_check(path.size() >= 4 and Passengers._length(path) < 190.0, "routes follow the streets (%d m)" % roundi(Passengers._length(path)))
 
+	_new_feature_tests(chassis)
 	print("FAILED: %d" % _failures if _failures else "ALL TESTS PASSED")
 	quit(1 if _failures else 0)
 
@@ -372,3 +382,129 @@ func _check(ok: bool, label: String) -> void:
 	if not ok:
 		_failures += 1
 	print(("ok   " if ok else "FAIL ") + label)
+
+
+func _new_feature_tests(chassis: ChassisDef) -> void:
+	# Gears: bought and fitted one step at a time, faster but slower to start.
+	var bike := Workshop.new(SlotGrid.new(chassis))
+	bike.money = 2000
+	var g36 := Catalog.find(&"gear_36")
+	var g44 := Catalog.find(&"gear_44")
+	_check(g36 != null and g44 != null and Catalog.gear_level_of(g44) == 2, "gear sets are in the catalog")
+	_check(bike.buy_problem(g44) != "" and bike.buy_problem(g36) == "", "gears go on in order")
+	bike.buy(g36)
+	_check(bike.fit_upgrade() and bike.gear == 1 and bike.gear_top() > 1.0 and bike.gear_pull() < 1.0, "fitting 36T gears: faster top speed, slower push-off")
+	_check(bike.crank_ratio() < Workshop.new(SlotGrid.new(chassis)).crank_ratio(), "bigger gears turn the pedals slower per wheel turn")
+	_check(bike.buy_problem(g36) != "", "can't buy the same gears twice")
+	var restored := Workshop.from_dict(bike.to_dict(), chassis)
+	_check(restored.gear == 1, "gears are saved")
+	# Flower boxes and roof corners.
+	var garden := SlotGrid.new(chassis)
+	var sun: ScrapDef = load("res://data/scraps/sunflowers.tres")
+	var drum: ScrapDef = load("res://data/scraps/tin_drum.tres")
+	_check(garden.place(&"planter_left_front", sun) and not garden.place(&"planter_right_front", drum), "flower boxes take flowers only")
+	_check(garden.place(&"roof_corner_rear_left", sun), "light things stack on the roof corners")
+	# Savings goals.
+	var saver := Workshop.new(SlotGrid.new(chassis))
+	saver.money = 1400
+	_check(not saver.buy_goal("garage") and saver.current_goal() == "garage", "saving for the garage")
+	saver.money = 1600
+	var before := saver.repair_cost()
+	saver.condition = 50.0
+	var plain_cost := saver.repair_cost()
+	_check(saver.buy_goal("garage") and saver.garage and saver.money == 100 and saver.current_goal() == "float", "garage bought, next goal is the float chassis")
+	_check(saver.repair_cost() < plain_cost and before == 0, "garage repairs cost half")
+	saver.tires = [1.0, 1.0, 1.0, 1.0]
+	saver.sleep(false, true)
+	_check(saver.tires.all(func(t: float) -> bool: return t == 1.0), "tires keep their air overnight in the garage")
+	saver.money = 3000
+	_check(saver.buy_goal("float") and saver.float_chassis and saver.current_goal() == "", "float chassis bought")
+	_check(JudgeScore.rate(saver.grid, false, true).Spectacle >= 1, "judges like the float chassis")
+	var kept := Workshop.from_dict(saver.to_dict(), chassis)
+	_check(kept.garage and kept.float_chassis, "goals are saved")
+	# Requests board.
+	var board := Requests.today(2, 0)
+	_check(board.size() == Requests.COUNT and board == Requests.today(2, 0) and board != Requests.today(3, 0), "three requests a day, the same after a reload")
+	var asker := Workshop.new(SlotGrid.new(chassis))
+	var recycle: Dictionary = {}
+	for day in range(1, 30):
+		for req: Dictionary in Requests.today(day, 0):
+			if req.kind == "recycle" and recycle.is_empty():
+				recycle = req
+	_check(not recycle.is_empty(), "the board asks for recyclables")
+	var scrap := Catalog.find(recycle.id)
+	asker.add_to_sack(scrap, float(recycle.kg) * 0.6, 1.0)
+	_check(not Requests.can_do(recycle, asker), "not enough kilos yet")
+	asker.add_to_sack(scrap, float(recycle.kg) * 0.6, 1.0)
+	var cash := asker.money
+	_check(Requests.complete(recycle, 0, asker) == recycle.reward and asker.money == cash + recycle.reward and asker.sack.is_empty(), "handing over %.1f kg pays PHP %d" % [recycle.kg, recycle.reward])
+	_check(Requests.complete(recycle, 0, asker) == -1, "a request is done once")
+	asker.sleep()
+	_check(asker.requests_done.is_empty(), "the board resets every morning")
+	var find := {"kind": "find", "id": &"capiz_window", "reward": 80}
+	asker.pick_up(Catalog.find(&"capiz_window"))
+	_check(Requests.can_do(find, asker) and Requests.complete(find, 1, asker) == 80 and asker.backpack.is_empty(), "finding a capiz window")
+	# Codes.
+	_check(Codes.check("KarosaSaDavao").status == "ok" and Codes.check(" karosasadavao ").money == 500, "KarosaSaDavao is worth PHP 500, any capitals")
+	_check(Codes.check("free money").status == "wrong" and Codes.check("").status == "empty", "random codes are wrong")
+	var dated := {"OLDCODE": {"money": 100, "until": "2020-01-01"}}
+	_check(Codes.check("oldcode", "2026-12-30", dated).status == "expired", "codes past their date have expired")
+	_check(Codes.check("GONE", "", Codes.ACTIVE, ["GONE"] as Array[String]).status == "expired", "retired codes say expired")
+	# Save slots.
+	SaveGame.base = "user://test_unit_save"
+	for n in SaveGame.MAX_SLOTS:
+		SaveGame.erase(n)
+	_check(SaveGame.free_slot() == 0 and not SaveGame.derby_ready(), "no saves: the first goes in the default slot, derby locked")
+	var first := Workshop.new(SlotGrid.new(chassis))
+	SaveGame.write({"shop": first.to_dict()}, 0)
+	_check(SaveGame.free_slot() == 1 and not SaveGame.delete_slot(0) and SaveGame.exists(0), "the default save can't be deleted")
+	for slot_id: StringName in [&"front", &"tail", &"side_left"]:
+		first.grid.place(slot_id, flower_for_tests())
+	SaveGame.write({"shop": first.to_dict()}, 0)
+	_check(SaveGame.derby_ready(), "a parade-ready karosa in the default save unlocks the derby")
+	SaveGame.write({"shop": first.to_dict()}, 1)
+	_check(SaveGame.slots() == [0, 1] and SaveGame.delete_slot(1) and not SaveGame.exists(1), "extra saves can be deleted")
+	for n in range(1, SaveGame.MAX_SLOTS):
+		SaveGame.write({"shop": first.to_dict()}, n)
+	_check(SaveGame.free_slot() == -1, "at most %d saves" % SaveGame.MAX_SLOTS)
+	var redeemed := Codes.redeem("KarosaSaDavao", 0)
+	var after: Dictionary = SaveGame.read(0).shop
+	_check(redeemed.ok and int(after.money) == first.money + 500 and "KAROSASADAVAO" in after.redeemed, "a code adds PHP 500 to the save")
+	_check(not Codes.redeem("KarosaSaDavao", 0).ok, "and works once per save")
+	_check(not Codes.redeem("nope", 0).ok and Codes.redeem("nope", 0).text.begins_with("Wrong code"), "a wrong code says so")
+	for n in SaveGame.MAX_SLOTS:
+		SaveGame.erase(n)
+	# Soapbox derby: heavier carts are faster, careful drivers beat careless ones.
+	var times := {}
+	for setup: Array in [["light", {"mass": 120.0, "height": 1.0}, 1.0], ["heavy", {"mass": 300.0, "height": 1.2, "wheel_level": 2}, 1.0],
+			["careless", {"mass": 120.0, "height": 1.0}, 0.0], ["flat", {"mass": 120.0, "height": 1.0, "tires": [0.0, 1.0, 1.0, 1.0]}, 1.0]]:
+		var race := DerbySim.new(setup[1])
+		var guard := 0
+		while not race.finished and guard < 30000:
+			var c := DerbySim.autopilot(race, setup[2])
+			race.step(1.0 / 60.0, c[0], c[1], c[2])
+			guard += 1
+		times[setup[0]] = race
+	_check(times.light.finished and times.light.total_time() > 40.0 and times.light.total_time() < 90.0, "the derby takes 40-90 s (%.1f s)" % times.light.total_time())
+	_check(times.heavy.total_time() < times.light.total_time(), "heavier karosas roll faster downhill")
+	_check(times.careless.bales_hit > 0 and times.careless.total_time() > times.light.total_time(), "not braking for bends ends in the hay bales")
+	_check(times.flat.total_time() > times.light.total_time(), "a flat tire slows you down")
+	_check(DerbySim.rival_times().size() == 3, "three rival barangays")
+	# Parade with a flat tire: slower, pulls to one side, and it stays flat.
+	var layout := Town.parade_layout()
+	var grid := SlotGrid.new(chassis)
+	var stats := StatCalculator.calculate(grid, Catalog.SYNERGIES)
+	var good := ParadeSim.new(grid, stats, layout, 0, 100.0, false, {"tires": [1.0, 1.0, 1.0, 1.0], "punctured": [false, false, false, false]})
+	var flat := ParadeSim.new(grid, stats, layout, 0, 100.0, false, {"tires": [0.0, 1.0, 1.0, 1.0], "punctured": [true, false, false, false]})
+	var worn := ParadeSim.new(grid, stats, layout, 0, 40.0)
+	_check(flat.max_speed() < good.max_speed() and worn.max_speed() < good.max_speed() and flat.flats() == 1, "a flat or a worn-out cart is slower in the parade")
+	for i in 600:
+		flat.step(1.0 / 60.0, 1.0, 0.0, false)
+	_check(flat.x < -0.3 or flat.heading < -0.02, "the flat front-left tire pulls the float left")
+	_check(flat.integrity < 100.0, "a flat tire wears the float down as it thumps")
+	var gears := ParadeSim.new(grid, stats, layout, 0, 100.0, false, {"tires": [1.0, 1.0, 1.0, 1.0], "gear_top": 1.25})
+	_check(gears.max_speed() > good.max_speed(), "faster gears help in the parade too")
+
+
+func flower_for_tests() -> ScrapDef:
+	return load("res://data/scraps/paper_flower.tres")

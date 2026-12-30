@@ -19,6 +19,26 @@ const SUNRISE_HOUR := 31.0
 const NO_CURFEW_PERCENT := 18
 ## Real seconds the barangay hall takes to process a permit.
 const PERMIT_SECONDS := Vector2(120.0, 180.0)
+## The filing fee for a trisikad permit, in pesos (it changes day to day).
+const PERMIT_FEE := Vector2i(100, 200)
+## Chainring and sprocket sets, slowest first. top multiplies top speed,
+## pull multiplies how hard you can accelerate (bigger gears are heavier
+## to push off with). Bought at the tire shop, fitted in order.
+const GEARS := [
+	{"id": &"", "name": "Stock gears 28T x 20T", "front": 28, "rear": 20, "top": 1.0, "pull": 1.0},
+	{"id": &"gear_36", "name": "Fixie gears 36T x 18T", "front": 36, "rear": 18, "top": 1.12, "pull": 0.93},
+	{"id": &"gear_44", "name": "Fixie gears 44T x 17T", "front": 44, "rear": 17, "top": 1.25, "pull": 0.86},
+	{"id": &"gear_48", "name": "Track gears 48T x 15T", "front": 48, "rear": 15, "top": 1.4, "pull": 0.78},
+]
+## Savings goals, bought at the savings board at home.
+const GOALS := {
+	"garage": {"name": "Bigger garage", "price": 1500,
+		"blurb": "A roofed garage over your parking spot with a proper tool wall.\nSawing, painting and drilling go faster, bench repairs cost half,\nand tires keep their air overnight when the cart is parked inside."},
+	"float": {"name": "Roofed float chassis", "price": 3000,
+		"blurb": "A steel float frame with a built-in canopy roof.\nThe judges love it (more hype, sturdier in the parade),\nand passengers pay 10% more for the shade."},
+}
+## Most painted things the night market buys from you in one night.
+const MARKET_LIMIT := 6
 ## Chance a flooded motor or solar panel breaks: bare, or with the seal kit.
 const WATER_BREAK := 0.7
 const SEALED_BREAK := 0.25
@@ -88,6 +108,22 @@ var plate := ""
 var driver_name := ""
 ## Stayed up all night: dizzy until you sleep.
 var dizzy := false
+## Gear set fitted (index into GEARS).
+var gear := 0
+## Savings goals bought, and the one you're saving for.
+var garage := false
+var float_chassis := false
+var goal := "garage"
+## Requests on today's barangay board that you've done (by index).
+var requests_done: Array[int] = []
+## Painted things sold at tonight's night market.
+var market_sold := 0
+## Gift codes already used in this save.
+var redeemed: Array[String] = []
+## The first-day tour still has to play (new games only).
+var tutorial_pending := false
+## Set by RunState.new_game: the world wakes you up in bed.
+var fresh_start := false
 var pile_sack: Array[Dictionary] = []
 ## The float body shell encloses the cart like a real festival float.
 var covered := false
@@ -239,6 +275,9 @@ func buy_problem(scrap: ScrapDef) -> String:
 		return "That's already on your cart."
 	if Catalog.wheel_level_of(scrap) == wheel_level:
 		return "Your cart already runs on %s wheels." % Catalog.WHEEL_NAMES[wheel_level]
+	var gear_problem := _gear_problem(scrap)
+	if gear_problem != "":
+		return gear_problem
 	if is_full() and scrap != Catalog.BATTERY:
 		return "Backpack full! Make room first."
 	if money < scrap.price:
@@ -291,7 +330,7 @@ func repair_needed() -> bool:
 
 ## Pesos for a full repair: P1 for every 2% of damage, nails and all.
 func repair_cost() -> int:
-	return ceili((100.0 - condition) / 2.0)
+	return ceili((100.0 - condition) / (4.0 if garage else 2.0))
 
 
 ## Repairs as much as you can pay for. Returns pesos spent.
@@ -302,7 +341,7 @@ func repair() -> int:
 		condition = 100.0
 		return cost
 	var spent := money
-	condition = minf(100.0, condition + spent * 2.0)
+	condition = minf(100.0, condition + spent * (4.0 if garage else 2.0))
 	money = 0
 	return spent
 
@@ -333,6 +372,8 @@ func placement_problem(slot: SlotDef) -> String:
 	if not grid.can_place(slot.id, item.scrap):
 		if slot.socket == SlotDef.Socket.MIRROR:
 			return "Only a side mirror goes here."
+		if slot.socket == SlotDef.Socket.PLANTER:
+			return "Only flowers go in the flower boxes."
 		if slot.socket == SlotDef.Socket.PANEL:
 			return "Walls and roofs need a flat piece: plywood, yero, sawali, cardboard, a door or tarpaulin."
 		return "Only light items can go up top."
@@ -375,6 +416,8 @@ func upgrade_problem(item: Dictionary) -> String:
 		return "Your cart already runs on %s wheels." % Catalog.WHEEL_NAMES[wheel] if wheel == wheel_level else ""
 	if "steering" in scrap.tags:
 		return "That steering wheel is already fitted." if steering == scrap.id else ""
+	if "gear" in scrap.tags:
+		return _gear_problem(scrap)
 	if "motor" in scrap.tags:
 		if motor == scrap.id and not motor_broken:
 			return "That motor is already fitted."
@@ -406,6 +449,9 @@ func fit_upgrade() -> bool:
 	elif "steering" in scrap.tags:
 		_give_back(steering)
 		steering = scrap.id
+	elif "gear" in scrap.tags:
+		_give_back(GEARS[gear].id)
+		gear = Catalog.gear_level_of(scrap)
 	elif "motor" in scrap.tags:
 		if not motor_broken:
 			_give_back(motor)
@@ -614,14 +660,113 @@ func tire_pull() -> float:
 ## Everything the cart model needs besides the grid.
 func cart_look() -> Dictionary:
 	return {"size": chassis_level, "rims": rims, "tires": tires.duplicate(), "horn": horn != &"",
-		"steering": steering, "motor": motor, "sofa": licensed, "plate": plate}
+		"steering": steering, "motor": motor, "sofa": licensed, "plate": plate, "float": float_chassis, "gear": gear}
+
+
+# --- Gears ---
+
+## Why a gear set can't be bought or fitted, or "" if it can. Gears go on
+## one step at a time.
+func _gear_problem(scrap: ScrapDef) -> String:
+	var level := Catalog.gear_level_of(scrap)
+	if level < 0:
+		return ""
+	if level <= gear:
+		return "You already have %s." % ("these gears" if level == gear else "faster gears")
+	if level > gear + 1:
+		return "Fit the %s first, one step at a time." % GEARS[gear + 1].name
+	return ""
+
+
+func gear_name() -> String:
+	return GEARS[gear].name
+
+
+## How much faster the cart's top speed is with these gears.
+func gear_top() -> float:
+	return GEARS[gear].top
+
+
+## How hard you can push off: bigger gears accelerate more slowly.
+func gear_pull() -> float:
+	return GEARS[gear].pull
+
+
+## Pedal crank turns for every turn of the rear wheels.
+func crank_ratio() -> float:
+	return float(GEARS[gear].rear) / float(GEARS[gear].front)
+
+
+# --- Savings goals ---
+
+func goal_price(id: String) -> int:
+	return int(GOALS[id].price) if GOALS.has(id) else 0
+
+
+func owns_goal(id: String) -> bool:
+	return garage if id == "garage" else float_chassis if id == "float" else false
+
+
+## Why a goal can't be bought, or "".
+func goal_problem(id: String) -> String:
+	if not GOALS.has(id):
+		return "Unknown goal."
+	if owns_goal(id):
+		return "You already have it."
+	if money < goal_price(id):
+		return "You need PHP %d more." % (goal_price(id) - money)
+	return ""
+
+
+func buy_goal(id: String) -> bool:
+	if goal_problem(id) != "":
+		return false
+	money -= goal_price(id)
+	if id == "garage":
+		garage = true
+	else:
+		float_chassis = true
+	# Start saving for the other one.
+	for other: String in GOALS:
+		if not owns_goal(other):
+			goal = other
+	return true
+
+
+## The goal you're saving for, or "" once both are bought.
+func current_goal() -> String:
+	if GOALS.has(goal) and not owns_goal(goal):
+		return goal
+	for id: String in GOALS:
+		if not owns_goal(id):
+			return id
+	return ""
 
 
 # --- Permit and passengers ---
 
+## Today's filing fee for the trisikad permit (PHP 100 to 200).
+func permit_fee() -> int:
+	var steps := floori((PERMIT_FEE.y - PERMIT_FEE.x) / 10.0)
+	return PERMIT_FEE.x + (absi(hash([day, seasons, "permit"])) % (steps + 1)) * 10
+
+
+## Why you can't file for a permit right now, or "".
+func permit_problem() -> String:
+	if licensed:
+		return "You already have a permit."
+	if permit_wait >= 0.0:
+		return "Your request is already being processed."
+	if money < permit_fee():
+		return "The filing fee is PHP %d. You have PHP %d." % [permit_fee(), money]
+	return ""
+
+
+## Pays the filing fee and starts processing. Returns false if you can't.
 func file_permit(seconds: float) -> bool:
-	if licensed or permit_wait >= 0.0:
+	if permit_problem() != "":
 		return false
+	money -= permit_fee()
 	permit_wait = seconds
 	return true
 
@@ -792,15 +937,20 @@ func advance(delta: float) -> bool:
 	return hour >= limit
 
 
-func sleep(passed_out := false) -> void:
+## `sheltered`: the cart spent the night in the garage.
+func sleep(passed_out := false, sheltered := false) -> void:
 	day = mini(day + 1, parade_day)
 	hour = LATE_WAKE_HOUR if passed_out else WAKE_HOUR
 	dizzy = false
-	# Tires lose a little air overnight, like real ones.
+	requests_done.clear()
+	market_sold = 0
+	# Tires lose a little air overnight, like real ones (not in the garage).
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([day, seasons, 31])
 	for i in 4:
-		tires[i] = maxf(tires[i] - rng.randf_range(0.03, 0.08), 0.0)
+		var loss := rng.randf_range(0.03, 0.08)
+		if not (sheltered and garage and not punctured[i]):
+			tires[i] = maxf(tires[i] - loss, 0.0)
 
 
 ## Sunrise after a night without sleep: a new day, but you're dizzy.
@@ -822,6 +972,8 @@ func new_season() -> void:
 	day = 1
 	hour = WAKE_HOUR
 	seasons += 1
+	requests_done.clear()
+	market_sold = 0
 
 
 # --- Saving ---
@@ -850,6 +1002,8 @@ func to_dict() -> Dictionary:
 		"flashlight_charge": flashlight_charge, "batteries": batteries, "selected": selected, "has_pile_sack": has_pile_sack,
 		"steering": String(steering), "motor": String(motor), "motor_broken": motor_broken, "solar_broken": solar_broken, "sealed": sealed,
 		"permit_wait": permit_wait, "licensed": licensed, "plate": plate, "driver_name": driver_name, "dizzy": dizzy,
+		"gear": gear, "garage": garage, "float_chassis": float_chassis, "goal": goal, "requests_done": Array(requests_done),
+		"market_sold": market_sold, "redeemed": Array(redeemed), "tutorial_pending": tutorial_pending,
 		"backpack": backpack.map(_item_to_dict), "placed": placed,
 		"sack": sack.map(func(item: Dictionary) -> Dictionary: return {"id": String(item.scrap.id), "kg": item.kg, "condition": item.condition}),
 	}
@@ -861,7 +1015,6 @@ static func from_dict(d: Dictionary, chassis: ChassisDef) -> Workshop:
 	shop.day = clampi(int(d.get("day", 1)), 1, shop.parade_day)
 	shop.seasons = int(d.get("seasons", 0))
 	shop.hour = clampf(float(d.get("hour", WAKE_HOUR)), WAKE_HOUR, shop.bedtime() - 0.05)
-	shop.seasons = int(d.get("seasons", 0))
 	shop.best_place = int(d.get("best_place", 0))
 	shop.wheels_on = bool(d.get("wheels_on", true))
 	shop.wheel_level = clampi(int(d.get("wheel_level", 0)), 0, 3)
@@ -892,6 +1045,16 @@ static func from_dict(d: Dictionary, chassis: ChassisDef) -> Workshop:
 	shop.plate = str(d.get("plate", ""))
 	shop.driver_name = str(d.get("driver_name", ""))
 	shop.dizzy = bool(d.get("dizzy", false))
+	shop.gear = clampi(int(d.get("gear", 0)), 0, GEARS.size() - 1)
+	shop.garage = bool(d.get("garage", false))
+	shop.float_chassis = bool(d.get("float_chassis", false))
+	shop.goal = str(d.get("goal", "garage"))
+	for index in d.get("requests_done", []):
+		shop.requests_done.append(int(index))
+	shop.market_sold = maxi(int(d.get("market_sold", 0)), 0)
+	for code in d.get("redeemed", []):
+		shop.redeemed.append(str(code))
+	shop.tutorial_pending = bool(d.get("tutorial_pending", false))
 	for entry: Dictionary in d.get("backpack", []):
 		var item := _item_from_dict(entry)
 		if not item.is_empty() and not shop.is_full():

@@ -195,11 +195,83 @@ local_pos = Vector3(1.02, 0.75, -1.75)
 accepts_tags = PackedStringArray("mirror")
 max_mass = 5.0
 
+[sub_resource type="Resource" id="Slot_roof_corner_front_left"]
+script = ExtResource("2_hm6g2")
+id = &"roof_corner_front_left"
+socket = 1
+local_pos = Vector3(-0.6, 2.3, -1.5)
+accepts_tags = PackedStringArray("light")
+max_mass = 8.0
+fit_scale = 0.6
+
+[sub_resource type="Resource" id="Slot_roof_corner_front_right"]
+script = ExtResource("2_hm6g2")
+id = &"roof_corner_front_right"
+socket = 1
+local_pos = Vector3(0.6, 2.3, -1.5)
+accepts_tags = PackedStringArray("light")
+max_mass = 8.0
+fit_scale = 0.6
+
+[sub_resource type="Resource" id="Slot_roof_corner_rear_left"]
+script = ExtResource("2_hm6g2")
+id = &"roof_corner_rear_left"
+socket = 1
+local_pos = Vector3(-0.6, 2.3, 1.5)
+accepts_tags = PackedStringArray("light")
+max_mass = 8.0
+fit_scale = 0.6
+
+[sub_resource type="Resource" id="Slot_roof_corner_rear_right"]
+script = ExtResource("2_hm6g2")
+id = &"roof_corner_rear_right"
+socket = 1
+local_pos = Vector3(0.6, 2.3, 1.5)
+accepts_tags = PackedStringArray("light")
+max_mass = 8.0
+fit_scale = 0.6
+
+[sub_resource type="Resource" id="Slot_planter_left_front"]
+script = ExtResource("2_hm6g2")
+id = &"planter_left_front"
+socket = 8
+local_pos = Vector3(-1.12, 0.75, -0.7)
+accepts_tags = PackedStringArray("flower")
+max_mass = 6.0
+fit_scale = 0.55
+
+[sub_resource type="Resource" id="Slot_planter_left_rear"]
+script = ExtResource("2_hm6g2")
+id = &"planter_left_rear"
+socket = 8
+local_pos = Vector3(-1.12, 0.75, 0.7)
+accepts_tags = PackedStringArray("flower")
+max_mass = 6.0
+fit_scale = 0.55
+
+[sub_resource type="Resource" id="Slot_planter_right_front"]
+script = ExtResource("2_hm6g2")
+id = &"planter_right_front"
+socket = 8
+local_pos = Vector3(1.12, 0.75, -0.7)
+accepts_tags = PackedStringArray("flower")
+max_mass = 6.0
+fit_scale = 0.55
+
+[sub_resource type="Resource" id="Slot_planter_right_rear"]
+script = ExtResource("2_hm6g2")
+id = &"planter_right_rear"
+socket = 8
+local_pos = Vector3(1.12, 0.75, 0.7)
+accepts_tags = PackedStringArray("flower")
+max_mass = 6.0
+fit_scale = 0.55
+
 [resource]
 script = ExtResource("1_yc70a")
 id = &"starter"
 display_name = "Bicycle-Wheel Kariton"
-slots = Array[ExtResource("2_hm6g2")]([SubResource("Slot_front"), SubResource("Slot_front_left"), SubResource("Slot_front_right"), SubResource("Slot_tail"), SubResource("Slot_side_left"), SubResource("Slot_side_right"), SubResource("Slot_deck_front_left"), SubResource("Slot_deck_front_right"), SubResource("Slot_deck_mid_left"), SubResource("Slot_deck_mid_right"), SubResource("Slot_deck_rear_left"), SubResource("Slot_deck_rear_right"), SubResource("Slot_roof_front"), SubResource("Slot_roof_mid"), SubResource("Slot_roof_rear"), SubResource("Slot_panel_left_front"), SubResource("Slot_panel_left_rear"), SubResource("Slot_panel_right_front"), SubResource("Slot_panel_right_rear"), SubResource("Slot_panel_front"), SubResource("Slot_panel_rear"), SubResource("Slot_panel_roof"), SubResource("Slot_mirror_left"), SubResource("Slot_mirror_right")])
+slots = Array[ExtResource("2_hm6g2")]([SubResource("Slot_front"), SubResource("Slot_front_left"), SubResource("Slot_front_right"), SubResource("Slot_tail"), SubResource("Slot_side_left"), SubResource("Slot_side_right"), SubResource("Slot_deck_front_left"), SubResource("Slot_deck_front_right"), SubResource("Slot_deck_mid_left"), SubResource("Slot_deck_mid_right"), SubResource("Slot_deck_rear_left"), SubResource("Slot_deck_rear_right"), SubResource("Slot_roof_front"), SubResource("Slot_roof_mid"), SubResource("Slot_roof_rear"), SubResource("Slot_panel_left_front"), SubResource("Slot_panel_left_rear"), SubResource("Slot_panel_right_front"), SubResource("Slot_panel_right_rear"), SubResource("Slot_panel_front"), SubResource("Slot_panel_rear"), SubResource("Slot_panel_roof"), SubResource("Slot_mirror_left"), SubResource("Slot_mirror_right"), SubResource("Slot_roof_corner_front_left"), SubResource("Slot_roof_corner_front_right"), SubResource("Slot_roof_corner_rear_left"), SubResource("Slot_roof_corner_rear_right"), SubResource("Slot_planter_left_front"), SubResource("Slot_planter_left_rear"), SubResource("Slot_planter_right_front"), SubResource("Slot_planter_right_rear")])
 base_mass = 120.0
 base_com = Vector3(0, 0.5, 0)
 max_height = 3.2

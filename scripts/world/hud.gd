@@ -264,7 +264,7 @@ func _build_pause(root: Control) -> void:
 				pause.visible = false
 				settings.visible = true],
 			["Save game", func() -> void: save_pressed.emit()],
-			["Unstuck", func() -> void: unstuck_pressed.emit()],
+			["Unstuck (brings your cart)", func() -> void: unstuck_pressed.emit()],
 			["Restart from Day 1", func() -> void:
 				pause.visible = false
 				confirm.visible = true],
@@ -448,8 +448,11 @@ func update_hotbar(shop: Workshop) -> void:
 
 
 ## Fades to black, calls the action, then fades back with an optional title.
+## The background music goes quiet for the whole transition.
 func fade_through(action: Callable, card := "", hold := 1.6) -> void:
 	var tween := create_tween()
+	var reason := "fade%d" % tween.get_instance_id()
+	Sfx.hold_music(reason, true)
 	tween.tween_property(fade, "modulate:a", 1.0, 0.6)
 	tween.tween_callback(action)
 	if card != "":
@@ -460,6 +463,7 @@ func fade_through(action: Callable, card := "", hold := 1.6) -> void:
 		tween.tween_interval(hold)
 		tween.tween_property(title, "modulate:a", 0.0, 0.4)
 	tween.tween_property(fade, "modulate:a", 0.0, 0.7)
+	tween.tween_callback(Sfx.hold_music.bind(reason, false))
 
 
 func show_pause(on: bool) -> void:

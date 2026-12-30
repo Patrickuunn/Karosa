@@ -9,6 +9,7 @@ const WHEEL_Z := 1.4
 const SOCKET_YAW := {
 	SlotDef.Socket.FRONT: 0.0, SlotDef.Socket.TAIL: PI, SlotDef.Socket.SIDE_L: PI / 2.0,
 	SlotDef.Socket.SIDE_R: -PI / 2.0, SlotDef.Socket.DECK: 0.0, SlotDef.Socket.ROOF: 0.0, SlotDef.Socket.PANEL: 0.0, SlotDef.Socket.MIRROR: 0.0,
+	SlotDef.Socket.PLANTER: 0.0,
 }
 ## Deck size of the starter chassis before it is extended.
 const DECK_W := 1.8
@@ -562,9 +563,69 @@ static func scrap(data: ScrapDef, state: int = SlotGrid.State.RAW, tint := Color
 					_:
 						box(root, Vector3(0.14, 0.12, 0.02), Mats.obj("plain", Color(0.85, 0.1, 0.15), 0.3), top, Vector3(0.3, a, 0))
 						tube(root, 0.012, 0.01, 0.1, Mats.obj("plain", Color(1, 0.9, 0.3)), top + Vector3(0, 0.05, -0.02), Vector3(-0.4, a, 0))
+		"gear_36", "gear_44", "gear_48":
+			# A chainring and a sprocket on a little card.
+			var teeth: Array = {"gear_36": [36, 18], "gear_44": [44, 17], "gear_48": [48, 15]}[String(data.id)]
+			box(root, Vector3(0.5, 0.36, 0.02), Mats.obj("plain", Color(0.95, 0.95, 0.9)), Vector3(0, 0.18, 0.03))
+			for k in 2:
+				var cog := Node3D.new()
+				cog.position = Vector3(-0.1 if k == 0 else 0.15, 0.2, 0)
+				cog.rotation.y = PI / 2.0
+				root.add_child(cog)
+				_sprocket(cog, float(teeth[k]) / 300.0, floori(float(teeth[k]) / 3.0))
+			text(root, "%dT x %dT" % teeth, Vector3(0, 0.04, 0.0), 0.0012, Color(0.1, 0.1, 0.15), Vector3(0, PI, 0))
 		_:
 			box(root, Vector3(0.4, 0.4, 0.4), m.call("plain", Color.MAGENTA), Vector3(0, 0.2, 0))
 	return root
+
+
+## Delivery goods: "ice" (a block in a sack), "water" (a 5-gallon jug) or
+## "rice" (a 25-kilo sack). Origin at the base.
+static func cargo(kind: String) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Goods"
+	match kind:
+		"ice":
+			box(root, Vector3(0.32, 0.24, 0.32), Mats.obj("tile", Color(0.85, 0.95, 1.0), 0.15), Vector3(0, 0.12, 0))
+			box(root, Vector3(0.34, 0.1, 0.34), Mats.obj("fabric", Color(0.85, 0.82, 0.72)), Vector3(0, 0.05, 0))
+		"water":
+			tube(root, 0.14, 0.14, 0.38, Mats.obj("plain", Color(0.35, 0.65, 0.95), 0.1), Vector3(0, 0.19, 0), Vector3.ZERO, 10)
+			tube(root, 0.05, 0.04, 0.06, Mats.obj("plain", Color(0.1, 0.35, 0.8)), Vector3(0, 0.41, 0), Vector3.ZERO, 8)
+		_:
+			box(root, Vector3(0.36, 0.22, 0.5), Mats.obj("fabric", Color(0.93, 0.9, 0.8)), Vector3(0, 0.11, 0))
+			box(root, Vector3(0.37, 0.05, 0.51), Mats.obj("fabric", Color(0.15, 0.5, 0.2)), Vector3(0, 0.12, 0))
+	return root
+
+
+## The big woven basket (kaing) behind the driver's seat that holds
+## delivery goods. Goods go in its "Cargo" child.
+static func basket(body: Node3D, deck_top: float, length: float) -> Node3D:
+	var weave := Mats.obj("bamboo", Color(0.78, 0.6, 0.35))
+	var dark := Mats.obj("bamboo", Color(0.55, 0.4, 0.22))
+	var root := Node3D.new()
+	root.name = "Basket"
+	root.position = Vector3(0, deck_top, 0.86 * length)
+	body.add_child(root)
+	box(root, Vector3(0.84, 0.04, 0.42), dark, Vector3(0, 0.02, 0))
+	for side: float in [-1.0, 1.0]:
+		box(root, Vector3(0.04, 0.36, 0.42), weave, Vector3(side * 0.42, 0.18, 0))
+		box(root, Vector3(0.86, 0.36, 0.04), weave, Vector3(0, 0.18, side * 0.21))
+	for y: float in [0.1, 0.2, 0.3]:
+		box(root, Vector3(0.88, 0.025, 0.46), dark, Vector3(0, y, 0))
+	var goods := Node3D.new()
+	goods.name = "Cargo"
+	goods.position.y = 0.04
+	root.add_child(goods)
+	return root
+
+
+## Where cargo item `i` of `count` sits inside the basket (rows of three,
+## stacked if they don't fit).
+static func cargo_spot(i: int, count: int) -> Vector3:
+	var row := i % 3
+	var layer := floori(i / 3.0)
+	var across := mini(count - layer * 3, 3)
+	return Vector3((row - (across - 1) / 2.0) * 0.27, layer * 0.26, 0)
 
 
 # --- Carts and floats ---
@@ -822,6 +883,7 @@ static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0, covered := f
 	text(plate, "KAROSA" if licence == "" else licence, Vector3(0, 0, -0.02), 0.0025, Color(0.1, 0.15, 0.5) if licence == "" else Color(0.05, 0.4, 0.15), Vector3(0, PI, 0))
 	if look.get("sofa", false):
 		_sofa(body, deck_top, s.y)
+	basket(body, deck_top, s.y)
 	var motor: StringName = look.get("motor", &"")
 	if motor != &"" and wheels_on:
 		var drive := scrap(Catalog.find(motor))
@@ -888,7 +950,14 @@ static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0, covered := f
 			SlotDef.Socket.FRONT, SlotDef.Socket.TAIL:
 				if not covered:
 					box(body, Vector3(0.9 * slot.fit_scale, 0.08, 0.55), wood, node.position + Vector3(0, -0.04, signf(slot.local_pos.z) * -0.08))
-	if roofed or not roof_z.is_empty():
+			SlotDef.Socket.PLANTER:
+				# A wooden flower box hung on the side of the deck.
+				var planter := box(body, Vector3(0.34, 0.18, 0.5), Mats.obj("wood", Color(0.5, 0.33, 0.2)), node.position + Vector3(0, -0.02, 0))
+				box(planter, Vector3(0.3, 0.02, 0.46), Mats.obj("dirt", Color(0.35, 0.25, 0.16)), Vector3(0, 0.09, 0))
+				node.position.y += 0.06
+	if look.get("float", false):
+		_canopy(body, deck_top, drop, s, roofed)
+	elif roofed or not roof_z.is_empty():
 		# A bamboo canopy frame: corner posts, side rails and cross bars.
 		var top := 2.2 + drop
 		var corners := Vector2(0.9 * s.x, 1.85 * s.y)
@@ -901,6 +970,35 @@ static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0, covered := f
 				tube(body, 0.04, 0.04, corners.x * 2.0, bamboo, Vector3(0, top - 0.02, z), Vector3(0, 0, PI / 2.0))
 				box(body, Vector3(0.5, 0.05, 0.5), wood, Vector3(0, top + 0.06, z))
 	return root
+
+
+## The roofed float chassis: gold steel posts and a striped canopy roof
+## that roof decorations can stand on.
+static func _canopy(body: Node3D, deck_top: float, drop: float, s: Vector2, roofed: bool) -> void:
+	var gold := Mats.obj("metal", Color(1.0, 0.8, 0.25), 0.1)
+	var top := 2.2 + drop
+	var corners := Vector2(0.92 * s.x, 1.88 * s.y)
+	var frame := Node3D.new()
+	frame.name = "Canopy"
+	body.add_child(frame)
+	for x: float in [-corners.x, corners.x]:
+		for z: float in [-corners.y, corners.y]:
+			tube(frame, 0.05, 0.05, top - deck_top, gold, Vector3(x, (top + deck_top) / 2.0, z), Vector3.ZERO, 8)
+			ball(frame, 0.08, gold, Vector3(x, top + 0.06, z))
+		tube(frame, 0.045, 0.045, corners.y * 2.0, gold, Vector3(x, top, 0), Vector3(PI / 2.0, 0, 0), 8)
+	for z: float in [-corners.y, 0.0, corners.y]:
+		tube(frame, 0.045, 0.045, corners.x * 2.0, gold, Vector3(0, top, z), Vector3(0, 0, PI / 2.0), 8)
+	if not roofed:
+		var stripes := 6
+		for k in stripes:
+			var w := corners.x * 2.0 / stripes
+			box(frame, Vector3(w, 0.04, corners.y * 2.0 + 0.1), Mats.obj("fabric", Color(0.9, 0.15, 0.2) if k % 2 == 0 else Color(0.97, 0.97, 0.95)),
+				Vector3(-corners.x + w * (k + 0.5), top + 0.03, 0))
+		# Scalloped trim along the front and back.
+		for side: float in [-1.0, 1.0]:
+			for k in 8:
+				prism(frame, Vector3(0.22, 0.14, 0.02), Mats.obj("fabric", Color(1.0, 0.82, 0.2)),
+					Vector3(-corners.x + 0.13 + k * corners.x * 2.0 / 8.0, top - 0.08, side * (corners.y + 0.05)), Vector3(PI, 0, 0))
 
 
 ## Where a passenger sits on the sofa, as the Person's origin.
