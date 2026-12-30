@@ -21,12 +21,31 @@ func _init() -> void:
 	await _frames(3)
 	var new_game: Control = current_scene.find_child("NewGame", true, false)
 	_check(new_game.visible, "singleplayer asks for the deadline")
-	new_game.find_child("Days", true, false).value = 2
+	new_game.find_child("Days", true, false).value = 3
 	new_game.find_child("Start", true, false).pressed.emit()
 	await _frames(10)
 	var world := current_scene
 	var shop: Workshop = world.shop
-	_check(world.name == "World" and shop.parade_day == 2, "starts a 2-day fiesta")
+	_check(world.name == "World" and shop.parade_day == 3, "starts a 3-day fiesta")
+	await _frames(5)
+	_check(world.cart.global_position.y > 0.05, "parked cart sits on the yard pad, not sunk into it (y %.2f)" % world.cart.global_position.y)
+	var litter: Array = world._scrap_root.get_children().filter(func(n: Node) -> bool: return Catalog.is_recyclable(n.get_meta("scrap")))
+	_check(litter.size() >= 60, "plenty of single bottles, cans and karton lying around (%d)" % litter.size())
+	var bottle: Node3D = litter[0]
+	await _look_at(world, bottle.global_position + Vector3(0, 0.15, 0), Vector3(1.4, 0, 0.3))
+	_tap(KEY_E)
+	await _frames(5)
+	_check(shop.sack.size() == 1 and shop.backpack.is_empty(), "bottles go in the sako, not the backpack")
+	# People are solid.
+	var blocker := Person.create(RandomNumberGenerator.new(), Person.Mood.IDLE)
+	world.add_child(blocker)
+	blocker.place(Vector3(28, 0.0, 14.5), 0.0)
+	world.player.global_position = Vector3(28, 0.05, 17.5)
+	world.player.rotation.y = 0.0
+	await _frames(3)
+	await _hold(KEY_W, 60)
+	_check(world.player.global_position.z > 15.0, "you can't walk through people (stopped at z %.1f)" % world.player.global_position.z)
+	blocker.queue_free()
 
 	var pickups: Array = world._scrap_root.get_children()
 	_check(pickups.size() >= 30, "short deadline spawns plenty of scrap (%d)" % pickups.size())
@@ -61,7 +80,7 @@ func _init() -> void:
 		await _hold(KEY_E, int(world.DRILL_TIME * 60) + 10)
 	_check(shop.part_count() == 3 and shop.backpack.is_empty(), "drills parts onto the chosen spots")
 	var front_part: Node3D = world.cart_part(&"front")
-	_check(front_part != null and absf(front_part.global_position.y - 0.75) < 0.05, "front part sits on its bracket at deck height")
+	_check(front_part != null and absf(front_part.global_position.y - world.cart.global_position.y - 0.75) < 0.05, "front part sits on its bracket at deck height")
 
 	# Ride, turn hard so the deck leans, then dismount: the old bug.
 	_tap(KEY_G)
@@ -127,8 +146,11 @@ func _init() -> void:
 	_check(world.is_clear(world.player.global_position), "U unsticks the player")
 
 	# Sell recyclables to Mang Berto, then buy from his rack.
-	world._add_pickup(load("res://data/scraps/bakal.tres"), world.player.global_position + Vector3(1.0, 0, 0), 0.0)
-	await _look_at(world, world.player.global_position + Vector3(1.0, 0.3, 0), Vector3(1.6, 0, 0.4))
+	var metal: StaticBody3D = world._add_pickup(load("res://data/scraps/bakal.tres"), world.player.global_position + Vector3(1.0, 0, 0), 0.0)
+	metal.set_meta("kg", 2.0)
+	metal.set_meta("condition", 1.0)
+	shop.sack.clear()
+	await _look_at(world, metal.global_position + Vector3(0, 0.2, 0), Vector3(1.6, 0, 0.4))
 	_tap(KEY_E)
 	await _frames(5)
 	var junk: Dictionary = world.town.shops.filter(func(e: Dictionary) -> bool: return e.kind == "junk")[0]
@@ -138,7 +160,7 @@ func _init() -> void:
 	var cash := shop.money
 	_tap(KEY_E)
 	await _frames(3)
-	_check(shop.money == cash + 14 and not shop.backpack.any(func(i: Dictionary) -> bool: return shop.is_recyclable(i)), "sold bakal for PHP 14")
+	_check(shop.money == cash + 28 and shop.sack.is_empty(), "sold 2 kg of bakal for PHP 28")
 	var mirror: Dictionary = junk.items.filter(func(i: Dictionary) -> bool: return i.scrap.id == &"jeep_mirrors")[0]
 	await _look_at(world, mirror.pos + Vector3(0, 0.45, 0), facing * 1.8)
 	_check(world.aim.get("kind") == "buy", "aims at an item on the rack")
@@ -147,11 +169,34 @@ func _init() -> void:
 	await _frames(3)
 	_check(shop.money == cash - 30 and shop.held().scrap.id == &"jeep_mirrors", "bought jeepney mirrors for PHP 30")
 
+	# Flashlight, brownout and the arrow home.
+	_tap(KEY_T)
+	await _frames(30)
+	_check(world._torch.visible and shop.flashlight_charge < 100.0, "T turns on the flashlight and drains the battery")
+	_tap(KEY_T)
+	world.brownout = Vector2(20.0, 23.0)
+	shop.hour = 20.5
+	await _frames(40)
+	_check(world.sky.brownout and world.town.lamps.all(func(l: OmniLight3D) -> bool: return not l.visible), "brownout: every street lamp is dark")
+	_tap(KEY_H)
+	await _frames(3)
+	_check(world.hud.compass.visible and world.hud.compass_label.text.begins_with("Home"), "H shows an arrow home")
+	# Curfew: the tanod catches you on the street.
+	world.force_tanod = 1
+	world.player.global_position = Vector3(-30, 0.15, 5.5)
+	await _frames(3)
 	shop.hour = Workshop.CURFEW_HOUR - 0.001
-	await _frames(240)
-	_check(shop.day == 2, "curfew: pass out and wake on the next day")
 	await _frames(400)
-	_check(current_scene.name == "ParadeRun", "day 2 of 2 is parade day")
+	_check(shop.day == 2 and shop.backpack.is_empty(), "caught by the tanod: next day, items confiscated")
+	_check(world.player.global_position.distance_to(Town.TANOD_WAKE) < 6.0, "you wake up at the tanod outpost")
+	_check(not world.get_children().any(func(n: Node) -> bool: return n is Person and n != world._tanod_station and n.find_child("Torch", true, false) != null and n.is_inside_tree() and not n.is_queued_for_deletion() and n.get_parent() == world), "the tanod leaves after the scene")
+	# Passing out on the street with no tanod around: parade day comes.
+	world.force_tanod = 0
+	world.player.global_position = Vector3(-30, 0.15, 5.5)
+	await _frames(3)
+	shop.hour = Workshop.CURFEW_HOUR - 0.001
+	await _frames(400)
+	_check(current_scene.name == "ParadeRun", "day 3 of 3 is parade day")
 	if current_scene.name != "ParadeRun":
 		_done()
 		return
@@ -171,6 +216,25 @@ func _init() -> void:
 	world = current_scene
 	_check(world.name == "World" and shop.day == 1 and shop.part_count() == 3, "next fiesta keeps the float")
 
+	# Esc pauses and unpauses.
+	_tap(KEY_ESCAPE)
+	await _frames(3)
+	_check(paused and world.hud.pause.visible, "Esc pauses")
+	_tap(KEY_ESCAPE)
+	await _frames(3)
+	_check(not paused and not world.hud.pause.visible, "Esc again resumes")
+	# A painted part keeps its paint when dropped and picked up again.
+	shop.backpack.clear()
+	shop.pick_up(load("res://data/scraps/chrome_horse.tres"), SlotGrid.State.PAINTED_LIT, Color.RED)
+	world.player.global_position = Vector3(28, 0.1, 18)
+	await _frames(3)
+	_tap(KEY_Q)
+	await _frames(20)
+	var dropped: Node3D = world._dropped_root.get_children().back()
+	await _look_at(world, dropped.global_position + Vector3(0, 0.3, 0), Vector3(1.6, 0, 0.4))
+	_tap(KEY_E)
+	await _frames(10)
+	_check(shop.backpack.size() == 1 and shop.held().state == SlotGrid.State.PAINTED_LIT and shop.held().tint == Color.RED, "dropped shop parts keep their paint")
 	# Restart asks first, then wipes everything.
 	_tap(KEY_ESCAPE)
 	await _frames(3)

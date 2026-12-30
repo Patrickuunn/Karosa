@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_v1hcr"]
+
+[resource]
+script = ExtResource("1_v1hcr")
+id = &"jerrycan"
+display_name = "Old Jerrycan"
+tags = PackedStringArray("plastic")
+mass = 2.0
+height_add = 0.5
+com_offset = Vector3(0, 0.2, 0)
+hype = 4
+integrity = 6
+blurb = "A faded blue water container."

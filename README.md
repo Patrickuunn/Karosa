@@ -7,7 +7,7 @@ Open the folder in Godot 4.8 and press the Run button. Click inside the game win
 
 From the main menu choose **Singleplayer**, then pick how many days you get before the parade (2 to 7). Short deadlines spawn more scrap and rarer finds each day. Multiplayer and Soapbox Derby are locked for now.
 
-Explore Barangay Karosa in first person. Collect scrap, saw and paint it at your workshop, and drill it onto your cart wherever you like. Sell bote, bakal and plastik to Mang Berto at the junk shop, then spend your pesos on better parts there, at Fiesta Supply (LED lights, speakers, solar panels, a float body shell) and at the Dangwa Flower Shop. Potholes, crashes and rough roads wear down your cart; repair it at the saw bench.
+Explore Barangay Karosa in first person, and the winding provincial road around it. Collect scrap, saw and paint it at your workshop, and drill it onto your cart wherever you like. Pick up plastic bottles, glass bottles, tin and aluminum cans, scrap metal and karton in your sako, and sell them by the kilo to Mang Berto at the junk shop, then spend your pesos on better parts there, at Fiesta Supply (LED lights, speakers, solar panels, a float body shell) and at the Dangwa Flower Shop. Potholes, curbs, crashes and rough roads wear down your cart; repair it at the saw bench (it costs a little). Be home by 10 PM: if you pass out on the street you lose what you carry, and a tanod may take you to the outpost. Some nights there is a brownout, so keep batteries for your flashlight.
 
 On parade day you drive your karosa through the barangay with the other floats, past the crowd and three judges' stands. Prize money carries over to the next fiesta.
 
@@ -29,9 +29,11 @@ Press **O** in game to see every key. All keys can be changed in **Controls** (m
 | O | Show key binds |
 | P | Skip to parade day (needs wheels and 3 parts) |
 | U | Unstuck (press twice to go home) |
+| T | Flashlight |
+| H | Arrow pointing home |
 | Esc | Pause: Resume, Controls, Settings, Unstuck, Restart, Main menu |
 
-In the parade: W/S speed, A/D steer, Z/X crew lean, Space perform for the judges, C camera.
+In the parade: W/S speed, A/D steer, Z/X crew lean, Space perform for the judges, C camera, Esc pause.
 
 ## Tests
 

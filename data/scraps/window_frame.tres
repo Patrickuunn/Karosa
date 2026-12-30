@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_3cqdq"]
+
+[resource]
+script = ExtResource("1_3cqdq")
+id = &"window_frame"
+display_name = "Broken Window Frame"
+tags = PackedStringArray("wood", "light")
+mass = 4.0
+height_add = 1.0
+com_offset = Vector3(0, 0.4, 0)
+hype = 7
+integrity = 5
+rarity = 0.8
+blurb = "Jalousie slats, half of them missing."

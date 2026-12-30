@@ -4,6 +4,13 @@ extends Node3D
 
 enum Mood { IDLE, WALK, WAVE, CHEER, SIT, JUMP, SWEEP, TALK }
 
+## Physics layer for people: the player bumps into them, the cart doesn't
+## (the cart knocks them over instead).
+const LAYER_PEOPLE := 4
+
+## Walkers stop when one of these is right in front of them.
+static var blockers: Array[Node3D] = []
+
 const SKIN := [Color(0.55, 0.38, 0.26), Color(0.66, 0.47, 0.33), Color(0.76, 0.56, 0.4), Color(0.47, 0.32, 0.22)]
 const SHIRTS := [Color(0.95, 0.95, 0.95), Color(0.9, 0.2, 0.25), Color(0.15, 0.35, 0.8), Color(1.0, 0.8, 0.15),
 	Color(0.25, 0.65, 0.35), Color(0.95, 0.5, 0.7), Color(0.98, 0.55, 0.15), Color(0.3, 0.3, 0.35)]
@@ -28,6 +35,8 @@ var _base_y := 0.0
 var down := 0.0
 var _fall_dir := Vector3.FORWARD
 var _resume_mood := Mood.IDLE
+var _body: AnimatableBody3D
+var _shape: CollisionShape3D
 
 
 static func create(rng: RandomNumberGenerator, mood_value: Mood, child := false) -> Person:
@@ -80,12 +89,47 @@ func _build(rng: RandomNumberGenerator, child: bool) -> void:
 		MeshKit.box(_arm_r, Vector3(0.01, 0.14, 0.2), Mats.obj("fabric", [Color(0.9, 0.15, 0.2), Color(0.15, 0.3, 0.8), Color(1, 0.8, 0.1)][rng.randi() % 3]), Vector3(0, -0.5, -0.36))
 	if child:
 		scale = Vector3.ONE * 0.62
+	_add_body()
+
+
+func _add_body() -> void:
+	_body = AnimatableBody3D.new()
+	_body.collision_layer = LAYER_PEOPLE
+	_body.collision_mask = 0
+	_body.sync_to_physics = false
+	_shape = CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.3
+	capsule.height = 1.7
+	_shape.shape = capsule
+	_shape.position.y = 0.85
+	_body.add_child(_shape)
+	add_child(_body)
+
+
+## A barangay tanod: navy shirt, yellow vest, cap and a flashlight.
+static func create_tanod(rng: RandomNumberGenerator) -> Person:
+	var p := create(rng, Mood.IDLE)
+	for child in p._torso.get_children():
+		if child is MeshInstance3D and child.position.y > 0.85:
+			child.queue_free()
+	MeshKit.box(p._torso, Vector3(0.44, 0.4, 0.26), Mats.obj("fabric", Color(1.0, 0.82, 0.1)), Vector3(0, 0.33, 0))
+	MeshKit.box(p._torso, Vector3(0.43, 0.12, 0.27), Mats.obj("fabric", Color(0.1, 0.15, 0.35)), Vector3(0, 0.1, 0))
+	MeshKit.box(p._torso, Vector3(0.33, 0.1, 0.33), Mats.obj("fabric", Color(0.1, 0.15, 0.35)), Vector3(0, 0.9, 0))
+	MeshKit.box(p._torso, Vector3(0.3, 0.03, 0.18), Mats.obj("fabric", Color(0.1, 0.15, 0.35)), Vector3(0, 0.86, -0.22))
+	var label := MeshKit.text(p._torso, "TANOD", Vector3(0, 0.33, 0.14), 0.0022, Color(0.1, 0.15, 0.35))
+	label.outline_size = 0
+	var torch := MeshKit.tube(p._arm_r, 0.035, 0.045, 0.2, Mats.obj("metal", Color(0.2, 0.2, 0.2)), Vector3(0, -0.5, -0.1), Vector3(PI / 2.0, 0, 0))
+	torch.name = "Torch"
+	return p
 
 
 ## Knocks the person over, away from `from`. They get up after a few seconds.
 func knock_down(from: Vector3, force := 1.0) -> bool:
 	if down > 0.0:
 		return false
+	if _shape:
+		_shape.set_deferred("disabled", true)
 	_resume_mood = mood if mood != Mood.WALK else Mood.WALK
 	down = 3.5
 	var away := global_position - from
@@ -101,6 +145,8 @@ func knock_down(from: Vector3, force := 1.0) -> bool:
 
 
 func _get_up() -> void:
+	if _shape:
+		_shape.set_deferred("disabled", false)
 	var tween := create_tween()
 	tween.tween_property(self, "rotation:x", 0.0, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.parallel().tween_property(self, "position:y", _base_y, 0.6)
@@ -134,8 +180,11 @@ func _process(delta: float) -> void:
 			_arm_l.rotation.z = -2.2 - sin(t * 7.0) * 0.4 * e
 			_arm_r.rotation.z = 2.2 + sin(t * 7.0 + 1.0) * 0.4 * e
 		Mood.SIT:
-			_leg_l.rotation.x = -PI / 2.0
-			_leg_r.rotation.x = -PI / 2.0
+			# Thighs forward from a lowered hip, as if on a bench.
+			_leg_l.position.y = 0.45
+			_leg_r.position.y = 0.45
+			_leg_l.rotation.x = PI / 2.0
+			_leg_r.rotation.x = PI / 2.0
 			_torso.position.y = 0.45
 			position.y = _base_y
 			_arm_r.rotation.x = -0.8 + sin(t * 1.5) * 0.3
@@ -162,6 +211,16 @@ func _walk(delta: float) -> void:
 		_target = (_target + 1) % path.size()
 		return
 	var step := to_goal.normalized() * speed * delta
+	# Stop and wait if someone is standing right in the way.
+	for other in blockers:
+		if is_instance_valid(other) and other.is_inside_tree():
+			var gap := other.global_position - global_position
+			gap.y = 0.0
+			if gap.length() < 1.1 and gap.dot(step) > 0.0:
+				_leg_l.rotation.x = 0.0
+				_leg_r.rotation.x = 0.0
+				rotation.y = lerp_angle(rotation.y, atan2(-gap.x, -gap.z), 4.0 * delta)
+				return
 	position += step
 	rotation.y = lerp_angle(rotation.y, atan2(-step.x, -step.z), 6.0 * delta)
 	var swing := sin(_phase * speed * 5.0) * 0.6

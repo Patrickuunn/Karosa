@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_avw6h"]
+
+[resource]
+script = ExtResource("1_avw6h")
+id = &"monobloc"
+display_name = "Cracked Monobloc Chair"
+tags = PackedStringArray("plastic", "light")
+mass = 2.5
+height_add = 0.9
+com_offset = Vector3(0, 0.36, 0)
+hype = 6
+integrity = 4
+rarity = 0.9
+blurb = "The classic white plastic chair, with a crack."

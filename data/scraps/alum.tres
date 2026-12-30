@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_jb3cg"]
+
+[resource]
+script = ExtResource("1_jb3cg")
+id = &"alum"
+display_name = "Aluminum Can"
+tags = PackedStringArray("recyclable")
+mass = 0.02
+height_add = 0.2
+rarity = 0.9
+blurb = "A crushed soda can. Light, but P120 a kilo!"
+sell_value = 120
+weight_range = Vector2(0.015, 0.02)

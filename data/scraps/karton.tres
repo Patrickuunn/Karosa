@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_fe1fx"]
+
+[resource]
+script = ExtResource("1_fe1fx")
+id = &"karton"
+display_name = "Cardboard (karton)"
+tags = PackedStringArray("recyclable")
+mass = 3.0
+height_add = 0.2
+blurb = "Flattened boxes. P8 a kilo; wet or torn karton pays less."
+sell_value = 8
+weight_range = Vector2(0.4, 3)

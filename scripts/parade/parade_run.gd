@@ -40,6 +40,7 @@ var _wipe_tween: Tween
 var _last_hits := 0
 var _last_count := 4
 var _steer_input := 0.0
+var _pause_panel := PanelContainer.new()
 
 
 func _ready() -> void:
@@ -63,6 +64,8 @@ func _ready() -> void:
 	_build_crowd()
 	_build_judges()
 	_build_ui()
+	_build_pause()
+	get_tree().paused = false
 	_place_convoy(0.0)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -158,7 +161,7 @@ func _build_judges() -> void:
 		for k in 3:
 			var judge := Person.create(rng, Person.Mood.SIT)
 			var along: Vector3 = sample.forward * (k - 1) * 1.8
-			judge.place(base + along + sample.right * 0.2 + Vector3(0, 0.6, 0), atan2(-sample.right.x, -sample.right.z) + PI)
+			judge.place(base + along + sample.right * 0.2 + Vector3(0, 0.6, 0), atan2(-sample.right.x, -sample.right.z))
 			add_child(judge)
 			var card := Label3D.new()
 			card.text = ""
@@ -219,7 +222,7 @@ func _build_ui() -> void:
 	_alert.add_theme_font_override("font", Fonts.body())
 	_help.add_theme_font_override("font", Fonts.body())
 	Hud.outlined(_help, 15)
-	_help.text = "%s/%s speed and brake   %s/%s steer   %s/%s crew lean   %s perform for the judges   %s camera   Esc menu" % [
+	_help.text = "%s/%s speed and brake   %s/%s steer   %s/%s crew lean   %s perform for the judges   %s camera   Esc pause" % [
 		Keys.key_name("forward"), Keys.key_name("back"), Keys.key_name("left"), Keys.key_name("right"), Keys.key_name("lean_left"),
 		Keys.key_name("lean_right"), Keys.key_name("perform"), Keys.key_name("camera")]
 	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -243,10 +246,58 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if Keys.is_event(event, "camera"):
 		_view = (_view + 1) % VIEWS.size()
-	elif event.physical_keycode == KEY_ESCAPE and _state != "results":
-		get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn")
 	elif (event.physical_keycode == KEY_ENTER or Keys.is_event(event, "perform")) and _state == "intro" and _clock > 1.0:
 		_clock = INTRO_TIME
+
+
+## Catches Esc even while the tree is paused.
+class PauseCatcher extends Node:
+	var on_escape: Callable
+
+	func _unhandled_input(event: InputEvent) -> void:
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			on_escape.call()
+
+
+func _build_pause() -> void:
+	var catcher := PauseCatcher.new()
+	catcher.process_mode = Node.PROCESS_MODE_ALWAYS
+	catcher.on_escape = _toggle_pause
+	add_child(catcher)
+	_pause_panel.add_theme_stylebox_override("panel", Hud.panel_style(Color(0.08, 0.06, 0.12, 0.94), 16))
+	_pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_pause_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_pause_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_pause_panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	_pause_panel.visible = false
+	_ui.add_child(_pause_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	_pause_panel.add_child(box)
+	box.add_child(Hud.title_label("Paused", 40))
+	var resume := MainMenu.fiesta_button("Resume")
+	resume.pressed.connect(_toggle_pause)
+	box.add_child(resume)
+	var give_up := MainMenu.fiesta_button("Give up (counts as a breakdown)")
+	give_up.custom_minimum_size.x = 420
+	give_up.pressed.connect(func() -> void:
+		_toggle_pause()
+		sim.integrity = 0.0
+		sim.wiped_out = true
+		sim.finished = true
+		if _state == "drive":
+			_finish())
+	box.add_child(give_up)
+
+
+func _toggle_pause() -> void:
+	if _state == "ending" or _state == "results":
+		return
+	var on := not get_tree().paused
+	get_tree().paused = on
+	_pause_panel.visible = on
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
 func _physics_process(delta: float) -> void:
@@ -446,7 +497,7 @@ func _update_ui() -> void:
 			lines.append("Pothole ahead on your %s!" % ("right" if hole.x > sim.x else "left"))
 			break
 	if sim.in_judge_zone():
-		lines.append("JUDGES! Hold Space to perform")
+		lines.append("JUDGES! Hold %s to perform" % Keys.key_name("perform"))
 	elif sim.judge_s.any(func(js: float) -> bool: return js - sim.s > 0.0 and js - sim.s < 30.0):
 		lines.append("Judges' stand ahead")
 	_alert.text = "\n".join(lines)

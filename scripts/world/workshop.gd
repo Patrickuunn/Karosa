@@ -19,6 +19,10 @@ const START_MONEY := 50
 ## Pesos for 1st to 5th place, plus a bonus per judge point.
 const PRIZES := [600, 400, 300, 180, 120]
 const PRIZE_PER_POINT := 10
+## The sako holds recyclables by weight, separate from the backpack.
+const SACK_CAPACITY := 20.0
+## Flashlight battery drains this much per real second while on.
+const BATTERY_DRAIN := 0.55
 
 var grid: SlotGrid
 ## Each item is { "scrap": ScrapDef, "state": SlotGrid.State, "tint": Color }.
@@ -37,6 +41,10 @@ var day := 1
 var hour := WAKE_HOUR
 var seasons := 0
 var best_place := 0
+## Recyclables in the sako: { scrap, kg, condition }.
+var sack: Array[Dictionary] = []
+var flashlight_charge := 100.0
+var batteries := 1
 
 
 func _init(slot_grid: SlotGrid, days := DEFAULT_DAYS) -> void:
@@ -57,8 +65,6 @@ func is_full() -> bool:
 func pick_up(scrap: ScrapDef, state := SlotGrid.State.RAW, tint := Color.WHITE) -> bool:
 	if is_full():
 		return false
-	if scrap.shop != &"" or "upgrade" in scrap.tags:
-		state = SlotGrid.State.PAINTED_LIT if scrap.shop == &"flowers" or "electric" in scrap.tags else SlotGrid.State.TRIMMED
 	backpack.append({"scrap": scrap, "state": state, "tint": tint})
 	selected = backpack.size() - 1
 	return true
@@ -87,28 +93,85 @@ func is_recyclable(item: Dictionary) -> bool:
 
 # --- Money ---
 
-func recyclables_value() -> int:
-	var total := 0
-	for item in backpack:
-		if is_recyclable(item):
-			total += item.scrap.sell_value
+func sack_weight() -> float:
+	var total := 0.0
+	for item in sack:
+		total += item.kg
 	return total
 
 
-## Sells every bote, bakal and plastik in the backpack. Returns pesos earned.
+## What one recyclable is worth: kilos x price per kilo x condition.
+static func recyclable_value(scrap: ScrapDef, kg: float, condition: float) -> float:
+	return kg * scrap.sell_value * condition
+
+
+## Puts a recyclable in the sako. Returns false if it would be too heavy.
+func add_to_sack(scrap: ScrapDef, kg: float, condition := 1.0) -> bool:
+	if sack_weight() + kg > SACK_CAPACITY:
+		return false
+	sack.append({"scrap": scrap, "kg": kg, "condition": condition})
+	return true
+
+
+func recyclables_value() -> int:
+	var total := 0.0
+	for item in sack:
+		total += recyclable_value(item.scrap, item.kg, item.condition)
+	for item in backpack:
+		if is_recyclable(item):
+			total += recyclable_value(item.scrap, item.scrap.weight_range.x, 1.0)
+	return floori(total)
+
+
+## Weight and pesos per kind, for the junk shop receipt.
+func sack_summary() -> Dictionary:
+	var out := {}
+	for item in sack:
+		var name: String = item.scrap.display_name
+		if not out.has(name):
+			out[name] = {"kg": 0.0, "pesos": 0.0, "count": 0}
+		out[name].kg += item.kg
+		out[name].pesos += recyclable_value(item.scrap, item.kg, item.condition)
+		out[name].count += 1
+	return out
+
+
+## Sells everything in the sako. Returns pesos earned.
 func sell_recyclables() -> int:
 	var earned := recyclables_value()
+	sack.clear()
 	backpack = backpack.filter(func(item: Dictionary) -> bool: return not is_recyclable(item))
 	selected = maxi(mini(selected, backpack.size() - 1), 0)
 	money += earned
 	return earned
 
 
+## The tanod confiscates (or a thief takes) everything you carry.
+func lose_items() -> void:
+	backpack.clear()
+	sack.clear()
+	selected = 0
+
+
+## Drains the flashlight. Swaps in a spare battery when it runs out.
+## Returns true while there is light.
+func use_flashlight(delta: float) -> bool:
+	flashlight_charge -= BATTERY_DRAIN * delta
+	if flashlight_charge <= 0.0:
+		if batteries > 0:
+			batteries -= 1
+			flashlight_charge = 100.0
+		else:
+			flashlight_charge = 0.0
+			return false
+	return true
+
+
 ## Why the item cannot be bought, or "" if it can.
 func buy_problem(scrap: ScrapDef) -> String:
-	if scrap == Catalog.SHELL_UPGRADE and covered:
-		return "Your cart already has a body shell."
-	if is_full():
+	if scrap == Catalog.SHELL_UPGRADE and (covered or backpack.any(func(item: Dictionary) -> bool: return item.scrap == scrap)):
+		return "You already have a body shell."
+	if is_full() and scrap != Catalog.BATTERY:
 		return "Backpack full! Make room first."
 	if money < scrap.price:
 		return "Not enough money (PHP %d, you have PHP %d)." % [scrap.price, money]
@@ -119,7 +182,12 @@ func buy(scrap: ScrapDef) -> bool:
 	if buy_problem(scrap) != "":
 		return false
 	money -= scrap.price
-	pick_up(scrap)
+	if scrap == Catalog.BATTERY:
+		batteries += 1
+	else:
+		# Shop goods come ready to use: flowers and electronics are finished.
+		var ready := scrap.shop == &"flowers" or "electric" in scrap.tags
+		pick_up(scrap, SlotGrid.State.PAINTED_LIT if ready else SlotGrid.State.TRIMMED)
 	return true
 
 
@@ -153,8 +221,22 @@ func repair_needed() -> bool:
 	return condition < 99.5
 
 
-func repair() -> void:
-	condition = 100.0
+## Pesos for a full repair: P1 for every 2% of damage, nails and all.
+func repair_cost() -> int:
+	return ceili((100.0 - condition) / 2.0)
+
+
+## Repairs as much as you can pay for. Returns pesos spent.
+func repair() -> int:
+	var cost := repair_cost()
+	if money >= cost:
+		money -= cost
+		condition = 100.0
+		return cost
+	var spent := money
+	condition = minf(100.0, condition + spent * 2.0)
+	money = 0
+	return spent
 
 
 ## Wear from a bump or crash. Returns the new condition.
@@ -242,6 +324,11 @@ func days_left() -> int:
 ## Shorter deadlines get more scrap each day, and rarer finds.
 func scraps_per_day() -> int:
 	return 26 + (MAX_DAYS - parade_day) * 4
+
+
+## Bottles, cans and karton lying around each day.
+func recyclables_per_day() -> int:
+	return 70 + (MAX_DAYS - parade_day) * 6
 
 
 func luck() -> float:

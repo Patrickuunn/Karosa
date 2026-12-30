@@ -17,5 +17,7 @@ extends Resource
 @export var shop: StringName = &""
 ## Price in pesos when bought from a shop.
 @export var price := 0
-## Pesos the junk shop pays for it (recyclables only).
+## Pesos per kilo the junk shop pays (recyclables only).
 @export var sell_value := 0
+## Weight range in kilos for recyclables. Each find gets a random weight.
+@export var weight_range := Vector2.ZERO

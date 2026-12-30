@@ -6,9 +6,10 @@
 script = ExtResource("1_ilsk3")
 id = &"bakal"
 display_name = "Scrap Metal (bakal)"
-tags = PackedStringArray("recyclable", "heavy")
-mass = 6.0
-height_add = 0.3
-com_offset = Vector3(0, 0.12, 0)
-blurb = "Rusty bits of iron. The junk shop pays well."
+tags = PackedStringArray("recyclable")
+mass = 4.0
+height_add = 0.2
+rarity = 0.6
+blurb = "Rusty iron. P14 a kilo, so heavy pieces pay well."
 sell_value = 14
+weight_range = Vector2(1, 4)

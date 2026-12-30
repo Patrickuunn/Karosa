@@ -27,6 +27,10 @@ func _init() -> void:
 				if solids[i].intersection(solids[j]).get_area() > 1.5:
 					overlaps += 1
 	_check(overlaps == 0, "buildings do not overlap (%d pairs)" % overlaps)
+	# Judges' stands and small buildings must not sit on top of each other.
+	var stands := solids.filter(func(r: Rect2) -> bool: return r.size.is_equal_approx(Vector2(7.0, 3.0)) or r.size.is_equal_approx(Vector2(3.0, 7.0)))
+	var outpost := Rect2(Town.TANOD_OUTPOST.x - 2.6, Town.TANOD_OUTPOST.z, 5.2, 3.6)
+	_check(stands.size() == 3 and stands.all(func(r: Rect2) -> bool: return not r.intersects(outpost)), "judges' stands are clear of the tanod outpost")
 	for spot: Array in [[Town.PLAYER_START, "player start"], [Town.CART_HOME, "cart parking"], [Town.UPGRADE_SPOT, "wheel upgrade"],
 			[Vector3(30.5, 0, 23.5), "front door"], [Vector3(31.5, 0, 6.0), "yard gate"], [Town.WAKE_SPOT, "beside the bed"]]:
 		_check(not town.b.is_blocked(Vector2(spot[0].x, spot[0].z), 0.3), "%s is walkable" % spot[1])
@@ -35,6 +39,20 @@ func _init() -> void:
 	_check(town.lamps.size() >= 30, "street lamps along every street (%d)" % town.lamps.size())
 	_check(town.paint_buckets.size() == Catalog.PAINTS.size(), "a bucket for every paint")
 	_check(town.judges.size() == 3, "three judges' stands")
+	var road_hits := 0
+	for q in Town.ring_path:
+		if town.b.is_blocked(q, 0.0):
+			road_hits += 1
+	for line in Town.connectors:
+		for i in 40:
+			if town.b.is_blocked(line[0].lerp(line[1], i / 39.0), 0.0):
+				road_hits += 1
+	_check(Town.ring_path.size() > 300 and Town.connectors.size() == 4, "a winding road loops around the barangay with 4 roads in")
+	_check(road_hits == 0, "the provincial road and its connectors are clear (%d hits)" % road_hits)
+	_check(Array(town.recycle_spots).all(func(p: Vector3) -> bool: return absf(p.z - 101.0) > 1.5), "no litter spawns inside the kanal")
+	_check(town.recycle_spots.size() >= 250, "lots of places for bottles and cans (%d)" % town.recycle_spots.size())
+	_check(not town.b.is_blocked(Vector2(Town.TANOD_WAKE.x, Town.TANOD_WAKE.z), 0.3), "the tanod outpost wake-up spot is clear")
+	_check(Town.surface_height(Vector2(Town.CART_HOME.x, Town.CART_HOME.z)) > 0.05 and Town.surface_height(Vector2(0, 50)) == 0.0, "ground heights for pads, sidewalks and roads")
 	_check(town.shops.size() == 3, "junk shop, supply store and flower shop")
 	for entry: Dictionary in town.shops:
 		var facing := Vector3(-sin(entry.keeper_yaw), 0, -cos(entry.keeper_yaw))

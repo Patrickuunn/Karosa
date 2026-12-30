@@ -22,12 +22,18 @@ Status as of the barangay overhaul.
 - Minimap and big map with live position.
 - Pedestrian crossings, gutters with drain grates, an open kanal with footbridges, and signboards for every sign.
 - Choose 2 to 7 days before the parade.
+- A sako for recyclables sold by weight and condition (plastic, glass, tin, aluminum, bakal, karton), and a fuller junk yard.
+- A wider map: a winding provincial road with houses, lamps, potholes and steel road plates, joined to the barangay by four roads with welcome arches.
+- Curfew: pass out on the street and lose your things, or get caught by a tanod and wake at the outpost.
+- Brownouts, a flashlight with batteries, and an arrow pointing home.
+- Solid people who stop for you, fall over with an "aww" when hit, and soft murmuring nearby.
 - Tests: `run_tests`, `parade_tests`, `layout_tests` and `world_tests`.
 
 ## Not built yet
 
 | Area | Next step |
 |---|---|
+| Traffic | Jeepneys, tricycles and motorcycles on the streets that stop for pedestrians, including some worn-out ones |
 | Rain and street flooding | Rain particles, wet-road grip, puddles that rise near the kanal and drains |
 | Recorded voices | Replace the synthesised crowd chatter with Audacity recordings of Tagalog chatter, tindera calls and cheers |
 | Ultra-realistic cart damage | Flat tyres, bent axles and misaligned wheels that pull the steering, and tipping over only when something breaks |

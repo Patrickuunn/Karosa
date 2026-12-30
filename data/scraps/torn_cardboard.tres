@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_j5was"]
+
+[resource]
+script = ExtResource("1_j5was")
+id = &"torn_cardboard"
+display_name = "Torn Cardboard Sheet"
+tags = PackedStringArray("paper", "light")
+mass = 1.5
+height_add = 1.1
+com_offset = Vector3(0, 0.44, 0)
+hype = 4
+integrity = 2
+rarity = 1.2
+blurb = "A big appliance box, torn at the corners."
