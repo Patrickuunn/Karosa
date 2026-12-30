@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_5s8l1")
 id = &"speaker"
-display_name = "Videoke Speaker"
+display_name = "Party Speaker"
 tags = PackedStringArray("electric", "music")
 mass = 14.0
 height_add = 0.9

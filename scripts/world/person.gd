@@ -4,6 +4,9 @@ extends Node3D
 
 enum Mood { IDLE, WALK, WAVE, CHEER, SIT, JUMP, SWEEP, TALK }
 
+## A walker just got stuck behind someone (the player) on the sidewalk.
+signal blocked(person: Person)
+
 ## Physics layer for people: the player bumps into them, the cart doesn't
 ## (the cart knocks them over instead).
 const LAYER_PEOPLE := 4
@@ -35,6 +38,7 @@ var _base_y := 0.0
 var down := 0.0
 var _fall_dir := Vector3.FORWARD
 var _resume_mood := Mood.IDLE
+var _blocked := false
 var _body: AnimatableBody3D
 var _shape: CollisionShape3D
 
@@ -217,10 +221,14 @@ func _walk(delta: float) -> void:
 			var gap := other.global_position - global_position
 			gap.y = 0.0
 			if gap.length() < 1.1 and gap.dot(step) > 0.0:
+				if not _blocked:
+					_blocked = true
+					blocked.emit(self)
 				_leg_l.rotation.x = 0.0
 				_leg_r.rotation.x = 0.0
 				rotation.y = lerp_angle(rotation.y, atan2(-gap.x, -gap.z), 4.0 * delta)
 				return
+	_blocked = false
 	position += step
 	rotation.y = lerp_angle(rotation.y, atan2(-step.x, -step.z), 6.0 * delta)
 	var swing := sin(_phase * speed * 5.0) * 0.6

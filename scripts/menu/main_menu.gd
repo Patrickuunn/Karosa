@@ -46,6 +46,7 @@ func _ready() -> void:
 	_camera.far = 600.0
 	_build_ui()
 	Sfx.setup(self)
+	Sfx.music("day")
 
 
 func _process(delta: float) -> void:
@@ -99,29 +100,15 @@ func _build_ui() -> void:
 	column.add_child(subtitle)
 	column.add_child(Control.new())
 	var new_game := _build_new_game(ui)
-	# Continue the game in memory, or the one saved on disk.
-	var saved := SaveGame.summary()
-	if RunState.workshop != null or saved != "":
-		var resume := fiesta_button("Continue   (%s)" % (saved if saved != "" else "Day %d of %d" % [RunState.workshop.day, RunState.workshop.parade_day]))
-		resume.name = "Continue"
-		resume.pressed.connect(func() -> void:
-			Sfx.play("click")
-			if RunState.workshop == null and not RunState.load_saved():
-				column.visible = false
-				new_game.visible = true
-				return
-			get_tree().change_scene_to_file("res://scenes/world/world.tscn"))
-		column.add_child(resume)
-		resume.grab_focus.call_deferred()
-	var single := fiesta_button("New Game   (singleplayer)")
-	single.name = "NewGameButton"
+	# Singleplayer always opens the deadline screen, which also offers to
+	# continue a saved game.
+	var single := fiesta_button("Singleplayer")
 	single.pressed.connect(func() -> void:
 		Sfx.play("click")
 		column.visible = false
 		new_game.visible = true)
 	column.add_child(single)
-	if saved == "" and RunState.workshop == null:
-		single.grab_focus.call_deferred()
+	single.grab_focus.call_deferred()
 	column.add_child(fiesta_button("Multiplayer   (locked: coming soon)", true))
 	column.add_child(fiesta_button("Soapbox Derby   (locked: coming soon)", true))
 	var controls := ControlsMenu.new()
@@ -160,7 +147,21 @@ func _build_new_game(ui: Control) -> PanelContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
-	box.add_child(Hud.title_label("New Fiesta", 40))
+	box.add_child(Hud.title_label("Singleplayer", 40))
+	var saved := SaveGame.summary()
+	if saved != "":
+		var resume := fiesta_button("Continue saved game   (%s)" % saved)
+		resume.name = "Continue"
+		resume.custom_minimum_size.x = 460
+		resume.pressed.connect(func() -> void:
+			Sfx.play("click")
+			if RunState.load_saved():
+				get_tree().change_scene_to_file("res://scenes/world/world.tscn"))
+		box.add_child(resume)
+		var or_label := Hud.outlined(Label.new(), 16)
+		or_label.text = "or start a new fiesta:"
+		or_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(or_label)
 	var label := Hud.outlined(Label.new(), 18)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(label)
@@ -172,7 +173,7 @@ func _build_new_game(ui: Control) -> PanelContainer:
 	slider.value = Workshop.DEFAULT_DAYS
 	slider.custom_minimum_size.x = 420
 	box.add_child(slider)
-	var overwrite := "\nThis replaces your saved game." if SaveGame.exists() or RunState.workshop != null else ""
+	var overwrite := "\nStarting a new game replaces your saved game." if saved != "" else ""
 	var describe := func(v: float) -> void:
 		var days := int(v)
 		var probe := Workshop.new(null, days)
@@ -184,9 +185,9 @@ func _build_new_game(ui: Control) -> PanelContainer:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
-	var start := fiesta_button("Start")
+	var start := fiesta_button("Start new game")
 	start.name = "Start"
-	start.custom_minimum_size = Vector2(200, 50)
+	start.custom_minimum_size = Vector2(260, 50)
 	start.pressed.connect(func() -> void:
 		RunState.new_game(int(slider.value))
 		RunState.save()

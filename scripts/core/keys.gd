@@ -26,7 +26,7 @@ const ACTIONS := [
 	["lean_left", "Parade: crew leans left", KEY_Z],
 	["lean_right", "Parade: crew leans right", KEY_X],
 	["perform", "Parade: perform for judges", KEY_SPACE],
-	["camera", "Parade: change camera", KEY_C],
+	["camera", "Change camera (riding and parade)", KEY_C],
 ]
 ## Actions that may share a key because they are never used at the same time.
 const SHARED := [["jump", "perform"]]

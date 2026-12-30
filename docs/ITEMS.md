@@ -1,0 +1,103 @@
+# Every item in Karosa
+
+Generated from `data/scraps/`. Shops put out a random selection every morning, with 1 to 4 of each item (flowers 2 to 5, one body shell, Fiesta Supply always has 6 batteries).
+
+## Found on the street (free; the junk shop scrap pile also sells these at P6 a kilo)
+
+| Item | Type | Tags | Where |
+|---|---|---|---|
+| Bamboo Arch | Decoration | wood | Street, scrap pile (12.0 kg) |
+| Paper Flowers | Flower decoration | paper, flower, light | Street, scrap pile (2.0 kg) |
+| Tin Drum | Decoration | metal, music | Street, scrap pile (18.0 kg) |
+| Capiz Lantern | Decoration | lamp, light | Street, scrap pile (4.0 kg) |
+| Banana Leaves | Flower decoration | flower, light | Street, scrap pile (3.0 kg) |
+| Old Tire | Decoration | rubber, heavy | Street, scrap pile (30.0 kg) |
+| Parol Star | Decoration | lamp, light, paper | Street, scrap pile (3.0 kg) |
+| Bilao Tray | Decoration | wood, light | Street, scrap pile (2.0 kg) |
+| Sawali Panel | Decoration / wall or roof | wood, panel | Street, scrap pile (8.0 kg) |
+| Plastic Bottles | Decoration | plastic, light | Street, scrap pile (1.5 kg) |
+| Coconut Shells | Decoration | wood, light | Street, scrap pile (3.0 kg) |
+| Old Tarpaulin | Decoration / wall or roof | plastic, light, panel | Street, scrap pile (2.0 kg) |
+| Rice Sack | Decoration | cloth, heavy | Street, scrap pile (10.0 kg) |
+| Old Umbrella | Decoration | cloth, light | Street, scrap pile (3.0 kg) |
+| Plywood Board | Decoration / wall or roof | wood, heavy, panel | Street, scrap pile (15.0 kg) |
+| Banderitas | Decoration | paper, light | Street, scrap pile (1.0 kg) |
+| Electric Fan | Decoration | metal | Street, scrap pile (7.0 kg) |
+| Rusty Yero Sheet | Decoration / wall or roof | metal, panel | Street, scrap pile (9.0 kg) |
+| Torn Cardboard Sheet | Decoration / wall or roof | paper, light, panel | Street, scrap pile (1.5 kg) |
+| Cracked Monobloc Chair | Decoration | plastic, light | Street, scrap pile (2.5 kg) |
+| Old Wooden Door | Decoration / wall or roof | wood, heavy, panel | Street, scrap pile (14.0 kg) |
+| Bent Bicycle Frame | Decoration | metal | Street, scrap pile (7.0 kg) |
+| Broken Window Frame | Decoration | wood, light | Street, scrap pile (4.0 kg) |
+| Old Jerrycan | Decoration | plastic | Street, scrap pile (2.0 kg) |
+| Tricycle Wheels | Wheel set (upgrade) | wheels | One set lying near the vulcanizing shop (free, while you still have bicycle wheels) |
+
+## Recyclables (go in your sako, sold to Mang Berto by the kilo)
+
+| Item | Type | Tags | Where |
+|---|---|---|---|
+| Plastic Bottle (PET) | Recyclable (sako) | - | Street litter, sells for P30/kg |
+| Glass Bottle | Recyclable (sako) | - | Street litter, sells for P6/kg |
+| Tin Can | Recyclable (sako) | - | Street litter, sells for P25/kg |
+| Aluminum Can | Recyclable (sako) | - | Street litter, sells for P120/kg |
+| Scrap Metal (bakal) | Recyclable (sako) | - | Street litter, sells for P14/kg |
+| Cardboard (karton) | Recyclable (sako) | - | Street litter, sells for P8/kg |
+
+## Junk Shop ni Mang Berto
+
+| Item | Type | Tags | Price |
+|---|---|---|---|
+| Chrome Horse | Decoration | metal | PHP 60 |
+| Brass Bell | Decoration | metal, music | PHP 45 |
+| Capiz Window Panel | Decoration / wall or roof | lamp, light, panel | PHP 55 |
+| Carved Panel (inukit) | Decoration / wall or roof | wood, panel | PHP 50 |
+| Jeepney Mirrors | Decoration | metal, light | PHP 30 |
+| Transistor Radio | Decoration | metal, music, light | PHP 35 |
+| Old Jeepney Horn | Horn (upgrade) | horn | PHP 70 |
+| Chrome Hubcaps | Decoration | metal, light | PHP 45 |
+| Old Barangay Sign | Decoration | wood, paper | PHP 35 |
+| Yero Roofing Sheet | Decoration / wall or roof | metal, panel | PHP 40 |
+
+## Fiesta Supply & Electronics
+
+| Item | Type | Tags | Price |
+|---|---|---|---|
+| Party Speaker | Decoration | electric, music | PHP 180 |
+| LED String Lights | Decoration | electric, lamp, light | PHP 150 |
+| Solar Panel | Decoration | electric, metal | PHP 220 |
+| Disco Ball | Decoration | electric, lamp, light | PHP 160 |
+| Float Body Shell | Cart upgrade | - | PHP 300 |
+| Electric Horn (busina) | Horn (upgrade) | horn | PHP 120 |
+| Flashlight Battery | Flashlight battery | battery | PHP 25 |
+| Videoke Machine | Decoration | electric, music | PHP 200 |
+| Disco Strobe Light | Decoration | electric, lamp, light | PHP 90 |
+| Rope Lights | Decoration | electric, lamp, light | PHP 70 |
+| Neon FIESTA Sign | Decoration | electric, lamp | PHP 170 |
+
+## Dangwa Flower Shop
+
+| Item | Type | Tags | Price |
+|---|---|---|---|
+| Sampaguita Garlands | Flower decoration | flower, light | PHP 60 |
+| Dendrobium Orchids | Flower decoration | flower, light | PHP 120 |
+| Sunflowers | Flower decoration | flower, light | PHP 70 |
+| Red Roses | Flower decoration | flower, light | PHP 90 |
+| Anthurium Bouquet | Flower decoration | flower, light | PHP 80 |
+| Gumamela (hibiscus) | Flower decoration | flower, light | PHP 50 |
+| Bougainvillea | Flower decoration | flower, light | PHP 60 |
+| Marigolds | Flower decoration | flower, light | PHP 45 |
+| Ilang-ilang | Flower decoration | flower, light | PHP 80 |
+| Waling-waling Orchid | Flower decoration | flower, light | PHP 220 |
+| Calachuchi (plumeria) | Flower decoration | flower, light | PHP 70 |
+| Malaysian Mums | Flower decoration | flower, light | PHP 40 |
+
+## Gulong & Mags Center
+
+| Item | Type | Tags | Price |
+|---|---|---|---|
+| Motorcycle Wheels | Wheel set (upgrade) | wheels | PHP 250 |
+| Car Wheels | Wheel set (upgrade) | wheels | PHP 700 |
+| Moto Mags (black & gold) | Rims (upgrade) | rims | PHP 120 |
+| Moto Chrome Rims | Rims (upgrade) | rims | PHP 180 |
+| Car Alloy Mags | Rims (upgrade) | rims | PHP 380 |
+| Car Chrome Mags | Rims (upgrade) | rims | PHP 560 |

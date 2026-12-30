@@ -80,13 +80,13 @@ func apply(h: float) -> void:
 	sun.light_energy = 1.25 * day * (1.0 - 0.75 * overcast)
 	sun.light_color = Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.6, 0.35), clampf(dusk, 0, 1))
 	sun.visible = day > 0.01
-	moon.light_energy = (0.07 if brownout else 0.22) * _night
+	moon.light_energy = (0.03 if brownout else 0.1) * _night
 	moon.visible = _night > 0.01
 	var top_day := Color(0.28, 0.55, 0.92)
-	var top_night := Color(0.02, 0.03, 0.09)
+	var top_night := Color(0.008, 0.012, 0.04)
 	var horizon_day := Color(0.72, 0.84, 0.95)
 	var horizon_dusk := Color(1.0, 0.55, 0.3)
-	var horizon_night := Color(0.06, 0.07, 0.16)
+	var horizon_night := Color(0.025, 0.03, 0.08)
 	var cloud := Color(0.42, 0.45, 0.5).lerp(top_night, _night)
 	sky_mat.sky_top_color = top_night.lerp(top_day, day).lerp(cloud, overcast * 0.85)
 	var horizon := horizon_night.lerp(horizon_day, day).lerp(horizon_dusk, clampf(dusk, 0, 1) * 0.8 * (1.0 - overcast))
@@ -95,10 +95,11 @@ func apply(h: float) -> void:
 	sky_mat.ground_horizon_color = horizon.darkened(0.2)
 	sky_mat.ground_bottom_color = Color(0.1, 0.12, 0.1).lerp(Color(0.3, 0.35, 0.28), day)
 	sky_mat.sun_angle_max = 20.0
-	env.ambient_light_energy = (0.12 if brownout and _night > 0.5 else 0.35) + 0.65 * day * (1.0 - 0.35 * overcast)
+	# Nights are dark: street lamps, windows and your flashlight matter.
+	env.ambient_light_energy = (0.04 if brownout and _night > 0.5 else 0.1) + 0.9 * day * (1.0 - 0.35 * overcast)
 	env.ambient_light_sky_contribution = 0.85
 	env.fog_light_color = horizon
-	env.fog_density = 0.003 + 0.004 * _night + 0.011 * overcast
+	env.fog_density = 0.003 + 0.006 * _night + 0.011 * overcast
 	if Mats.window_glow:
 		Mats.window_glow.emission_energy_multiplier = 0.0 if brownout else 1.6 * clampf(_night * 1.4 - 0.2, 0.0, 1.0)
 		Mats.bulb.emission_energy_multiplier = 0.0 if brownout else 0.3 + 4.0 * _night
@@ -119,3 +120,17 @@ func _update_lamps() -> void:
 		return a.position.distance_squared_to(centre) < c.position.distance_squared_to(centre))
 	for i in order.size():
 		order[i].visible = on and i < LIT_LAMPS
+
+
+## Colour the maps are tinted with at this hour, and what to call it.
+static func map_tint(h: float) -> Array:
+	var keys := [[0.0, Color(0.3, 0.35, 0.6)], [5.0, Color(0.3, 0.35, 0.6)], [6.5, Color(1.0, 0.85, 0.75)], [9.0, Color(1.0, 1.0, 1.0)],
+		[12.0, Color(1.05, 1.02, 0.9)], [16.0, Color(1.1, 0.95, 0.75)], [18.0, Color(1.0, 0.6, 0.45)], [19.5, Color(0.45, 0.4, 0.7)],
+		[21.0, Color(0.3, 0.35, 0.6)], [24.0, Color(0.3, 0.35, 0.6)]]
+	var tint := Color.WHITE
+	for i in keys.size() - 1:
+		if h >= keys[i][0] and h <= keys[i + 1][0]:
+			tint = (keys[i][1] as Color).lerp(keys[i + 1][1], (h - keys[i][0]) / (keys[i + 1][0] - keys[i][0]))
+			break
+	var label := "Night" if h >= 19.5 or h < 5.5 else "Evening" if h >= 17.0 else "Afternoon" if h >= 12.0 else "Morning"
+	return [tint, label]

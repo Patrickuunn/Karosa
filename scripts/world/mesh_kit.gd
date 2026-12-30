@@ -268,6 +268,33 @@ static func scrap(data: ScrapDef, state: int = SlotGrid.State.RAW, tint := Color
 			stand.rotation.y = PI / 2.0
 			root.add_child(stand)
 			wheel(stand, Vector3(0, WHEEL_RADIUS[level], 0), level, data.id, 1.0)
+		"videoke":
+			box(root, Vector3(0.6, 0.8, 0.45), Mats.obj("plain", Color(0.12, 0.12, 0.15)), Vector3(0, 0.4, 0))
+			box(root, Vector3(0.45, 0.28, 0.02), Mats.obj("plain", Color(0.3, 0.6, 1.0), 2.0), Vector3(0, 0.6, -0.23))
+			tube(root, 0.14, 0.12, 0.03, Mats.obj("plain", Color(0.25, 0.25, 0.28)), Vector3(0, 0.25, -0.23), Vector3(PI / 2.0, 0, 0), 12)
+			box(root, Vector3(0.5, 0.05, 0.02), Mats.obj("plain", Color(1.0, 0.3, 0.6), 2.5), Vector3(0, 0.82, -0.23))
+			var mic := tube(root, 0.025, 0.02, 0.18, Mats.obj("metal", Color(0.7, 0.7, 0.72)), Vector3(0.38, 0.5, -0.1), Vector3(0, 0, 0.4))
+			ball(mic, 0.035, Mats.obj("metal", Color(0.3, 0.3, 0.32)), Vector3(0, 0.1, 0))
+		"strobe_light":
+			box(root, Vector3(0.3, 0.06, 0.2), Mats.obj("metal", Color(0.2, 0.2, 0.22)), Vector3(0, 0.03, 0))
+			for x: float in [-0.13, 0.13]:
+				box(root, Vector3(0.03, 0.3, 0.03), Mats.obj("metal", Color(0.2, 0.2, 0.22)), Vector3(x, 0.18, 0))
+			box(root, Vector3(0.24, 0.16, 0.16), Mats.obj("metal", Color(0.15, 0.15, 0.17)), Vector3(0, 0.32, 0))
+			box(root, Vector3(0.2, 0.12, 0.02), Mats.obj("plain", Color(1, 1, 1), 4.0 if lit else 1.0), Vector3(0, 0.32, -0.085))
+		"rope_lights":
+			var glow := Mats.obj("plain", Color(1.0, 0.75, 0.25), 3.0 if lit else 0.8)
+			for i in 3:
+				ring(root, 0.28 - i * 0.04, 0.25 - i * 0.04, glow, Vector3(0, 0.03 + i * 0.04, 0))
+			box(root, Vector3(0.08, 0.05, 0.05), Mats.obj("plain", Color(0.15, 0.15, 0.15)), Vector3(0.3, 0.03, 0))
+		"neon_sign":
+			box(root, Vector3(0.9, 0.5, 0.04), Mats.obj("plain", Color(0.08, 0.08, 0.1)), Vector3(0, 0.45, 0))
+			for x: float in [-0.35, 0.35]:
+				box(root, Vector3(0.04, 0.2, 0.04), Mats.obj("metal", Color(0.3, 0.3, 0.3)), Vector3(x, 0.1, 0))
+			box(root, Vector3(0.8, 0.02, 0.03), Mats.obj("plain", Color(0.3, 0.6, 1.0), 3.0), Vector3(0, 0.66, -0.03))
+			box(root, Vector3(0.8, 0.02, 0.03), Mats.obj("plain", Color(0.3, 0.6, 1.0), 3.0), Vector3(0, 0.24, -0.03))
+			var neon := text(root, "FIESTA", Vector3(0, 0.45, -0.025), 0.004, Color(1.0, 0.35, 0.75))
+			neon.rotation.y = PI
+			neon.modulate = Color(1.0, 0.45, 0.85) * (1.6 if lit else 1.0)
 		"electric_horn":
 			box(root, Vector3(0.16, 0.12, 0.1), Mats.obj("plain", Color(0.12, 0.12, 0.13)), Vector3(0, 0.06, 0.05))
 			tube(root, 0.03, 0.11, 0.16, Mats.obj("plain", Color(0.85, 0.12, 0.12)), Vector3(0, 0.1, -0.1), Vector3(PI / 2.0, 0, 0), 10)
@@ -1127,3 +1154,86 @@ static func hand() -> MeshInstance3D:
 	node.mesh = mesh
 	node.material_override = Mats.obj("plain", Color(0.76, 0.55, 0.4))
 	return node
+
+
+# --- Night scares ---
+
+## The White Lady: a pale woman in a long white dress, hair over her face.
+static func white_lady() -> Node3D:
+	var root := Node3D.new()
+	root.name = "WhiteLady"
+	var dress := Mats.obj("fabric", Color(0.95, 0.95, 0.98), 0.6)
+	var skin := Mats.obj("plain", Color(0.85, 0.87, 0.9), 0.3)
+	var hair := Mats.obj("plain", Color(0.02, 0.02, 0.03))
+	tube(root, 0.42, 0.16, 1.4, dress, Vector3(0, 0.7, 0), Vector3.ZERO, 10)
+	box(root, Vector3(0.36, 0.4, 0.22), dress, Vector3(0, 1.55, 0))
+	box(root, Vector3(0.26, 0.3, 0.26), skin, Vector3(0, 1.95, 0))
+	# Long black hair down the back and over the face.
+	box(root, Vector3(0.32, 0.9, 0.12), hair, Vector3(0, 1.62, 0.12))
+	for x: float in [-0.09, 0.0, 0.09]:
+		box(root, Vector3(0.07, 0.55 + absf(x) * 2.0, 0.04), hair, Vector3(x, 1.8, -0.15))
+	box(root, Vector3(0.3, 0.08, 0.3), hair, Vector3(0, 2.12, 0))
+	for x: float in [-0.06, 0.06]:
+		box(root, Vector3(0.035, 0.025, 0.02), Mats.obj("plain", Color(1, 0.2, 0.15), 4.0), Vector3(x, 1.98, -0.135))
+	for side: float in [-1.0, 1.0]:
+		box(root, Vector3(0.09, 0.7, 0.09), skin, Vector3(side * 0.24, 1.35, -0.18), Vector3(-1.1, 0, side * 0.15))
+	return root
+
+
+## The Kapre: a huge hairy tree giant with glowing eyes and a lit cigar.
+static func kapre() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Kapre"
+	var fur := Mats.obj("fabric", Color(0.12, 0.08, 0.06))
+	var dark := Mats.obj("bark", Color(0.18, 0.12, 0.08))
+	for x: float in [-0.35, 0.35]:
+		box(root, Vector3(0.4, 1.8, 0.4), dark, Vector3(x, 0.9, 0))
+	box(root, Vector3(1.3, 1.5, 0.8), fur, Vector3(0, 2.5, 0))
+	for i in 10:
+		var a := TAU * i / 10.0
+		box(root, Vector3(0.2, 0.7, 0.15), fur, Vector3(cos(a) * 0.6, 2.1 + sin(a * 3.0) * 0.2, sin(a) * 0.38), Vector3(0, -a, 0.2))
+	box(root, Vector3(0.7, 0.7, 0.65), fur, Vector3(0, 3.55, -0.05))
+	for x: float in [-0.16, 0.16]:
+		box(root, Vector3(0.12, 0.07, 0.05), Mats.obj("plain", Color(1.0, 0.15, 0.05), 6.0), Vector3(x, 3.65, -0.38))
+	for side: float in [-1.0, 1.0]:
+		box(root, Vector3(0.3, 1.6, 0.3), fur, Vector3(side * 0.85, 2.3, -0.1), Vector3(0, 0, side * 0.2))
+	var cigar := box(root, Vector3(0.06, 0.06, 0.3), Mats.obj("plain", Color(0.4, 0.25, 0.12)), Vector3(0.12, 3.4, -0.5))
+	ball(cigar, 0.04, Mats.obj("plain", Color(1.0, 0.45, 0.1), 6.0), Vector3(0, 0, -0.16))
+	var smoke := CPUParticles3D.new()
+	smoke.position = Vector3(0.12, 3.45, -0.68)
+	var puff := BoxMesh.new()
+	puff.size = Vector3.ONE * 0.12
+	smoke.mesh = puff
+	smoke.material_override = Mats.obj("plain", Color(0.55, 0.55, 0.55))
+	smoke.amount = 20
+	smoke.lifetime = 2.0
+	smoke.direction = Vector3.UP
+	smoke.initial_velocity_min = 0.2
+	smoke.initial_velocity_max = 0.5
+	smoke.gravity = Vector3(0, 0.3, 0)
+	smoke.scale_amount_max = 2.5
+	root.add_child(smoke)
+	return root
+
+
+## The Manananggal: an upper body on bat wings, flying with her legs left behind.
+static func manananggal() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Manananggal"
+	var skin := Mats.obj("plain", Color(0.55, 0.45, 0.45))
+	var wing := Mats.obj("fabric", Color(0.12, 0.05, 0.08))
+	box(root, Vector3(0.4, 0.45, 0.25), skin, Vector3(0, 0, 0))
+	box(root, Vector3(0.28, 0.3, 0.28), skin, Vector3(0, 0.4, 0))
+	box(root, Vector3(0.32, 0.5, 0.1), Mats.obj("plain", Color(0.03, 0.02, 0.02)), Vector3(0, 0.35, 0.15))
+	for x: float in [-0.07, 0.07]:
+		box(root, Vector3(0.04, 0.03, 0.02), Mats.obj("plain", Color(1, 0.9, 0.2), 5.0), Vector3(x, 0.43, -0.145))
+	box(root, Vector3(0.12, 0.04, 0.02), Mats.obj("plain", Color(0.9, 0.9, 0.85)), Vector3(0, 0.33, -0.145))
+	for side: float in [-1.0, 1.0]:
+		var flap := Node3D.new()
+		flap.name = "Wing%s" % ("L" if side < 0.0 else "R")
+		flap.position = Vector3(side * 0.2, 0.15, 0.05)
+		root.add_child(flap)
+		prism(flap, Vector3(1.3, 0.8, 0.03), wing, Vector3(side * 0.65, 0.1, 0), Vector3(0, 0, side * -0.3))
+	for i in 3:
+		tube(root, 0.03, 0.02, 0.4 + i * 0.1, Mats.obj("plain", Color(0.6, 0.08, 0.1)), Vector3(-0.08 + i * 0.08, -0.4 - i * 0.05, 0))
+	return root

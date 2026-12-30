@@ -5,7 +5,7 @@
 [resource]
 script = ExtResource("1_hyocw")
 id = &"orchids"
-display_name = "Waling-waling Orchids"
+display_name = "Dendrobium Orchids"
 tags = PackedStringArray("flower", "light")
 mass = 2.0
 height_add = 0.8

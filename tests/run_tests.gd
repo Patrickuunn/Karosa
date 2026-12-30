@@ -254,6 +254,23 @@ func _init() -> void:
 	_check(kinds.size() == 3, "days can be clear, rainy or stormy")
 	_check(Weather.FLOOD_DEPTH >= MeshKit.wheel_radius(0) * 0.9, "a full flood reaches half a wheel (%.2f m)" % Weather.FLOOD_DEPTH)
 
+	# Every shop restocks daily, a few of each item.
+	var supply_days := {}
+	var always_batteries := true
+	for day in 8:
+		var goods := Catalog.stock("supply", day)
+		supply_days[str(goods)] = true
+		always_batteries = always_batteries and Catalog.BATTERY in goods
+	_check(supply_days.size() > 1 and always_batteries, "Fiesta Supply changes daily but always has batteries")
+	_check(Catalog.stock("wheels", 1).size() == Catalog.SHOP_SLOTS.wheels, "the tire shop shows %d of its 6 items a day" % Catalog.SHOP_SLOTS.wheels)
+	var counts := {}
+	for day in 10:
+		counts[Catalog.stock_count("junk", horn, day)] = true
+	_check(counts.size() > 1 and counts.keys().all(func(n: int) -> bool: return n >= 1 and n <= 4), "stock per item is random, 1 to 4")
+	_check(Catalog.stock_count("supply", shell, 3) == 1, "only one body shell a day")
+	var day_song := Sfx.render_music("day")
+	_check(day_song.data.size() / 2.0 / Sfx.RATE > 30.0 and day_song.loop_mode == AudioStreamWAV.LOOP_FORWARD, "the background song is over 30 s and loops")
+
 	print("FAILED: %d" % _failures if _failures else "ALL TESTS PASSED")
 	quit(1 if _failures else 0)
 

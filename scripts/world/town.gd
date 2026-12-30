@@ -57,6 +57,10 @@ var recycle_spots: PackedVector3Array = []
 var lamps: Array[OmniLight3D] = []
 ## Base of every utility pole, so street decorations can be tied to them.
 var pole_bases: PackedVector3Array = []
+## Scrap you can buy by the kilo, in front of the junk heaps.
+var pile_spots: PackedVector3Array = []
+## The fenced junk yard. Leaving it with unpaid scrap means giving it back.
+var junk_yard := Rect2()
 var paint_buckets: Array[Dictionary] = []
 ## Road hazards the cart feels in free roam: { pos, r, kind }.
 var bumps: Array[Dictionary] = []
@@ -677,6 +681,10 @@ func junk_shop(xf: Transform3D) -> void:
 	lbox(xf, Vector3(0, 0, depth), Vector3(half * 2.0, 2.4, 0.1), "roof", sheet, true)
 	b.cube(xf * Vector3(0, 0.03, depth / 2.0), Vector3(half * 2.0, 0.04, depth), w("dirt"), Color.WHITE, false, xf.basis.get_euler().y)
 	no_scrap.append(_rect_of(xf, Vector3(0, 0, depth / 2.0), Vector2(half * 2.0 + 1.0, depth + 1.0)))
+	junk_yard = _rect_of(xf, Vector3(0, 0, depth / 2.0), Vector2(half * 2.0, depth))
+	for x: float in [-5.5, -4.0, -2.5, -1.0, 0.5, 2.0, 3.5, 5.0, 6.5]:
+		pile_spots.append(xf * Vector3(x, 0, 9.2))
+	signboard(xf * Vector3(-0.5, 0, 11.2), xf.basis.get_euler().y + PI, "SCRAP PILE - P%d / KILO\nKumuha ng sako kay Mang Berto" % Catalog.PILE_PRICE_PER_KG, 0.0032, Color(0.95, 0.85, 0.3), Color(0.2, 0.1, 0.05), 1.2, true)
 	# Gate arch and sign.
 	for side: float in [-1.0, 1.0]:
 		lbox(xf, Vector3(side * 4.0, 0, 0), Vector3(0.25, 3.4, 0.25), "metal", Color(0.3, 0.3, 0.32), true)

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"rope_lights"
+display_name = "Rope Lights"
+tags = PackedStringArray("electric", "lamp", "light")
+mass = 1.5
+height_add = 0.4
+com_offset = Vector3(0, 0.15, 0)
+hype = 14
+integrity = 2
+rarity = 0.0
+blurb = "A coil of glowing rope lights to outline your karosa."
+shop = &"supply"
+price = 70
