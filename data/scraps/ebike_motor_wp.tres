@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"ebike_motor_wp"
+display_name = "Waterproof E-bike Motor"
+tags = PackedStringArray("upgrade", "motor", "waterproof")
+mass = 0.0
+rarity = 0.0
+blurb = "A sealed motor. Floods cannot break it. Needs a solar panel."
+shop = &"supply"
+price = 1400

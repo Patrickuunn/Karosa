@@ -2,7 +2,7 @@
 
 Generated from `data/scraps/`. Shops put out a random selection every morning, with 1 to 4 of each item (flowers 2 to 5, one body shell, Fiesta Supply always has 6 batteries).
 
-## Found on the street (free; the junk shop scrap pile also sells these at P6 a kilo)
+## Found on the street (free, also scattered on the junk hills; the junk shop scrap pile sells them at P6 a kilo)
 
 | Item | Type | Tags | Where |
 |---|---|---|---|
@@ -31,6 +31,8 @@ Generated from `data/scraps/`. Shops put out a random selection every morning, w
 | Broken Window Frame | Decoration | wood, light | Street, scrap pile (4.0 kg) |
 | Old Jerrycan | Decoration | plastic | Street, scrap pile (2.0 kg) |
 | Tricycle Wheels | Wheel set (upgrade) | wheels | One set lying near the vulcanizing shop (free, while you still have bicycle wheels) |
+| Cracked Side Mirror | Side mirror | mirror, metal, light | Street, junk hills, scrap pile |
+| Broken Side Mirror | Side mirror | mirror, metal, light | Street, junk hills, scrap pile |
 
 ## Recyclables (go in your sako, sold to Mang Berto by the kilo)
 
@@ -57,6 +59,7 @@ Generated from `data/scraps/`. Shops put out a random selection every morning, w
 | Chrome Hubcaps | Decoration | metal, light | PHP 45 |
 | Old Barangay Sign | Decoration | wood, paper | PHP 35 |
 | Yero Roofing Sheet | Decoration / wall or roof | metal, panel | PHP 40 |
+| Chrome Side Mirror | Side mirror | mirror, metal, light | PHP 60 |
 
 ## Fiesta Supply & Electronics
 
@@ -73,6 +76,10 @@ Generated from `data/scraps/`. Shops put out a random selection every morning, w
 | Disco Strobe Light | Decoration | electric, lamp, light | PHP 90 |
 | Rope Lights | Decoration | electric, lamp, light | PHP 70 |
 | Neon FIESTA Sign | Decoration | electric, lamp | PHP 170 |
+| E-bike Motor | E-bike motor (upgrade) | motor | PHP 900 |
+| Waterproof E-bike Motor | E-bike motor (upgrade) | motor, waterproof | PHP 1400 |
+| Waterproof Solar Panel | Decoration | electric, metal, solar, waterproof | PHP 420 |
+| Rubber Seal Kit | Seal kit (upgrade) | seal | PHP 80 |
 
 ## Dangwa Flower Shop
 
@@ -101,3 +108,7 @@ Generated from `data/scraps/`. Shops put out a random selection every morning, w
 | Moto Chrome Rims | Rims (upgrade) | rims | PHP 180 |
 | Car Alloy Mags | Rims (upgrade) | rims | PHP 380 |
 | Car Chrome Mags | Rims (upgrade) | rims | PHP 560 |
+| Racing Steering Wheel | Steering wheel (upgrade) | steering | PHP 150 |
+| Wooden Ship Wheel | Steering wheel (upgrade) | steering | PHP 220 |
+| Chrome Chain Wheel | Steering wheel (upgrade) | steering | PHP 300 |
+| Chrome Side Mirror | Side mirror | mirror, metal, light | PHP 60 |

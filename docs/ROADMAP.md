@@ -71,3 +71,7 @@ Status as of the barangay overhaul.
 - **Krita or GIMP:** UI, decals, icons.
 - **Audacity:** sound.
 - **GitHub and itch.io:** version control and playtest builds.
+
+## Requested for a later update
+
+- Suspension system for the karosa: visible springs, less shake and pothole damage.

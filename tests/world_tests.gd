@@ -104,7 +104,7 @@ func _init() -> void:
 	var crank_before: float = world._crank.rotation.x
 	_tap(KEY_C)
 	await _frames(3)
-	var seat_eye: Vector3 = world._driver.get_node("Torso").to_global(Vector3(0, 0.72, -0.12))
+	var seat_eye: Vector3 = world._driver.get_node("Torso").to_global(Vector3(0, 0.8, 0.02))
 	_check(world.ride_view == 1 and world.chase.global_position.distance_to(seat_eye) < 0.05, "C: first person from the driver's seat")
 	_tap(KEY_C)
 	await _frames(3)
@@ -179,6 +179,8 @@ func _init() -> void:
 	# No horn until you fit one.
 	_check(shop.horn == &"", "the cart starts with no horn")
 	# Mang Dado vulcanizes a puncture, then refuses to over-inflate.
+	shop.punctured = [false, false, false, false]
+	shop.tires = [1.0, 1.0, 1.0, 1.0]
 	shop.puncture(0)
 	shop.tires[0] = 0.0
 	shop.money = 200
@@ -187,7 +189,7 @@ func _init() -> void:
 	_check(world.aim.get("kind") == "vulcanize", "aims at the vulcanizador")
 	_tap(KEY_E)
 	await _frames(3)
-	_check(shop.punctures() == 0 and shop.tire_psi(0) == shop.rated_psi() and shop.money == 200 - Workshop.PATCH_COST, "vulcanized the flat for PHP %d" % Workshop.PATCH_COST)
+	_check(shop.punctures() == 0 and shop.tire_psi(0) == shop.rated_psi() and shop.money == 200 - shop.patch_price(), "vulcanized the flat for PHP %d" % shop.patch_price())
 	var paid := shop.money
 	shop.tires = [1.0, 1.0, 1.0, 1.0]
 	_tap(KEY_E)
@@ -229,6 +231,107 @@ func _init() -> void:
 	shop = RunState.workshop
 	world.shop = shop
 
+	# Permit at the barangay hall.
+	world.player.global_position = Vector3(-30, 0.15, 5.5)
+	await _look_at(world, Town.PERMIT_DESK + Vector3(0, 0.9, 0), Vector3(0, 0, -1.8))
+	_check(world.aim.get("kind") == "permit", "aims at the permit window")
+	_tap(KEY_E)
+	await _frames(3)
+	_check(shop.permit_wait > 100.0 and shop.permit_wait <= 180.0, "request filed, 2 to 3 minutes")
+	shop.permit_wait = 0.2
+	await _frames(30)
+	_check(shop.permit_ready(), "the permit becomes ready")
+	await _look_at(world, Town.PERMIT_DESK + Vector3(0, 0.9, 0), Vector3(0, 0, -1.8))
+	_tap(KEY_E)
+	await _frames(3)
+	_check(world.popups.permit != null, "the paper form pops up")
+	var sign_button: Button = world.popups.permit.find_child("Sign", true, false)
+	_check(sign_button.disabled, "can't sign without a name")
+	world.popups.name_field.text = "Patrick"
+	world.popups.name_field.text_changed.emit("Patrick")
+	sign_button.pressed.emit()
+	await _frames(3)
+	_check(shop.licensed and world._cart_model.find_child("Sofa", true, false) != null, "signed: new plate and a rice-sack sofa")
+	# Pick up a passenger and drop them off.
+	shop.hour = 10.0
+	world.weather.flood = 0.0
+	world.cart.global_position = Vector3(0, 0, 30)
+	world.cart.rotation = Vector3.ZERO
+	world.player.global_position = Vector3(2.5, 0.1, 30)
+	await _frames(3)
+	_tap(KEY_G)
+	await _frames(3)
+	world.passengers.call_passenger()
+	_check(world.passengers.waiting != null, "a passenger calls for a ride")
+	await _frames(40)
+	_check(world.passengers.route.size() > 1 and world.hud.compass_label.text.begins_with("Passenger") and world.hud.minimap.job != Vector3.INF, "the route to them is highlighted")
+	world.cart.global_position = world.passengers.waiting.position + Vector3(2.0, -0.1, 0)
+	world._cart_speed = 0.0
+	await _frames(5)
+	_check(world.passengers.riding != null and world.passengers.riding.global_position.distance_to(world.cart.global_position) < 3.0, "they sit on the back of the cart")
+	var fare: int = world.passengers.fare
+	var had := shop.money
+	world.cart.global_position = world.passengers.destination + Vector3(2.0, -0.1, 0)
+	world._cart_speed = 0.0
+	await _frames(5)
+	_check(world.passengers.riding == null and shop.money == had + fare and fare >= 70, "dropped off for PHP %d" % fare)
+	# Potholes: a near miss does nothing.
+	var pit: Dictionary = world.town.bumps.filter(func(x: Dictionary) -> bool: return x.kind == "pothole")[0]
+	var offset := MeshKit.wheel_offset(shop.wheel_level, shop.chassis_level)
+	shop.condition = 100.0
+	world.cart.rotation = Vector3.ZERO
+	world.cart.global_position = Vector3(pit.pos.x - offset.x - pit.r * 0.9, 0, pit.pos.z + offset.y)
+	world._cart_speed = 3.0
+	world._check_bumps()
+	_check(shop.condition == 100.0, "a tire just beside a pothole is safe")
+	world.cart.global_position = Vector3(pit.pos.x - offset.x, 0, pit.pos.z + offset.y)
+	world._cart_speed = 3.0
+	world._check_bumps()
+	_check(shop.condition < 100.0, "a tire in the hole gets the damage")
+	var gravel: Dictionary = world.town.bumps.filter(func(x: Dictionary) -> bool: return x.kind == "rough")[0]
+	shop.condition = 100.0
+	world.cart.global_position = Vector3(gravel.pos.x - offset.x, 0, gravel.pos.z - offset.y)
+	world._rough_time = 0.0
+	world._cart_speed = 3.0
+	world._check_bumps()
+	_check(shop.condition == 100.0, "rough road at normal speed is only noise")
+	world._rough_time = 0.0
+	world._cart_speed = 8.0
+	world._check_bumps()
+	_check(shop.condition < 100.0, "speeding over rough road wears the cart")
+	# A dangerous flood throws you off the cart.
+	world.cart.global_position = Vector3(0, 0, 30)
+	world._cart_speed = 0.0
+	world.weather.flood = 1.3
+	await _frames(5)
+	_check(not world.driving and "DANGER" in world.hud.message.text, "deep water forces you off the cart")
+	await _look_at(world, world.cart.global_position + Vector3(0, 1.0, 0), Vector3(-2.8, 0, 0), world.cart.global_position)
+	_tap(KEY_G)
+	await _frames(3)
+	_check(not world.driving, "and you can't ride in it")
+	world.weather.flood = 0.3
+	world.weather.step(0.1, shop.hour, 1.0)
+	_check(world.weather.flood > 0.15 and world.weather.mud > 0.9, "the water lingers and the roads are muddy")
+	world.weather.flood = 0.0
+	world.weather.step(0.1, shop.hour, 5.0)
+	_check(world.weather.mud > 0.5 and world.weather.get_children().any(func(n: Node) -> bool: return n is MultiMeshInstance3D and n.visible), "mud stays after the water has gone")
+	# The junk hills.
+	var found: Array = world._scrap_root.get_children().filter(func(n: Node) -> bool: return n.get_meta("daily", 0) >= world.HILL_INDEX)
+	_check(found.size() >= 30 and found.any(func(n: Node3D) -> bool: return n.position.y > 1.0), "scrap scattered up the junk hills (%d)" % found.size())
+	world.player.global_position = Vector3(33, 0.1, -25.0)
+	world.player.rotation.y = 0.0
+	await _frames(3)
+	var top := 0.0
+	_send(KEY_W, true)
+	for i in 160:
+		await physics_frame
+		top = maxf(top, world.player.global_position.y)
+	_send(KEY_W, false)
+	_check(top > 2.5, "you can climb the hill (%.1f m)" % top)
+	# First person shows the steering wheel.
+	_check(world._steering_spin.global_position.y > world.cart.global_position.y + 1.4, "the steering wheel sits high enough to see")
+
+	world._guide_on = false
 	# Unstuck from inside a wall.
 	world.player.global_position = Town.HOUSE + Vector3(0, 0.02, 3.4)
 	await _frames(2)
@@ -251,6 +354,9 @@ func _init() -> void:
 	_check(world.aim.get("kind") == "keeper", "aims at Mang Berto")
 	var cash := shop.money
 	_tap(KEY_E)
+	await _frames(3)
+	_check(world.popups.selling != null and shop.money == cash, "selling asks you to confirm first")
+	world.popups.selling.find_child("Sell", true, false).pressed.emit()
 	await _frames(3)
 	_check(shop.money == cash + 28 and shop.sack.is_empty(), "sold 2 kg of bakal for PHP 28")
 	var cheapest: Dictionary = junk.items[0]
@@ -278,6 +384,9 @@ func _init() -> void:
 	await _look_at(world, junk.keeper + Vector3(0, 1.0, 0), facing * 2.0)
 	_tap(KEY_E)
 	await _frames(3)
+	if world.popups.selling != null:
+		world.popups.selling.find_child("Sack", true, false).pressed.emit()
+		await _frames(3)
 	_check(shop.has_pile_sack, "Mang Berto lends you a sack for the scrap pile")
 	var pile: Array = world._scrap_root.get_children().filter(func(n: Node) -> bool: return n.has_meta("pile") and n.get_meta("kind") == "scrap")
 	_check(pile.size() >= 6, "scrap on the pile (%d pieces)" % pile.size())

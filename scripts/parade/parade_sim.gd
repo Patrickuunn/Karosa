@@ -248,9 +248,9 @@ func _step_potholes() -> void:
 		if absf(s - hole.s) > hole.r + 0.3:
 			continue
 		var side := 0.0
-		if absf(x + WHEEL_X - hole.x) < hole.r * 0.9:
+		if absf(x + WHEEL_X - hole.x) < hole.r * 0.7:
 			side = 1.0
-		elif absf(x - WHEEL_X - hole.x) < hole.r * 0.9:
+		elif absf(x - WHEEL_X - hole.x) < hole.r * 0.7:
 			side = -1.0
 		if side == 0.0:
 			continue

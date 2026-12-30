@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"ebike_motor"
+display_name = "E-bike Motor"
+tags = PackedStringArray("upgrade", "motor")
+mass = 0.0
+rarity = 0.0
+blurb = "Needs a solar panel on the cart. Pulls away much faster. NOT waterproof."
+shop = &"supply"
+price = 900

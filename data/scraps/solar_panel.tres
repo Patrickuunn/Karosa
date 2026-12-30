@@ -6,7 +6,7 @@
 script = ExtResource("1_7y7xv")
 id = &"solar_panel"
 display_name = "Solar Panel"
-tags = PackedStringArray("electric", "metal")
+tags = PackedStringArray("electric", "metal", "solar")
 mass = 9.0
 height_add = 0.8
 com_offset = Vector3(0, 0.32, 0)

@@ -38,6 +38,12 @@ const PLAYER_START := Vector3(28, 0, 18)
 const UPGRADE_SPOT := Vector3(60.0, 0, -6.0)
 ## Mang Dado the vulcanizador sits here, in front of his shop.
 const VULCANIZER := Vector3(58, 0, -6.4)
+## The permit window outside the barangay hall.
+const PERMIT_DESK := Vector3(-39.4, 0, -63.6)
+## Climbable heaps of junk behind the junk yard: [centre, radius, height].
+const JUNK_HILLS := [[Vector3(33, 0, -36), 9.0, 3.6], [Vector3(46, 0, -42), 6.5, 2.8], [Vector3(27.5, 0, -45), 5.5, 2.4]]
+## A hill's flat top, as a share of its radius.
+const HILL_TOP := 0.25
 
 ## Parade: start east of home, circle the plaza block, finish at the plaza.
 const ROUTE_POINTS := [Vector2(98, 0), Vector2(0, 0), Vector2(0, -70), Vector2(-70, -70), Vector2(-70, 0), Vector2(0, 0), Vector2(0, 60)]
@@ -99,6 +105,8 @@ func _build(with_life: bool) -> void:
 	_south_east_neighbours()
 	_outskirts()
 	_street_furniture()
+	_permit_window()
+	_junk_hills()
 	# After the poles, so the banderitas can be tied to them.
 	_parade_dressing()
 	b.commit(root)
@@ -461,6 +469,63 @@ func _tie_point(base: Vector3, height: float) -> Vector3:
 	return Vector3(base.x, height, base.z)
 
 
+func _permit_window() -> void:
+	var xf := lot(PERMIT_DESK, 0.0)
+	lbox(xf, Vector3.ZERO, Vector3(1.8, 0.95, 0.6), "wood", Color(0.6, 0.42, 0.25), true)
+	lbox(xf, Vector3(0, 0.95, 0), Vector3(1.9, 0.06, 0.7), "wood", Color(0.45, 0.3, 0.18))
+	lbox(xf, Vector3(-0.35, 1.01, -0.05), Vector3(0.42, 0.015, 0.3), "plain", Color(0.98, 0.97, 0.92))
+	lbox(xf, Vector3(0.4, 1.01, 0), Vector3(0.14, 0.1, 0.14), "plain", Color(0.7, 0.1, 0.1))
+	for x: float in [-0.85, 0.85]:
+		lbox(xf, Vector3(x, 0.95, 0.2), Vector3(0.07, 1.4, 0.07), "metal", Color(0.3, 0.3, 0.3))
+	lbox(xf, Vector3(0, 2.3, 0.2), Vector3(2.0, 0.55, 0.07), "plain", Color(0.97, 0.95, 0.85))
+	sign_text(xf, Vector3(0, 2.58, 0.14), "PERMIT WINDOW\nTRISIKAD / PASSENGERS", 0.0028, Color(0.1, 0.2, 0.55), Color(1, 1, 1))
+
+
+## Height of the junk hills at a point (0 away from them).
+static func junk_hill_height(p: Vector2) -> float:
+	var best := 0.0
+	for hill: Array in JUNK_HILLS:
+		var centre: Vector3 = hill[0]
+		var radius: float = hill[1]
+		var d := p.distance_to(Vector2(centre.x, centre.z))
+		if d < radius:
+			best = maxf(best, float(hill[2]) * minf((radius - d) / (radius * (1.0 - HILL_TOP)), 1.0))
+	return best
+
+
+func _junk_hills() -> void:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 8128
+	const SIDES := 18
+	for hill: Array in JUNK_HILLS:
+		var centre: Vector3 = hill[0]
+		var radius: float = hill[1]
+		var height: float = hill[2]
+		b.cylinder(Transform3D(Basis(), centre + Vector3(0, height / 2.0, 0)), radius, radius * HILL_TOP, height, w("dirt"), Color(0.72, 0.62, 0.5), SIDES)
+		var points := PackedVector3Array()
+		for i in SIDES:
+			var a := TAU * i / SIDES
+			points.append(Vector3(cos(a) * radius, 0, sin(a) * radius))
+			points.append(Vector3(cos(a) * radius * HILL_TOP, height, sin(a) * radius * HILL_TOP))
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var hull := ConvexPolygonShape3D.new()
+		hull.points = points
+		shape.shape = hull
+		body.add_child(shape)
+		body.position = centre
+		root.add_child(body)
+		# Flat, rusty bits half buried in the slopes.
+		for k in int(radius * 7):
+			var a := dice.randf() * TAU
+			var d := sqrt(dice.randf()) * radius * 0.92
+			var bit := centre + Vector3(cos(a) * d, 0, sin(a) * d)
+			bit.y = junk_hill_height(Vector2(bit.x, bit.z))
+			b.cube(bit, Vector3(dice.randf_range(0.2, 0.7), 0.06, dice.randf_range(0.2, 0.6)), w(["rust", "metal", "wood", "fabric"][k % 4]),
+				Color.from_hsv(dice.randf(), 0.3, dice.randf_range(0.5, 0.9)), false, dice.randf() * PI)
+	signboard(Vector3(38.5, 0, -27.0), PI, "TAMBAKAN\nFree to search. Watch your step!", 0.0032, Color(0.55, 0.32, 0.18), Color(1, 0.95, 0.8), 1.0)
+
+
 func _along(pts: PackedVector3Array, t: float) -> Vector3:
 	var f := t * (pts.size() - 1)
 	var i := mini(int(f), pts.size() - 2)
@@ -678,12 +743,17 @@ func junk_shop(xf: Transform3D) -> void:
 	for side: float in [-1.0, 1.0]:
 		lbox(xf, Vector3(side * half, 0, depth / 2.0), Vector3(0.1, 2.4, depth), "roof", sheet, true)
 		lbox(xf, Vector3(side * (half + 4.0) / 2.0, 0, 0), Vector3(half - 4.0, 2.4, 0.1), "roof", sheet.darkened(0.08), true)
-	lbox(xf, Vector3(0, 0, depth), Vector3(half * 2.0, 2.4, 0.1), "roof", sheet, true)
+	# Back wall with a gap that leads to the junk hills.
+	var gap := Vector2(-4.0, -1.6)
+	for span: Vector2 in [Vector2(-half, gap.x), Vector2(gap.y, half)]:
+		lbox(xf, Vector3((span.x + span.y) / 2.0, 0, depth), Vector3(span.y - span.x, 2.4, 0.1), "roof", sheet, true)
 	b.cube(xf * Vector3(0, 0.03, depth / 2.0), Vector3(half * 2.0, 0.04, depth), w("dirt"), Color.WHITE, false, xf.basis.get_euler().y)
 	no_scrap.append(_rect_of(xf, Vector3(0, 0, depth / 2.0), Vector2(half * 2.0 + 1.0, depth + 1.0)))
 	junk_yard = _rect_of(xf, Vector3(0, 0, depth / 2.0), Vector2(half * 2.0, depth))
 	for x: float in [-5.5, -4.0, -2.5, -1.0, 0.5, 2.0, 3.5, 5.0, 6.5]:
 		pile_spots.append(xf * Vector3(x, 0, 9.2))
+	for x: float in [-0.6, 0.8, 2.2, 5.0, 6.4, 7.8]:
+		pile_spots.append(xf * Vector3(x, 0, 2.4))
 	signboard(xf * Vector3(-0.5, 0, 11.2), xf.basis.get_euler().y + PI, "SCRAP PILE - P%d / KILO\nKumuha ng sako kay Mang Berto" % Catalog.PILE_PRICE_PER_KG, 0.0032, Color(0.95, 0.85, 0.3), Color(0.2, 0.1, 0.05), 1.2, true)
 	# Gate arch and sign.
 	for side: float in [-1.0, 1.0]:
@@ -707,8 +777,8 @@ func junk_shop(xf: Transform3D) -> void:
 	lbox(xf, Vector3(5.5, 2.2, 8.2), Vector3(10.4, 0.3, 0.08), "roof", Color(0.55, 0.5, 0.45))
 	signboard(xf * Vector3(5.5, 0, 8.15), xf.basis.get_euler().y, "PANG-KAROSA! Magandang gamit", 0.004, Color(0.85, 0.2, 0.2), Color(1, 0.95, 0.6), 2.5, false)
 	# Sloping heaps of junk at the back, plus sorted piles.
-	_heap(xf, Vector3(-6.5, 0, 12.8), 3.2, 1.9, "rust", Color(0.85, 0.75, 0.7))
-	_heap(xf, Vector3(0.0, 0, 13.2), 2.8, 1.6, "metal", Color(0.75, 0.75, 0.75))
+	_heap(xf, Vector3(-7.3, 0, 12.8), 3.0, 1.9, "rust", Color(0.85, 0.75, 0.7))
+	_heap(xf, Vector3(1.2, 0, 13.2), 2.6, 1.6, "metal", Color(0.75, 0.75, 0.75))
 	_heap(xf, Vector3(6.5, 0, 12.6), 3.0, 1.4, "plain", Color(0.75, 0.9, 0.95))
 	_heap(xf, Vector3(9.0, 0, 9.5), 1.8, 1.1, "fabric", Color(0.72, 0.55, 0.35))
 	# Bales of flattened karton, strapped.
@@ -718,7 +788,7 @@ func junk_shop(xf: Transform3D) -> void:
 			lbox(xf, Vector3(-9.6 + k * 1.3, h * 0.55 + 0.27, 9.0), Vector3(1.22, 0.04, 1.02), "plain", Color(0.85, 0.85, 0.8))
 	# Sacks of bottles.
 	for k in 5:
-		var p := Vector3(-3.5 + k * 0.9, 0, 10.0 + (k % 2) * 0.4)
+		var p := Vector3(-1.2 + k * 0.9, 0, 10.0 + (k % 2) * 0.4)
 		b.sphere(xf * (p + Vector3(0, 0.4, 0)), Vector3(0.4, 0.45, 0.4), w("fabric"), Color(0.95, 0.95, 0.9), 3, 7)
 		for g in 3:
 			b.post(xf * (p + Vector3(-0.12 + g * 0.12, 0.75, 0)), 0.04, 0.22, w("plain"), [Color(0.3, 0.55, 0.3), Color(0.45, 0.3, 0.12), Color(0.75, 0.9, 0.95)][g], 6)
@@ -730,6 +800,8 @@ func junk_shop(xf: Transform3D) -> void:
 		b.cylinder(Transform3D(Basis(), xf * Vector3(-9.5, 0.6, 5.5 + k * 0.9)), 0.35, 0.35, 1.2, w("rust"), Color(0.8, 0.75, 0.7), 10)
 	# Rusty roof sheets leaning on the back fence.
 	for k in 6:
+		if k == 2:
+			continue  # the way through to the back
 		var lean_on := at(xf, Vector3(-8.0 + k * 3.0, 1.0, 15.6), 0.0)
 		b.box(Transform3D(lean_on.basis * Basis(Vector3.RIGHT, -0.25), lean_on.origin), Vector3(2.4, 2.0, 0.04), w("rust"), Color(0.9, 0.85, 0.8))
 	# A big platform scale and a kariton.
@@ -1360,14 +1432,14 @@ func _scrap_spots() -> void:
 		var p := Vector2(rng.randf_range(-95, 95), rng.randf_range(-95, 95))
 		if scrap_spots.size() > 40:
 			p = Vector2(rng.randf_range(-OUTER + 15, OUTER - 15), rng.randf_range(-OUTER + 15, OUTER - 15))
-		if absf(p.y - 101.0) < 2.5 or is_road(p, 0.5) or b.is_blocked(p, 1.0):
+		if absf(p.y - 101.0) < 2.5 or is_road(p, 0.5) or b.is_blocked(p, 1.0) or junk_hill_height(p) > 0.0:
 			continue
 		if Rect2(17, 7, 26, 25).has_point(p) or no_scrap.any(func(r: Rect2) -> bool: return r.has_point(p)):
 			continue
 		scrap_spots.append(Vector3(p.x, 0, p.y))
 	var kept: PackedVector3Array = []
 	for p in scrap_spots:
-		if not b.is_blocked(Vector2(p.x, p.z), 0.5) and absf(p.x) < OUTER - 10 and absf(p.z) < OUTER - 10:
+		if not b.is_blocked(Vector2(p.x, p.z), 0.5) and junk_hill_height(Vector2(p.x, p.z)) == 0.0 and absf(p.x) < OUTER - 10 and absf(p.z) < OUTER - 10:
 			kept.append(p)
 	scrap_spots = kept
 	# Litter collects along curbs, under walls and by the stores.
@@ -1385,7 +1457,7 @@ func _scrap_spots() -> void:
 				continue
 		elif is_road(p, 0.5):
 			continue
-		if b.is_blocked(p, 0.4) or no_scrap.any(func(r: Rect2) -> bool: return r.has_point(p)) or Rect2(17, 7, 26, 25).has_point(p):
+		if junk_hill_height(p) > 0.0 or b.is_blocked(p, 0.4) or no_scrap.any(func(r: Rect2) -> bool: return r.has_point(p)) or Rect2(17, 7, 26, 25).has_point(p):
 			continue
 		if absf(p.y - 101.0) < 2.0:
 			continue

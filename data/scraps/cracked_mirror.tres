@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"cracked_mirror"
+display_name = "Cracked Side Mirror"
+tags = PackedStringArray("mirror", "metal", "light")
+mass = 1.5
+height_add = 0.45
+com_offset = Vector3(0, 0.2, 0)
+hype = 4
+integrity = 2
+rarity = 0.6
+blurb = "A side mirror with a crack across it. Still shows something."

@@ -13,6 +13,12 @@ Explore Barangay Karosa in first person, and the winding provincial road around 
 
 Your cart has 15 decoration spots plus 7 wall and roof spots: drill plywood, yero, sawali, cardboard, doors or tarpaulin onto the sides, front, back and roof to box it in like a car. Take the wheels off and hold E on the cart to extend the chassis (twice, PHP 80 then 150; any bigger and it wouldn't fit the streets). The Gulong & Mags Center sells motorcycle and car wheels and rims. Tires lose air and potholes can puncture them; Mang Dado at the vulcanizing shop patches them (PHP 40) and pumps them to the right pressure (PHP 5 a tire), never more. Fit a horn from Fiesta Supply (or an old jeepney horn from the junk shop, when he has one) to honk with Space. The junk shop and the flower shop put out different goods every morning. Some days it rains; storms bring wind, lightning and knee-deep street floods. Every shop restocks each morning with a random mix and only a few of each item; when they're gone, they're sold out until tomorrow. Ask Mang Berto for a sack to buy scrap from the pile at the back of the junk yard at P6 a kilo; pay at his booth and it's delivered to your yard. Nights are dark, and if you walk around long enough after dark a kapre, the White Lady or a manananggal may appear (turn this off in Settings). An original background song plays by day and a calmer one at night (Settings > Music volume). See `docs/ITEMS.md` for every item and where to get it.
 
+**Earning pesos:** sell recyclables and old things to Mang Berto (you tick what to sell and confirm), climb the junk hills behind the junk yard for free finds, win the parade, or drive passengers. For passengers, file a request at the barangay hall's permit window, wait 2 to 3 minutes, then claim and sign the permit. Your karosa gets a plate and a rice-sack sofa; stop beside waiting passengers and follow the green line to their drop-off.
+
+**Upgrades:** three steering wheels at the tire shop, side mirrors, and an e-bike motor that runs off a solar panel. Floods can break a motor or panel unless you buy waterproof ones; a seal kit only lowers the risk.
+
+**Weather and nights:** flood water stays for hours and leaves mud behind. Severe storms flood neck-deep, and you have to leave the cart. Some nights have no curfew; if you don't sleep, you're dizzy the next day.
+
 On parade day you drive your karosa through the barangay with the other floats, past the crowd and three judges' stands. Prize money carries over to the next fiesta.
 
 ### Controls

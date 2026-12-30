@@ -14,6 +14,20 @@ const WARNING_HOUR := 21.0
 const CURFEW_HOUR := 22.0
 ## Real seconds per in-game hour. A full day (7:00 to 22:00) is 11 minutes.
 const SECONDS_PER_HOUR := 45.0
+## On a no-curfew day you can stay out until sunrise (7:00 the next morning).
+const SUNRISE_HOUR := 31.0
+const NO_CURFEW_PERCENT := 18
+## Real seconds the barangay hall takes to process a permit.
+const PERMIT_SECONDS := Vector2(120.0, 180.0)
+## Chance a flooded motor or solar panel breaks: bare, or with the seal kit.
+const WATER_BREAK := 0.7
+const SEALED_BREAK := 0.25
+const ELECTRIC_REPAIR := 150
+## Spots taken by the passenger sofa.
+const SOFA_SLOTS: Array[StringName] = [&"deck_rear_left", &"deck_rear_right", &"panel_rear"]
+## What Mang Berto pays per kilo for old things, by the first matching tag.
+## All are below the scrap pile's price, so reselling never makes money.
+const SELL_PER_KG := {"metal": 5.0, "electric": 5.0, "plastic": 4.0, "wood": 3.0, "rubber": 3.0, "cloth": 3.0}
 const MIN_PARTS := 3
 const START_MONEY := 50
 ## Pesos for 1st to 5th place, plus a bonus per judge point.
@@ -30,7 +44,8 @@ const CHASSIS_COST := [80, 150]
 ## Right tire pressure for each wheel set: bicycle, tricycle, motorcycle, car.
 const RATED_PSI := [40, 35, 30, 32]
 ## Vulcanizing shop prices.
-const PATCH_COST := 40
+## Patching costs more for bigger tires: bicycle, tricycle, motorcycle, car.
+const PATCH_COSTS := [30, 35, 45, 60]
 const AIR_COST := 5
 ## Below this share of the right pressure a tire counts as flat.
 const FLAT_AT := 0.35
@@ -59,6 +74,20 @@ var spill: Array[Dictionary] = []
 ## Mang Berto lends you a sack for his scrap pile. Unpaid scrap in it:
 ## { scrap, kg, daily }, where daily is the pile pickup's index.
 var has_pile_sack := false
+## Fitted steering wheel design, or "" for the plain one.
+var steering: StringName = &""
+## Fitted e-bike motor, or "".
+var motor: StringName = &""
+var motor_broken := false
+var solar_broken := false
+var sealed := false
+## Trisikad permit. permit_wait is seconds left, -1 if nothing was filed.
+var permit_wait := -1.0
+var licensed := false
+var plate := ""
+var driver_name := ""
+## Stayed up all night: dizzy until you sleep.
+var dizzy := false
 var pile_sack: Array[Dictionary] = []
 ## The float body shell encloses the cart like a real festival float.
 var covered := false
@@ -295,11 +324,15 @@ func placement_problem(slot: SlotDef) -> String:
 		return "Hold %s anywhere on the cart to fit it." % Keys.hint("use")
 	if is_recyclable(item):
 		return "Sell bote, bakal and plastik at the junk shop."
+	if licensed and slot.id in SOFA_SLOTS:
+		return "The passenger sofa is here."
 	if not grid.placement(slot.id).is_empty():
 		return "Taken. Hold %s to unscrew it." % Keys.hint("unscrew")
 	if item.scrap.mass > slot.max_mass:
 		return "Too heavy here (%.0f kg, max %.0f kg)." % [item.scrap.mass, slot.max_mass]
 	if not grid.can_place(slot.id, item.scrap):
+		if slot.socket == SlotDef.Socket.MIRROR:
+			return "Only a side mirror goes here."
 		if slot.socket == SlotDef.Socket.PANEL:
 			return "Walls and roofs need a flat piece: plywood, yero, sawali, cardboard, a door or tarpaulin."
 		return "Only light items can go up top."
@@ -321,6 +354,8 @@ func detach(slot_id: StringName) -> bool:
 	if placed.is_empty() or is_full():
 		return false
 	backpack.append(placed.duplicate())
+	if "solar" in placed.scrap.tags:
+		solar_broken = false
 	grid.remove(slot_id)
 	selected = backpack.size() - 1
 	return true
@@ -338,6 +373,16 @@ func upgrade_problem(item: Dictionary) -> String:
 	var wheel := Catalog.wheel_level_of(scrap)
 	if wheel >= 0:
 		return "Your cart already runs on %s wheels." % Catalog.WHEEL_NAMES[wheel] if wheel == wheel_level else ""
+	if "steering" in scrap.tags:
+		return "That steering wheel is already fitted." if steering == scrap.id else ""
+	if "motor" in scrap.tags:
+		if motor == scrap.id and not motor_broken:
+			return "That motor is already fitted."
+		return "Mount a solar panel first. The motor runs on it." if solar_slot() == &"" else ""
+	if "seal" in scrap.tags:
+		if sealed:
+			return "Already sealed."
+		return "Nothing electric to seal yet." if motor == &"" and solar_slot() == &"" else ""
 	var rim := Catalog.rim_level_of(scrap)
 	if rim >= 0:
 		if rim != wheel_level:
@@ -358,6 +403,16 @@ func fit_upgrade() -> bool:
 	drop_held()
 	if scrap == Catalog.SHELL_UPGRADE:
 		covered = true
+	elif "steering" in scrap.tags:
+		_give_back(steering)
+		steering = scrap.id
+	elif "motor" in scrap.tags:
+		if not motor_broken:
+			_give_back(motor)
+		motor = scrap.id
+		motor_broken = false
+	elif "seal" in scrap.tags:
+		sealed = true
 	elif "horn" in scrap.tags:
 		_give_back(horn)
 		horn = scrap.id
@@ -486,8 +541,12 @@ func low_tires() -> int:
 	return n
 
 
+func patch_price() -> int:
+	return PATCH_COSTS[wheel_level]
+
+
 func patch_cost() -> int:
-	return punctures() * PATCH_COST
+	return punctures() * patch_price()
 
 
 func air_cost() -> int:
@@ -554,7 +613,142 @@ func tire_pull() -> float:
 
 ## Everything the cart model needs besides the grid.
 func cart_look() -> Dictionary:
-	return {"size": chassis_level, "rims": rims, "tires": tires.duplicate(), "horn": horn != &""}
+	return {"size": chassis_level, "rims": rims, "tires": tires.duplicate(), "horn": horn != &"",
+		"steering": steering, "motor": motor, "sofa": licensed, "plate": plate}
+
+
+# --- Permit and passengers ---
+
+func file_permit(seconds: float) -> bool:
+	if licensed or permit_wait >= 0.0:
+		return false
+	permit_wait = seconds
+	return true
+
+
+func permit_ready() -> bool:
+	return not licensed and permit_wait == 0.0
+
+
+func tick_permit(delta: float) -> bool:
+	if permit_wait <= 0.0:
+		return false
+	permit_wait = maxf(permit_wait - delta, 0.0)
+	return permit_wait == 0.0
+
+
+## Signs the permit: new plate, and the rice-sack sofa goes on the back.
+func claim_permit(signature: String) -> bool:
+	if not permit_ready() or signature.strip_edges() == "":
+		return false
+	driver_name = signature.strip_edges().left(24)
+	licensed = true
+	permit_wait = -1.0
+	plate = "BK-%04d" % (absi(hash([driver_name, seasons, day])) % 10000)
+	for slot_id in SOFA_SLOTS:
+		var placed := grid.placement(slot_id)
+		if placed.is_empty():
+			continue
+		if is_full():
+			spill.append(placed.duplicate())
+		else:
+			backpack.append(placed.duplicate())
+		grid.remove(slot_id)
+	return true
+
+
+# --- Electric drive ---
+
+func solar_slot() -> StringName:
+	for slot in grid.chassis.slots:
+		var placed := grid.placement(slot.id)
+		if not placed.is_empty() and "solar" in placed.scrap.tags:
+			return slot.id
+	return &""
+
+
+## The motor only runs with a working solar panel on the cart.
+func motor_power() -> bool:
+	return motor != &"" and not motor_broken and solar_slot() != &"" and not solar_broken
+
+
+## Flood water reached the electrics. Returns the names of what broke.
+## `roll` overrides the dice for tests (0 breaks, 1 survives).
+func soak_electrics(roll := -1.0) -> PackedStringArray:
+	var broke := PackedStringArray()
+	var chance := SEALED_BREAK if sealed else WATER_BREAK
+	if motor != &"" and not motor_broken and not "waterproof" in Catalog.find(motor).tags:
+		if (randf() if roll < 0.0 else roll) < chance:
+			motor_broken = true
+			broke.append("e-bike motor")
+	var slot := solar_slot()
+	if slot != &"" and not solar_broken and not "waterproof" in grid.placement(slot).scrap.tags:
+		if (randf() if roll < 0.0 else roll) < chance:
+			solar_broken = true
+			broke.append("solar panel")
+	return broke
+
+
+func electric_repair_cost() -> int:
+	return (int(motor_broken) + int(solar_broken)) * ELECTRIC_REPAIR
+
+
+func repair_electrics() -> bool:
+	var cost := electric_repair_cost()
+	if cost <= 0 or money < cost:
+		return false
+	money -= cost
+	motor_broken = false
+	solar_broken = false
+	return true
+
+
+# --- Selling to Mang Berto ---
+
+static func resale_value(scrap: ScrapDef) -> int:
+	if "upgrade" in scrap.tags:
+		return maxi(floori(scrap.price * 0.4), 40)
+	if scrap.shop != &"":
+		return floori(scrap.price * 0.4)
+	var rate := 2.0
+	for tag: String in SELL_PER_KG:
+		if tag in scrap.tags:
+			rate = SELL_PER_KG[tag]
+			break
+	return maxi(floori(scrap.mass * rate), 1)
+
+
+## Sells the chosen backpack items (by index) and, if asked, the recyclables.
+## Returns pesos earned.
+func sell_items(indices: Array, recyclables: bool) -> int:
+	var earned := 0
+	var sorted := indices.duplicate()
+	sorted.sort()
+	sorted.reverse()
+	for i: int in sorted:
+		if i >= 0 and i < backpack.size() and not is_recyclable(backpack[i]):
+			earned += resale_value(backpack[i].scrap)
+			backpack.remove_at(i)
+	money += earned
+	if recyclables:
+		earned += sell_recyclables()
+	if selected >= 0:
+		selected = maxi(mini(selected, backpack.size() - 1), 0)
+	return earned
+
+
+# --- No-curfew nights ---
+
+static func no_curfew_day(on_day: int, season: int, deadline: int) -> bool:
+	return on_day > 1 and absi(hash([on_day, season, deadline, 404])) % 100 < NO_CURFEW_PERCENT
+
+
+func no_curfew() -> bool:
+	return no_curfew_day(day, seasons, parade_day)
+
+
+func bedtime() -> float:
+	return SUNRISE_HOUR if no_curfew() else CURFEW_HOUR
 
 
 func part_count() -> int:
@@ -593,18 +787,26 @@ func luck() -> float:
 func advance(delta: float) -> bool:
 	if is_parade_day():
 		return false
-	hour = minf(hour + delta / SECONDS_PER_HOUR, CURFEW_HOUR)
-	return hour >= CURFEW_HOUR
+	var limit := bedtime()
+	hour = minf(hour + delta / SECONDS_PER_HOUR, limit)
+	return hour >= limit
 
 
 func sleep(passed_out := false) -> void:
 	day = mini(day + 1, parade_day)
 	hour = LATE_WAKE_HOUR if passed_out else WAKE_HOUR
+	dizzy = false
 	# Tires lose a little air overnight, like real ones.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([day, seasons, 31])
 	for i in 4:
 		tires[i] = maxf(tires[i] - rng.randf_range(0.03, 0.08), 0.0)
+
+
+## Sunrise after a night without sleep: a new day, but you're dizzy.
+func all_nighter() -> void:
+	sleep()
+	dizzy = true
 
 
 func skip_to_parade() -> bool:
@@ -646,6 +848,8 @@ func to_dict() -> Dictionary:
 		"wheels_on": wheels_on, "wheel_level": wheel_level, "rims": String(rims), "horn": String(horn), "covered": covered,
 		"chassis_level": chassis_level, "condition": condition, "tires": Array(tires), "punctured": Array(punctured),
 		"flashlight_charge": flashlight_charge, "batteries": batteries, "selected": selected, "has_pile_sack": has_pile_sack,
+		"steering": String(steering), "motor": String(motor), "motor_broken": motor_broken, "solar_broken": solar_broken, "sealed": sealed,
+		"permit_wait": permit_wait, "licensed": licensed, "plate": plate, "driver_name": driver_name, "dizzy": dizzy,
 		"backpack": backpack.map(_item_to_dict), "placed": placed,
 		"sack": sack.map(func(item: Dictionary) -> Dictionary: return {"id": String(item.scrap.id), "kg": item.kg, "condition": item.condition}),
 	}
@@ -655,7 +859,8 @@ static func from_dict(d: Dictionary, chassis: ChassisDef) -> Workshop:
 	var shop := Workshop.new(SlotGrid.new(chassis), int(d.get("parade_day", DEFAULT_DAYS)))
 	shop.money = int(d.get("money", START_MONEY))
 	shop.day = clampi(int(d.get("day", 1)), 1, shop.parade_day)
-	shop.hour = clampf(float(d.get("hour", WAKE_HOUR)), WAKE_HOUR, CURFEW_HOUR - 0.05)
+	shop.seasons = int(d.get("seasons", 0))
+	shop.hour = clampf(float(d.get("hour", WAKE_HOUR)), WAKE_HOUR, shop.bedtime() - 0.05)
 	shop.seasons = int(d.get("seasons", 0))
 	shop.best_place = int(d.get("best_place", 0))
 	shop.wheels_on = bool(d.get("wheels_on", true))
@@ -675,6 +880,18 @@ static func from_dict(d: Dictionary, chassis: ChassisDef) -> Workshop:
 	shop.flashlight_charge = clampf(float(d.get("flashlight_charge", 100.0)), 0.0, 100.0)
 	shop.batteries = maxi(int(d.get("batteries", 1)), 0)
 	shop.has_pile_sack = bool(d.get("has_pile_sack", false))
+	shop.steering = StringName(d.get("steering", ""))
+	shop.motor = StringName(d.get("motor", ""))
+	if shop.motor != &"" and Catalog.find(shop.motor) == null:
+		shop.motor = &""
+	shop.motor_broken = bool(d.get("motor_broken", false))
+	shop.solar_broken = bool(d.get("solar_broken", false))
+	shop.sealed = bool(d.get("sealed", false))
+	shop.permit_wait = float(d.get("permit_wait", -1.0))
+	shop.licensed = bool(d.get("licensed", false))
+	shop.plate = str(d.get("plate", ""))
+	shop.driver_name = str(d.get("driver_name", ""))
+	shop.dizzy = bool(d.get("dizzy", false))
 	for entry: Dictionary in d.get("backpack", []):
 		var item := _item_from_dict(entry)
 		if not item.is_empty() and not shop.is_full():

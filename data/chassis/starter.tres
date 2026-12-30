@@ -179,11 +179,27 @@ local_pos = Vector3(0, 2.2, 0)
 accepts_tags = PackedStringArray("panel")
 max_mass = 25.0
 
+[sub_resource type="Resource" id="Slot_mirror_left"]
+script = ExtResource("2_hm6g2")
+id = &"mirror_left"
+socket = 7
+local_pos = Vector3(-1.02, 0.75, -1.75)
+accepts_tags = PackedStringArray("mirror")
+max_mass = 5.0
+
+[sub_resource type="Resource" id="Slot_mirror_right"]
+script = ExtResource("2_hm6g2")
+id = &"mirror_right"
+socket = 7
+local_pos = Vector3(1.02, 0.75, -1.75)
+accepts_tags = PackedStringArray("mirror")
+max_mass = 5.0
+
 [resource]
 script = ExtResource("1_yc70a")
 id = &"starter"
 display_name = "Bicycle-Wheel Kariton"
-slots = Array[ExtResource("2_hm6g2")]([SubResource("Slot_front"), SubResource("Slot_front_left"), SubResource("Slot_front_right"), SubResource("Slot_tail"), SubResource("Slot_side_left"), SubResource("Slot_side_right"), SubResource("Slot_deck_front_left"), SubResource("Slot_deck_front_right"), SubResource("Slot_deck_mid_left"), SubResource("Slot_deck_mid_right"), SubResource("Slot_deck_rear_left"), SubResource("Slot_deck_rear_right"), SubResource("Slot_roof_front"), SubResource("Slot_roof_mid"), SubResource("Slot_roof_rear"), SubResource("Slot_panel_left_front"), SubResource("Slot_panel_left_rear"), SubResource("Slot_panel_right_front"), SubResource("Slot_panel_right_rear"), SubResource("Slot_panel_front"), SubResource("Slot_panel_rear"), SubResource("Slot_panel_roof")])
+slots = Array[ExtResource("2_hm6g2")]([SubResource("Slot_front"), SubResource("Slot_front_left"), SubResource("Slot_front_right"), SubResource("Slot_tail"), SubResource("Slot_side_left"), SubResource("Slot_side_right"), SubResource("Slot_deck_front_left"), SubResource("Slot_deck_front_right"), SubResource("Slot_deck_mid_left"), SubResource("Slot_deck_mid_right"), SubResource("Slot_deck_rear_left"), SubResource("Slot_deck_rear_right"), SubResource("Slot_roof_front"), SubResource("Slot_roof_mid"), SubResource("Slot_roof_rear"), SubResource("Slot_panel_left_front"), SubResource("Slot_panel_left_rear"), SubResource("Slot_panel_right_front"), SubResource("Slot_panel_right_rear"), SubResource("Slot_panel_front"), SubResource("Slot_panel_rear"), SubResource("Slot_panel_roof"), SubResource("Slot_mirror_left"), SubResource("Slot_mirror_right")])
 base_mass = 120.0
 base_com = Vector3(0, 0.5, 0)
 max_height = 3.2

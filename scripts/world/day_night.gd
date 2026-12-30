@@ -70,6 +70,8 @@ static func daylight(h: float) -> float:
 
 
 func apply(h: float) -> void:
+	# Hours past 24 are the small hours of a no-curfew night.
+	h = fmod(h, 24.0)
 	hour = h
 	var day := daylight(h)
 	var dusk := clampf(1.0 - absf(h - 18.0) / 2.0, 0.0, 1.0) + clampf(1.0 - absf(h - 6.5) / 1.5, 0.0, 1.0)
@@ -124,6 +126,7 @@ func _update_lamps() -> void:
 
 ## Colour the maps are tinted with at this hour, and what to call it.
 static func map_tint(h: float) -> Array:
+	h = fmod(h, 24.0)
 	var keys := [[0.0, Color(0.3, 0.35, 0.6)], [5.0, Color(0.3, 0.35, 0.6)], [6.5, Color(1.0, 0.85, 0.75)], [9.0, Color(1.0, 1.0, 1.0)],
 		[12.0, Color(1.05, 1.02, 0.9)], [16.0, Color(1.1, 0.95, 0.75)], [18.0, Color(1.0, 0.6, 0.45)], [19.5, Color(0.45, 0.4, 0.7)],
 		[21.0, Color(0.3, 0.35, 0.6)], [24.0, Color(0.3, 0.35, 0.6)]]

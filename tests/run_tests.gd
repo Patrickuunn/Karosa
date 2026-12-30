@@ -15,7 +15,7 @@ func _init() -> void:
 	var grid := SlotGrid.new(chassis)
 
 	var empty := StatCalculator.calculate(grid)
-	_check(chassis.slots.size() == 22, "starter has 15 decoration spots and 7 wall and roof spots")
+	_check(chassis.slots.size() == 24, "starter has 15 decoration spots, 7 wall and roof spots and 2 mirror mounts")
 	_check(empty.total_mass == 120.0 and empty.com.is_equal_approx(chassis.base_com), "empty chassis stats")
 	_check(not grid.place(&"roof_front", drum), "rejects scrap over the slot mass cap")
 	_check(not grid.place(&"roof_front", arch), "roof only takes light items")
@@ -205,7 +205,7 @@ func _init() -> void:
 		tires.leak(1.0)
 	_check(tires.is_flat(2) and not tires.is_flat(1), "a punctured tire goes flat")
 	_check(tires.tire_factor() < 0.95, "soft tires slow the cart")
-	_check(tires.patch_tires() == Workshop.PATCH_COST and tires.punctures() == 0 and tires.tire_psi(2) == tires.rated_psi(), "vulcanizing patches and fills the tire")
+	_check(tires.patch_tires() == 30 and tires.punctures() == 0 and tires.tire_psi(2) == tires.rated_psi(), "vulcanizing patches and fills the tire")
 	_check(tires.inflate_tires() == Workshop.AIR_COST and tires.tire_psi(1) == tires.rated_psi(), "pumping fills low tires")
 	_check(tires.inflate_tires() == -1 and tires.tires.all(func(p: float) -> bool: return p <= 1.0), "full tires get no more air: no over-inflation")
 	tires.sleep()
@@ -262,7 +262,7 @@ func _init() -> void:
 		supply_days[str(goods)] = true
 		always_batteries = always_batteries and Catalog.BATTERY in goods
 	_check(supply_days.size() > 1 and always_batteries, "Fiesta Supply changes daily but always has batteries")
-	_check(Catalog.stock("wheels", 1).size() == Catalog.SHOP_SLOTS.wheels, "the tire shop shows %d of its 6 items a day" % Catalog.SHOP_SLOTS.wheels)
+	_check(Catalog.stock("wheels", 1).size() == Catalog.SHOP_SLOTS.wheels, "the tire shop shows %d items a day" % Catalog.SHOP_SLOTS.wheels)
 	var counts := {}
 	for day in 10:
 		counts[Catalog.stock_count("junk", horn, day)] = true
@@ -270,6 +270,99 @@ func _init() -> void:
 	_check(Catalog.stock_count("supply", shell, 3) == 1, "only one body shell a day")
 	var day_song := Sfx.render_music("day")
 	_check(day_song.data.size() / 2.0 / Sfx.RATE > 30.0 and day_song.loop_mode == AudioStreamWAV.LOOP_FORWARD, "the background song is over 30 s and loops")
+
+	# Patch price grows with the wheel size.
+	var prices := []
+	for level in 4:
+		var w := Workshop.new(SlotGrid.new(chassis))
+		w.wheel_level = level
+		prices.append(w.patch_price())
+	_check(prices == [30, 35, 45, 60], "patching: PHP 30 bicycle, 35 tricycle, 45 motorcycle, 60 car")
+
+	# Permit and sofa.
+	var cab := Workshop.new(SlotGrid.new(chassis))
+	cab.grid.place(&"deck_rear_left", flower)
+	_check(cab.file_permit(150.0) and not cab.file_permit(150.0) and not cab.claim_permit("Pat"), "a permit is filed once and takes time")
+	cab.tick_permit(149.0)
+	_check(not cab.permit_ready(), "not ready before the time is up")
+	_check(cab.tick_permit(2.0) and cab.permit_ready() and not cab.claim_permit("  "), "ready, but it needs a signature")
+	_check(cab.claim_permit("Patrick") and cab.licensed and cab.plate.begins_with("BK-"), "signing gives a new plate")
+	_check(cab.grid.placement(&"deck_rear_left").is_empty() and cab.backpack.size() == 1, "the sofa moves rear decorations to the backpack")
+	_check(cab.placement_problem(cab.grid.find_slot(&"deck_rear_left")) == "The passenger sofa is here.", "nothing goes where the sofa is")
+	_check(cab.placement_problem(cab.grid.find_slot(&"side_left")) == "", "decorations still go beside the sofa")
+
+	# Mirrors and the electric drive.
+	var ride := Workshop.new(SlotGrid.new(chassis))
+	ride.money = 5000
+	var mirror: ScrapDef = load("res://data/scraps/cracked_mirror.tres")
+	var motor: ScrapDef = load("res://data/scraps/ebike_motor.tres")
+	var motor_wp: ScrapDef = load("res://data/scraps/ebike_motor_wp.tres")
+	var solar: ScrapDef = load("res://data/scraps/solar_panel.tres")
+	ride.pick_up(flower)
+	_check(ride.placement_problem(ride.grid.find_slot(&"mirror_left")) == "Only a side mirror goes here.", "mirror mounts take only mirrors")
+	ride.backpack.clear()
+	ride.pick_up(mirror)
+	_check(ride.attach(&"mirror_left") and mirror in Catalog.STREET, "a cracked mirror from the street fits the mount")
+	ride.pick_up(motor)
+	_check(ride.upgrade_problem(ride.held()).begins_with("Mount a solar panel"), "the motor needs a solar panel first")
+	ride.backpack.clear()
+	ride.pick_up(solar)
+	ride.attach(&"side_left")
+	ride.pick_up(motor)
+	_check(ride.fit_upgrade() and ride.motor_power(), "motor plus solar panel gives power")
+	_check(motor.price >= 800 and motor_wp.price > motor.price, "motors are costly, waterproof costs more")
+	_check(ride.soak_electrics(0.0).size() == 2 and not ride.motor_power(), "a flood can break an unprotected motor and panel")
+	_check(ride.repair_electrics() and ride.motor_power() and ride.money == 5000 - 300, "Fiesta Supply repairs them")
+	ride.sealed = true
+	_check(ride.soak_electrics(0.5).is_empty() and ride.soak_electrics(0.1).size() == 2, "a seal helps but does not guarantee")
+	ride.motor_broken = false
+	ride.solar_broken = false
+	ride.motor = &"ebike_motor_wp"
+	ride.grid.place(&"side_left", load("res://data/scraps/solar_panel_wp.tres"))
+	_check(ride.soak_electrics(0.0).is_empty(), "waterproof versions never break")
+	_check([&"wheel_racing", &"wheel_ship", &"wheel_chrome"].all(func(id: StringName) -> bool: return Catalog.SHOPS.wheels.has(Catalog.find(id))), "three steering wheel designs at the tire shop")
+
+	# Selling old things.
+	var seller := Workshop.new(SlotGrid.new(chassis))
+	seller.pick_up(drum)
+	seller.pick_up(flower)
+	seller.add_to_sack(bakal, 2.0)
+	var got := seller.sell_items([0], true)
+	_check(got == Workshop.resale_value(drum) + 28 and seller.backpack.size() == 1 and seller.sack.is_empty(), "Mang Berto buys only what you tick")
+	var no_profit := Catalog.STREET.all(func(x: ScrapDef) -> bool: return Workshop.resale_value(x) <= ceili(x.mass * 1.15 * Catalog.PILE_PRICE_PER_KG))
+	_check(no_profit, "reselling the paid pile never makes money")
+
+	# No-curfew nights.
+	var quiet := 0
+	for day in range(2, 402):
+		quiet += int(Workshop.no_curfew_day(day, 0, 7))
+	_check(quiet > 30 and quiet < 120 and not Workshop.no_curfew_day(1, 0, 7), "some nights have no curfew (%d of 400)" % quiet)
+	var owl := Workshop.new(SlotGrid.new(chassis), 7)
+	while not owl.no_curfew():
+		owl.seasons += 1
+		owl.day = 2
+	owl.hour = 21.9
+	_check(not owl.advance(60.0) and owl.hour > 22.0, "you can stay out past ten")
+	_check(owl.advance(Workshop.SECONDS_PER_HOUR * 12.0) and owl.hour == Workshop.SUNRISE_HOUR, "until sunrise")
+	owl.all_nighter()
+	_check(owl.dizzy and owl.day == 3 and owl.hour == Workshop.WAKE_HOUR, "no sleep: a dizzy new day")
+	owl.sleep()
+	_check(not owl.dizzy, "sleep cures it")
+
+	# Floods.
+	var severe := 0
+	var storms := 0
+	var deepest := 0.0
+	for day in 600:
+		var plan := Weather.plan(day, 1, 7)
+		deepest = maxf(deepest, plan.depth)
+		if plan.kind == Weather.Kind.STORM:
+			storms += 1
+			severe += int(plan.depth > Weather.DANGER_DEPTH)
+	_check(severe > 0 and severe < storms, "some storms are dangerous (%d of %d)" % [severe, storms])
+	_check(deepest <= Weather.MAX_DEPTH and Weather.MAX_DEPTH < 1.45, "water never rises above neck level")
+	var path := Passengers.street_route(Vector3(30, 0, 5), Vector3(-64, 0, -40))
+	_check(path.size() >= 4 and Passengers._length(path) < 190.0, "routes follow the streets (%d m)" % roundi(Passengers._length(path)))
 
 	print("FAILED: %d" % _failures if _failures else "ALL TESTS PASSED")
 	quit(1 if _failures else 0)

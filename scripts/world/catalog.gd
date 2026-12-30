@@ -28,6 +28,8 @@ const STREET: Array[ScrapDef] = [
 	preload("res://data/scraps/bike_frame.tres"),
 	preload("res://data/scraps/window_frame.tres"),
 	preload("res://data/scraps/jerrycan.tres"),
+	preload("res://data/scraps/cracked_mirror.tres"),
+	preload("res://data/scraps/broken_mirror.tres"),
 ]
 ## Sold by the kilo at the junk shop. They go in your sako, not the backpack.
 const RECYCLABLES: Array[ScrapDef] = [
@@ -53,6 +55,7 @@ const SHOPS := {
 		preload("res://data/scraps/hubcaps.tres"),
 		preload("res://data/scraps/old_sign.tres"),
 		preload("res://data/scraps/galvanized_yero.tres"),
+		preload("res://data/scraps/chrome_mirror.tres"),
 	],
 	"supply": [
 		preload("res://data/scraps/speaker.tres"),
@@ -66,6 +69,10 @@ const SHOPS := {
 		preload("res://data/scraps/strobe_light.tres"),
 		preload("res://data/scraps/rope_lights.tres"),
 		preload("res://data/scraps/neon_sign.tres"),
+		preload("res://data/scraps/ebike_motor.tres"),
+		preload("res://data/scraps/ebike_motor_wp.tres"),
+		preload("res://data/scraps/solar_panel_wp.tres"),
+		preload("res://data/scraps/seal_kit.tres"),
 	],
 	"flowers": [
 		preload("res://data/scraps/sampaguita.tres"),
@@ -88,10 +95,14 @@ const SHOPS := {
 		preload("res://data/scraps/moto_chrome.tres"),
 		preload("res://data/scraps/car_alloy.tres"),
 		preload("res://data/scraps/car_chrome.tres"),
+		preload("res://data/scraps/wheel_racing.tres"),
+		preload("res://data/scraps/wheel_ship.tres"),
+		preload("res://data/scraps/wheel_chrome.tres"),
+		preload("res://data/scraps/chrome_mirror.tres"),
 	],
 }
 ## How many items each shop puts out per day.
-const SHOP_SLOTS := {"junk": 6, "supply": 7, "flowers": 6, "wheels": 4}
+const SHOP_SLOTS := {"junk": 6, "supply": 8, "flowers": 6, "wheels": 8}
 ## Junk shop scrap pile: pesos per kilo, and how much Mang Berto's sack holds.
 const PILE_PRICE_PER_KG := 6
 const PILE_SACK_KG := 40.0
@@ -189,7 +200,7 @@ static func stock(kind: String, day_seed: int) -> Array[ScrapDef]:
 static func stock_count(kind: String, scrap: ScrapDef, day_seed: int) -> int:
 	if scrap == BATTERY:
 		return 6
-	if scrap == SHELL_UPGRADE:
+	if scrap == SHELL_UPGRADE or "steering" in scrap.tags or "motor" in scrap.tags:
 		return 1
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([kind, String(scrap.id), day_seed, 9])
