@@ -13,19 +13,31 @@ Status as of the barangay overhaul.
 - Day and night cycle with lit windows and street lamps, a 21:00 warning, curfew and three days to the fiesta.
 - Parade on the barangay streets: steering, corners, potholes, crosswinds, a convoy of rival floats, a marching band, about 400 cheering spectators, three judges' stands and a results ranking.
 - Sounds and music are generated in code.
+- Money: sell bote, bakal and plastik at the junk shop; buy parts at the junk shop, Fiesta Supply and the Dangwa Flower Shop; prize money after each parade.
+- Float body shell that encloses the cart like a festival float.
+- Cart condition with a damage indicator; repair at the saw bench.
+- Bicycle-model cart steering, rolling and steering wheels, gentle deck lean (no tipping), crashes, potholes, manholes and rough patches in free roam.
+- People fall over when hit; chickens scatter.
+- Rebindable keys, key-binds overlay, brightness setting, Unstuck, and Restart with confirmation (singleplayer only).
+- Minimap and big map with live position.
+- Pedestrian crossings, gutters with drain grates, an open kanal with footbridges, and signboards for every sign.
+- Choose 2 to 7 days before the parade.
 - Tests: `run_tests`, `parade_tests`, `layout_tests` and `world_tests`.
 
 ## Not built yet
 
 | Area | Next step |
 |---|---|
-| Real art | Replace `MeshKit` models with Blender `.glb` files and `Mats` textures with painted ones |
+| Rain and street flooding | Rain particles, wet-road grip, puddles that rise near the kanal and drains |
+| Recorded voices | Replace the synthesised crowd chatter with Audacity recordings of Tagalog chatter, tindera calls and cheers |
+| Ultra-realistic cart damage | Flat tyres, bent axles and misaligned wheels that pull the steering, and tipping over only when something breaks |
+| Real art | Replace `MeshKit` models with Blender or Blockbench `.glb` files and `Mats` textures with painted ones |
 | Real audio | Replace `Sfx` sounds with Audacity exports |
 | Soapbox derby | A downhill track that reuses the float's mass, height and centre of mass |
 | Judges' roast and photo mode | Async showcase from the brief |
-| Local multiplayer | Split-screen or pass-and-play after single-player feels good |
+| Local multiplayer | Split-screen or pass-and-play after single-player feels good. No restart option there |
 | Accounts | Sign up and log in, after multiplayer works. Needs a hosted backend |
-| Save files | Keep the float and day between sessions |
+| Save files | Keep the float, money and day between sessions |
 | itch.io build | Web export (the renderer is already GL Compatibility) |
 
 ## Suggested order

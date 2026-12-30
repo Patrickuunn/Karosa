@@ -13,7 +13,9 @@ var sky: DayNight
 var crowd := Crowd.new()
 var camera := Camera3D.new()
 var rig := Node3D.new()
-var body := Node3D.new()
+var body: Node3D
+var _prize := 0
+var _place := 0
 var _props := {}  # slot id -> Node3D
 var _crew: Array[Person] = []
 ## Rival floats with their place in the convoy: { node, offset }.
@@ -37,9 +39,11 @@ var _help := Label.new()
 var _wipe_tween: Tween
 var _last_hits := 0
 var _last_count := 4
+var _steer_input := 0.0
 
 
 func _ready() -> void:
+	Settings.load_once()
 	Sfx.setup(self)
 	shop = RunState.ensure()
 	var grid := shop.grid
@@ -50,7 +54,7 @@ func _ready() -> void:
 	sky.hour = 16.6
 	add_child(sky)
 	sky.focus = rig
-	sim = ParadeSim.new(grid, _stats, Town.parade_layout(), shop.wheel_level)
+	sim = ParadeSim.new(grid, _stats, Town.parade_layout(), shop.wheel_level, shop.condition, shop.covered)
 	add_child(camera)
 	camera.current = true
 	camera.far = 600.0
@@ -65,11 +69,11 @@ func _ready() -> void:
 
 func _build_float(grid: SlotGrid) -> void:
 	add_child(rig)
-	rig.add_child(body)
-	var model := MeshKit.cart(grid, true, shop.wheel_level)
-	body.add_child(model)
+	var model := MeshKit.cart(grid, true, shop.wheel_level, shop.covered)
+	rig.add_child(model)
+	body = model.get_node("Deck")
 	for slot in grid.chassis.slots:
-		var node := model.get_node_or_null(NodePath(String(slot.id)))
+		var node := model.find_child(String(slot.id), true, false) as Node3D
 		if node:
 			_props[slot.id] = node
 	var rng := RandomNumberGenerator.new()
@@ -81,7 +85,7 @@ func _build_float(grid: SlotGrid) -> void:
 		crew.marching = true
 		rig.add_child(crew)
 		_crew.append(crew)
-	var banner := MeshKit.box(body, Vector3(1.7, 0.35, 0.05), Mats.obj("fabric", Color(0.98, 0.96, 0.9)), Vector3(0, 0.45, -2.05))
+	var banner := MeshKit.box(model.get_node("Deck/Body"), Vector3(1.7, 0.35, 0.05), Mats.obj("fabric", Color(0.98, 0.96, 0.9)), Vector3(0, 0.45, -2.5 if shop.covered else -2.05))
 	MeshKit.text(banner, "BRGY. KAROSA", Vector3(0, 0, -0.03), 0.003, Color(0.75, 0.1, 0.15), Vector3(0, PI, 0))
 
 
@@ -175,6 +179,7 @@ func _build_ui() -> void:
 	add_child(_ui)
 	var panel := PanelContainer.new()
 	panel.add_theme_stylebox_override("panel", Hud.panel_style())
+	panel.theme = Fonts.theme()
 	panel.position = Vector2(14, 12)
 	_ui.add_child(panel)
 	var column := VBoxContainer.new()
@@ -199,6 +204,9 @@ func _build_ui() -> void:
 	_route_bar.add_theme_stylebox_override("fill", Hud.panel_style(Color(1, 0.8, 0.2), 5))
 	_route_bar.add_theme_stylebox_override("background", Hud.panel_style(Color(0, 0, 0, 0.5), 5))
 	_ui.add_child(_route_bar)
+	_big.add_theme_font_override("font", Fonts.display())
+	_big.add_theme_color_override("font_color", Color(1, 0.86, 0.3))
+	_big.add_theme_color_override("font_outline_color", Color(0.5, 0.05, 0.1))
 	for label: Label in [_alert, _big]:
 		Hud.outlined(label, 26 if label == _alert else 64)
 		label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP if label == _alert else Control.PRESET_CENTER)
@@ -208,8 +216,12 @@ func _build_ui() -> void:
 		label.offset_top = 40.0 if label == _alert else 0.0
 		_ui.add_child(label)
 	_alert.add_theme_color_override("font_color", Color(1, 0.92, 0.6))
+	_alert.add_theme_font_override("font", Fonts.body())
+	_help.add_theme_font_override("font", Fonts.body())
 	Hud.outlined(_help, 15)
-	_help.text = "W/S speed and brake   A/D steer   Q/E crew lean   Space perform for the judges   C camera   Esc menu"
+	_help.text = "%s/%s speed and brake   %s/%s steer   %s/%s crew lean   %s perform for the judges   %s camera   Esc menu" % [
+		Keys.key_name("forward"), Keys.key_name("back"), Keys.key_name("left"), Keys.key_name("right"), Keys.key_name("lean_left"),
+		Keys.key_name("lean_right"), Keys.key_name("perform"), Keys.key_name("camera")]
 	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_help.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_help.offset_top = -34
@@ -229,15 +241,12 @@ func _key(key: Key) -> float:
 func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
-	match event.physical_keycode:
-		KEY_C:
-			_view = (_view + 1) % VIEWS.size()
-		KEY_ESCAPE:
-			if _state != "results":
-				get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn")
-		KEY_ENTER, KEY_SPACE:
-			if _state == "intro" and _clock > 1.0:
-				_clock = INTRO_TIME
+	if Keys.is_event(event, "camera"):
+		_view = (_view + 1) % VIEWS.size()
+	elif event.physical_keycode == KEY_ESCAPE and _state != "results":
+		get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn")
+	elif (event.physical_keycode == KEY_ENTER or Keys.is_event(event, "perform")) and _state == "intro" and _clock > 1.0:
+		_clock = INTRO_TIME
 
 
 func _physics_process(delta: float) -> void:
@@ -260,7 +269,8 @@ func _physics_process(delta: float) -> void:
 				_start_music()
 			_chase_camera(delta, true)
 		"drive":
-			sim.step(delta, _key(KEY_W) - _key(KEY_S), _key(KEY_D) - _key(KEY_A), Input.is_physical_key_pressed(KEY_SPACE), _key(KEY_E) - _key(KEY_Q))
+			_steer_input = Keys.axis("left", "right")
+			sim.step(delta, Keys.axis("back", "forward"), _steer_input, Keys.held("perform"), Keys.axis("lean_left", "lean_right"))
 			_after_step()
 			_chase_camera(delta)
 			if sim.finished:
@@ -306,7 +316,10 @@ func _place_convoy(delta: float) -> void:
 	rig.position = pose.pos
 	rig.rotation.y = pose.yaw
 	if not sim.wiped_out:
-		body.rotation.z = -deg_to_rad(sim.lean)
+		body.rotation.z = -deg_to_rad(sim.visual_lean())
+	for steer in get_tree().get_nodes_in_group("steer"):
+		if rig.is_ancestor_of(steer):
+			steer.rotation.y = -_steer_input * 0.35
 	for wheel in get_tree().get_nodes_in_group("wheel"):
 		wheel.rotation.x -= sim.speed * delta / 0.45 if rig.is_ancestor_of(wheel) else sim.lead_speed * delta / 0.45
 	for crew in _crew:
@@ -406,7 +419,7 @@ func _update_ui() -> void:
 	_bars["Flow"].value = sim.flow
 	_bars["Integrity"].value = sim.integrity
 	var lean_ratio := absf(sim.lean) / sim.tip_limit
-	_bars["Lean"].value = 100.0 * lean_ratio
+	_bars["Lean"].value = 100.0 * clampf(lean_ratio, 0.0, 1.0)
 	_bars["Lean"].modulate = Color(1, 0.35, 0.3) if lean_ratio > 0.6 else Color.WHITE
 	_route_bar.value = sim.progress() * 100.0
 	var gap := sim.gap()
@@ -448,13 +461,14 @@ func _finish() -> void:
 	if _music:
 		create_tween().tween_property(_music, "volume_db", -40.0, 2.5)
 	if sim.wiped_out:
-		_big.text = "WIPEOUT!"
+		_big.text = "BREAKDOWN!"
 		Sfx.play("wipeout")
 		crowd.shock = 2.0
 		var side := signf(sim.lean) if sim.lean != 0.0 else 1.0
+		# The deck sags onto one side; the float never rolls over.
 		_wipe_tween = create_tween()
-		_wipe_tween.tween_property(body, "rotation:z", -side * 1.45, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-		_wipe_tween.parallel().tween_property(body, "position", Vector3(side * 0.9, -0.2, 0), 0.7)
+		_wipe_tween.tween_property(body, "rotation:z", -side * 0.22, 0.5).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+		_wipe_tween.parallel().tween_property(body, "position:y", body.position.y - 0.15, 0.5)
 		for node: Node3D in _props.values():
 			if node.visible:
 				_drop_prop(node)
@@ -469,33 +483,37 @@ func _show_results() -> void:
 	_big.text = ""
 	for child in _results.get_children():
 		child.queue_free()
-	var design := JudgeScore.rate(shop.grid)
+	var design := JudgeScore.rate(shop.grid, shop.covered)
 	var design_total := 0
 	for key: String in design:
 		design_total += design[key]
 	var stand_scores: PackedStringArray = []
 	for i in sim.judge_hype.size():
 		stand_scores.append(str(clampi(roundi(sim.judge_hype[i] / 5.0) + 3, 1, 10)) if _judges[i].shown else "-")
-	var total := design_total * 20 + sim.final_score()
+	var total := design_total * 15 + sim.final_score()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5150 + shop.seasons
 	var board: Array = []
 	for rival in RIVALS:
-		board.append([rival[0], rng.randi_range(420, 980)])
+		board.append([rival[0], rng.randi_range(420, 980) + shop.seasons * 90])
 	board.append(["BRGY. KAROSA (you)", total])
 	board.sort_custom(func(a: Array, c: Array) -> bool: return a[1] > c[1])
-	var place := 1 + board.find(board.filter(func(row: Array) -> bool: return row[0].ends_with("(you)"))[0])
+	_place = 1 + board.find(board.filter(func(row: Array) -> bool: return row[0].ends_with("(you)"))[0])
+	_prize = Workshop.prize(_place, design_total) if not sim.wiped_out else 50
+	shop.money += _prize
+	shop.condition = sim.integrity
+	shop.best_place = _place if shop.best_place == 0 else mini(shop.best_place, _place)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
+	box.theme = Fonts.theme()
 	_results.add_child(box)
-	var heading := Hud.outlined(Label.new(), 38)
-	heading.text = ("WIPEOUT!" if sim.wiped_out else ["1st place! Kampeon!", "2nd place!", "3rd place!", "4th place", "5th place"][place - 1])
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
-	box.add_child(heading)
+	box.add_child(Hud.title_label("BREAKDOWN!" if sim.wiped_out else ["1st place! Kampeon!", "2nd place!", "3rd place!", "4th place", "5th place"][_place - 1], 44))
 	var body_text := Hud.outlined(Label.new(), 17)
 	var lines := PackedStringArray()
-	lines.append("Design judges:   Spectacle %d/10   Variety %d/10   Craftsmanship %d/10" % [design.Spectacle, design.Variety, design.Craftsmanship])
+	var judges := PackedStringArray()
+	for key: String in design:
+		judges.append("%s %d/10" % [key, design[key]])
+	lines.append("Design judges:   " + "   ".join(judges))
 	lines.append("Judges' stands:  %s" % "  |  ".join(stand_scores))
 	lines.append("Parade:  hype %d   integrity %d%%   flow %d%%   potholes hit %d" % [sim.hype, sim.integrity, sim.average_flow(), sim.potholes_hit])
 	lines.append("")
@@ -503,16 +521,23 @@ func _show_results() -> void:
 	lines.append("")
 	for i in board.size():
 		lines.append("%d.  %s   %d" % [i + 1, board[i][0], board[i][1]])
+	lines.append("")
+	lines.append("Prize: PHP %d   (you now have PHP %d)" % [_prize, shop.money])
+	lines.append("Spend it at the junk shop, Fiesta Supply and the Dangwa Flower Shop,")
+	lines.append("and repair your cart at the saw bench (condition %d%%)." % roundi(shop.condition))
 	body_text.text = "\n".join(lines)
 	box.add_child(body_text)
-	for entry: Array in [["Parade again", func() -> void: get_tree().reload_current_scene()],
-			["Back to the barangay (new fiesta)", func() -> void:
+	for entry: Array in [["Next fiesta (keep your karosa and pesos)", func() -> void:
 				shop.new_season()
 				get_tree().change_scene_to_file("res://scenes/world/world.tscn")],
-			["Main menu", func() -> void: get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn")]]:
+			["Main menu", func() -> void:
+				shop.new_season()
+				get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn")]]:
 		var button := MainMenu.fiesta_button(entry[0])
+		button.custom_minimum_size.x = 460
 		button.pressed.connect(entry[1])
 		button.focus_mode = Control.FOCUS_NONE
 		box.add_child(button)
 	_results.visible = true
+	Sfx.play("cash")
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

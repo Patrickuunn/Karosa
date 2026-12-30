@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_ilsk3"]
+
+[resource]
+script = ExtResource("1_ilsk3")
+id = &"bakal"
+display_name = "Scrap Metal (bakal)"
+tags = PackedStringArray("recyclable", "heavy")
+mass = 6.0
+height_add = 0.3
+com_offset = Vector3(0, 0.12, 0)
+blurb = "Rusty bits of iron. The junk shop pays well."
+sell_value = 14

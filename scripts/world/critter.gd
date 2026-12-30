@@ -9,6 +9,19 @@ var _wait := 0.0
 var _t := 0.0
 var _head: Node3D
 var _rng := RandomNumberGenerator.new()
+var _flee := 0.0
+
+
+## Chickens run off flapping; dogs jump up and trot away.
+func scare(from: Vector3) -> void:
+	if _flee > 0.0:
+		return
+	_flee = 1.6
+	var away := global_position - from
+	away.y = 0.0
+	_goal = global_position + away.normalized() * 6.0
+	_wait = 0.0
+	home = _goal
 
 
 static func create(rng: RandomNumberGenerator, dog: bool) -> Critter:
@@ -42,6 +55,15 @@ func _build() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	if _flee > 0.0:
+		_flee -= delta
+		var run := _goal - position
+		run.y = 0.0
+		if run.length() > 0.2:
+			position += run.normalized() * 5.0 * delta
+			rotation.y = atan2(-run.x, -run.z)
+		position.y = absf(sin(_t * 20.0)) * 0.35
+		return
 	if is_dog:
 		_head.rotation.x = sin(_t * 0.7) * 0.1
 		scale.y = 1.0 + sin(_t * 1.4) * 0.03

@@ -35,6 +35,17 @@ func _init() -> void:
 	_check(town.lamps.size() >= 30, "street lamps along every street (%d)" % town.lamps.size())
 	_check(town.paint_buckets.size() == Catalog.PAINTS.size(), "a bucket for every paint")
 	_check(town.judges.size() == 3, "three judges' stands")
+	_check(town.shops.size() == 3, "junk shop, supply store and flower shop")
+	for entry: Dictionary in town.shops:
+		var facing := Vector3(-sin(entry.keeper_yaw), 0, -cos(entry.keeper_yaw))
+		var counter: Vector3 = entry.keeper + facing * 2.0
+		_check(not town.b.is_blocked(Vector2(counter.x, counter.z), 0.3), "%s: you can reach the counter" % entry.name)
+		var reachable: bool = entry.items.all(func(i: Dictionary) -> bool:
+			var p: Vector3 = i.pos + facing * 1.6
+			return not town.b.is_blocked(Vector2(p.x, p.z), 0.2))
+		_check(reachable, "%s: every item can be reached" % entry.name)
+	var potholes := town.bumps.filter(func(bump: Dictionary) -> bool: return bump.kind == "pothole").size()
+	_check(potholes >= 15 and town.bumps.size() > potholes, "potholes, manholes and rough patches on the roads")
 	print("FAILED: %d" % _failures if _failures else "ALL TESTS PASSED")
 	quit(1 if _failures else 0)
 

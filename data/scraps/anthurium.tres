@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_fdwu6"]
+
+[resource]
+script = ExtResource("1_fdwu6")
+id = &"anthurium"
+display_name = "Anthurium Bouquet"
+tags = PackedStringArray("flower", "light")
+mass = 2.0
+height_add = 0.8
+com_offset = Vector3(0, 0.32, 0)
+hype = 16
+integrity = 3
+rarity = 0.0
+blurb = "Glossy red hearts."
+shop = &"flowers"
+price = 80

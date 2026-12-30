@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_tv8fq"]
+
+[resource]
+script = ExtResource("1_tv8fq")
+id = &"brass_bell"
+display_name = "Brass Bell"
+tags = PackedStringArray("metal", "music")
+mass = 8.0
+height_add = 0.7
+com_offset = Vector3(0, 0.28, 0)
+hype = 14
+integrity = 10
+rarity = 0.0
+blurb = "From an old chapel. Rings loud and proud."
+shop = &"junk"
+price = 45

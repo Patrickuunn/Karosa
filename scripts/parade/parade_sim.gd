@@ -1,6 +1,9 @@
 class_name ParadeSim
 extends RefCounted
-## Parade rules with no rendering. The float drives along the route:
+## Parade rules with no rendering. The float sways but never tips over;
+## heavy swaying, potholes and crashes wear its integrity down instead, and
+## it breaks down at zero.
+## The float drives along the route:
 ## s is metres along the street, x is metres right of the centre line.
 ## Call step() every physics frame.
 
@@ -17,6 +20,8 @@ const POTHOLE_KICK := 55.0
 const BALANCE_POWER := 70.0
 const JUDGE_REACH := 14.0
 const TIME_LIMIT := 240.0
+## Most the deck visibly tilts, in degrees.
+const MAX_VISUAL_LEAN := 7.0
 
 var route: Route
 var finish_s := 0.0
@@ -56,11 +61,14 @@ var _breakable: Array[SlotDef] = []
 var _hit: Dictionary = {}
 var _flow_total := 0.0
 var _wheel_level := 0
+var _covered := false
 
 
-func _init(grid: SlotGrid, stats: BuildStats, layout: Dictionary, wheel_level := 0) -> void:
+func _init(grid: SlotGrid, stats: BuildStats, layout: Dictionary, wheel_level := 0, start_integrity := 100.0, covered := false) -> void:
 	_stats = stats
 	_wheel_level = wheel_level
+	_covered = covered
+	integrity = clampf(start_integrity, 1.0, 100.0)
 	route = layout.route
 	finish_s = layout.finish_s
 	potholes = layout.potholes
@@ -127,6 +135,11 @@ func gust_ahead(distance := 15.0) -> float:
 	return gust_at(s + distance) if gust_at(s) == 0.0 else 0.0
 
 
+## How far the deck visibly leans, in degrees (positive is right).
+func visual_lean() -> float:
+	return clampf(lean / tip_limit, -1.0, 1.0) * MAX_VISUAL_LEAN
+
+
 ## World position and yaw of the player's float.
 func pose() -> Dictionary:
 	var at := route.sample(s)
@@ -148,10 +161,10 @@ func step(delta: float, throttle: float, steer: float, perform: bool, balance :=
 	_step_sway(delta, clampf(steer, -1.0, 1.0), perform, clampf(balance, -1.0, 1.0))
 	_step_damage(delta)
 	_step_score(delta, perform)
-	if absf(lean) >= tip_limit or integrity <= 0.0:
+	if integrity <= 0.0:
 		wiped_out = true
 		finished = true
-		_event("WIPEOUT!")
+		_event("Your karosa broke down!")
 	elif s >= finish_s:
 		finished = true
 	elif elapsed >= TIME_LIMIT:
@@ -262,7 +275,7 @@ func _step_sway(delta: float, steer: float, perform: bool, balance: float) -> vo
 	var stiffness := 2.0 + _stats.tip_angle_deg / 20.0 + (1.0 if _wheel_level > 0 else 0.0)
 	var damping := 1.6 + (0.4 if _wheel_level > 0 else 0.0)
 	lean_speed += (push - stiffness * lean - damping * lean_speed) * delta
-	lean += lean_speed * delta
+	lean = clampf(lean + lean_speed * delta, -tip_limit * 1.3, tip_limit * 1.3)
 	if gust_at(s) != 0.0:
 		_event("Crosswind! Lean into it (Q/E)", 1.0)
 
@@ -270,8 +283,8 @@ func _step_sway(delta: float, steer: float, perform: bool, balance: float) -> vo
 func _step_damage(delta: float) -> void:
 	var strain := absf(lean) / tip_limit
 	if strain > 0.6:
-		integrity -= (strain - 0.6) * 30.0 * delta * 60.0 / (60.0 + _stats.integrity)
-		_event("Careful, it's tipping!", 0.5)
+		integrity -= (strain - 0.6) * 30.0 * delta * 60.0 / (60.0 + _stats.integrity) * (0.7 if _covered else 1.0)
+		_event("It's swaying too much! Steady it", 0.5)
 	integrity = maxf(integrity, 0.0)
 	# One prop falls off for every 25 integrity lost.
 	var should_be_lost := mini(int((100.0 - integrity) / 25.0), _breakable.size())

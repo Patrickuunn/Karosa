@@ -1,16 +1,24 @@
 class_name Workshop
 extends RefCounted
-## Story rules with no rendering: backpack, crafting, cart and the calendar.
+## Story rules with no rendering: backpack, money, crafting, the cart and
+## the calendar.
 
 const BACKPACK_SIZE := 5
-const PARADE_DAY := 3
+const MIN_DAYS := 2
+const MAX_DAYS := 7
+const DEFAULT_DAYS := 3
 const WAKE_HOUR := 7.0
 ## Waking up after passing out on the street costs you the morning.
 const LATE_WAKE_HOUR := 9.0
 const WARNING_HOUR := 21.0
 const CURFEW_HOUR := 22.0
-const SECONDS_PER_HOUR := 30.0
+## Real seconds per in-game hour. A full day (7:00 to 22:00) is 11 minutes.
+const SECONDS_PER_HOUR := 45.0
 const MIN_PARTS := 3
+const START_MONEY := 50
+## Pesos for 1st to 5th place, plus a bonus per judge point.
+const PRIZES := [600, 400, 300, 180, 120]
+const PRIZE_PER_POINT := 10
 
 var grid: SlotGrid
 ## Each item is { "scrap": ScrapDef, "state": SlotGrid.State, "tint": Color }.
@@ -19,14 +27,24 @@ var selected := 0
 var wheels_on := true
 ## 0 = bicycle wheels, 1 = tricycle wheels.
 var wheel_level := 0
+## The float body shell encloses the cart like a real festival float.
+var covered := false
+## Cart condition, 0 to 100. Potholes and crashes wear it down.
+var condition := 100.0
+var money := START_MONEY
+var parade_day := DEFAULT_DAYS
 var day := 1
 var hour := WAKE_HOUR
 var seasons := 0
+var best_place := 0
 
 
-func _init(slot_grid: SlotGrid) -> void:
+func _init(slot_grid: SlotGrid, days := DEFAULT_DAYS) -> void:
 	grid = slot_grid
+	parade_day = clampi(days, MIN_DAYS, MAX_DAYS)
 
+
+# --- Backpack ---
 
 func held() -> Dictionary:
 	return backpack[selected] if selected < backpack.size() else {}
@@ -36,10 +54,12 @@ func is_full() -> bool:
 	return backpack.size() >= BACKPACK_SIZE
 
 
-func pick_up(scrap: ScrapDef) -> bool:
+func pick_up(scrap: ScrapDef, state := SlotGrid.State.RAW, tint := Color.WHITE) -> bool:
 	if is_full():
 		return false
-	backpack.append({"scrap": scrap, "state": SlotGrid.State.RAW, "tint": Color.WHITE})
+	if scrap.shop != &"" or "upgrade" in scrap.tags:
+		state = SlotGrid.State.PAINTED_LIT if scrap.shop == &"flowers" or "electric" in scrap.tags else SlotGrid.State.TRIMMED
+	backpack.append({"scrap": scrap, "state": state, "tint": tint})
 	selected = backpack.size() - 1
 	return true
 
@@ -57,19 +77,63 @@ func select(index: int) -> void:
 		selected = index
 
 
-func cycle(step: int) -> void:
-	if not backpack.is_empty():
-		selected = posmod(selected + step, backpack.size())
-
-
 func is_upgrade(item: Dictionary) -> bool:
 	return not item.is_empty() and "upgrade" in item.scrap.tags
 
 
+func is_recyclable(item: Dictionary) -> bool:
+	return not item.is_empty() and Catalog.is_recyclable(item.scrap)
+
+
+# --- Money ---
+
+func recyclables_value() -> int:
+	var total := 0
+	for item in backpack:
+		if is_recyclable(item):
+			total += item.scrap.sell_value
+	return total
+
+
+## Sells every bote, bakal and plastik in the backpack. Returns pesos earned.
+func sell_recyclables() -> int:
+	var earned := recyclables_value()
+	backpack = backpack.filter(func(item: Dictionary) -> bool: return not is_recyclable(item))
+	selected = maxi(mini(selected, backpack.size() - 1), 0)
+	money += earned
+	return earned
+
+
+## Why the item cannot be bought, or "" if it can.
+func buy_problem(scrap: ScrapDef) -> String:
+	if scrap == Catalog.SHELL_UPGRADE and covered:
+		return "Your cart already has a body shell."
+	if is_full():
+		return "Backpack full! Make room first."
+	if money < scrap.price:
+		return "Not enough money (PHP %d, you have PHP %d)." % [scrap.price, money]
+	return ""
+
+
+func buy(scrap: ScrapDef) -> bool:
+	if buy_problem(scrap) != "":
+		return false
+	money -= scrap.price
+	pick_up(scrap)
+	return true
+
+
+## Prize money for a parade result. Place is 1-based.
+static func prize(place: int, judge_points: int) -> int:
+	return PRIZES[clampi(place - 1, 0, PRIZES.size() - 1)] + judge_points * PRIZE_PER_POINT
+
+
+# --- Crafting ---
+
 ## Saw: raw -> trimmed.
 func trim() -> bool:
 	var item := held()
-	if item.is_empty() or is_upgrade(item) or item.state != SlotGrid.State.RAW:
+	if item.is_empty() or is_upgrade(item) or is_recyclable(item) or item.state != SlotGrid.State.RAW:
 		return false
 	item.state = SlotGrid.State.TRIMMED
 	return true
@@ -78,12 +142,28 @@ func trim() -> bool:
 ## Paint: trimmed (or already painted) -> painted in the chosen colour.
 func paint(tint: Color) -> bool:
 	var item := held()
-	if item.is_empty() or is_upgrade(item) or item.state == SlotGrid.State.RAW:
+	if item.is_empty() or is_upgrade(item) or is_recyclable(item) or item.state == SlotGrid.State.RAW:
 		return false
 	item.state = SlotGrid.State.PAINTED_LIT
 	item.tint = tint
 	return true
 
+
+func repair_needed() -> bool:
+	return condition < 99.5
+
+
+func repair() -> void:
+	condition = 100.0
+
+
+## Wear from a bump or crash. Returns the new condition.
+func damage(amount: float) -> float:
+	condition = clampf(condition - amount, 0.0, 100.0)
+	return condition
+
+
+# --- Cart ---
 
 ## Why the held item cannot go into a slot, or "" if it can.
 func placement_problem(slot: SlotDef) -> String:
@@ -91,9 +171,11 @@ func placement_problem(slot: SlotDef) -> String:
 	if item.is_empty():
 		return "Pick something up first."
 	if is_upgrade(item):
-		return "Fit wheels from anywhere on the cart."
+		return "Hold %s anywhere on the cart to fit it." % Keys.hint("use")
+	if is_recyclable(item):
+		return "Sell bote, bakal and plastik at the junk shop."
 	if not grid.placement(slot.id).is_empty():
-		return "Taken. Press R to unscrew it."
+		return "Taken. Hold %s to unscrew it." % Keys.hint("unscrew")
 	if item.scrap.mass > slot.max_mass:
 		return "Too heavy here (%.0f kg, max %.0f kg)." % [item.scrap.mass, slot.max_mass]
 	if not grid.can_place(slot.id, item.scrap):
@@ -121,12 +203,21 @@ func detach(slot_id: StringName) -> bool:
 	return true
 
 
-func upgrade_wheels() -> bool:
-	if not is_upgrade(held()) or wheel_level > 0:
+## Fits the held upgrade (tricycle wheels or the body shell).
+func fit_upgrade() -> bool:
+	var item := held()
+	if not is_upgrade(item):
 		return false
+	if item.scrap == Catalog.SHELL_UPGRADE:
+		if covered:
+			return false
+		covered = true
+	else:
+		if wheel_level > 0:
+			return false
+		wheel_level = 1
+		wheels_on = true
 	drop_held()
-	wheel_level = 1
-	wheels_on = true
 	return true
 
 
@@ -138,12 +229,23 @@ func parade_ready() -> bool:
 	return wheels_on and part_count() >= MIN_PARTS
 
 
+# --- Calendar ---
+
 func is_parade_day() -> bool:
-	return day >= PARADE_DAY
+	return day >= parade_day
 
 
 func days_left() -> int:
-	return PARADE_DAY - day
+	return parade_day - day
+
+
+## Shorter deadlines get more scrap each day, and rarer finds.
+func scraps_per_day() -> int:
+	return 26 + (MAX_DAYS - parade_day) * 4
+
+
+func luck() -> float:
+	return 1.0 + (MAX_DAYS - parade_day) * 0.15
 
 
 ## Returns true when curfew is reached and the player must sleep.
@@ -155,18 +257,19 @@ func advance(delta: float) -> bool:
 
 
 func sleep(passed_out := false) -> void:
-	day = mini(day + 1, PARADE_DAY)
+	day = mini(day + 1, parade_day)
 	hour = LATE_WAKE_HOUR if passed_out else WAKE_HOUR
 
 
 func skip_to_parade() -> bool:
 	if not parade_ready():
 		return false
-	day = PARADE_DAY
+	day = parade_day
 	hour = WAKE_HOUR
 	return true
 
 
+## The next fiesta: keep the cart, money and upgrades.
 func new_season() -> void:
 	day = 1
 	hour = WAKE_HOUR
