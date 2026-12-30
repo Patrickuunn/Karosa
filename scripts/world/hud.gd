@@ -486,7 +486,7 @@ class TownMap extends Control:
 	var small := false
 	## Day, afternoon, evening and night colours, set by the world.
 	var time_tint := Color.WHITE
-	## Trisikad job: the line along the streets and where it ends.
+	## Karosa job: the line along the streets and where it ends.
 	var route := PackedVector3Array()
 	var job := Vector3.INF
 	var time_name := ""

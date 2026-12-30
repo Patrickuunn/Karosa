@@ -1,6 +1,6 @@
 class_name Popups
 extends CanvasLayer
-## Paper forms: the trisikad permit to sign, the "are you sure?" list
+## Paper forms: the karosa permit to sign, the "are you sure?" list
 ## before selling things to Mang Berto, the requests board, a flood rescue
 ## call and the savings board.
 
@@ -174,7 +174,7 @@ func show_permit() -> void:
 	var box: VBoxContainer = made[1]
 	_ink(box, "REPUBLIC OF THE PHILIPPINES", 14, true)
 	_ink(box, "BARANGAY KAROSA", 24, true)
-	_ink(box, "PERMIT TO CARRY PASSENGERS (TRISIKAD)", 18, true)
+	_ink(box, "PERMIT TO CARRY PASSENGERS (KAROSA)", 18, true)
 	_ink(box, "This allows the bearer's karosa to pick up passengers within the\nbarangay. The bearer promises to drive carefully, obey the curfew\nand charge fair fares.")
 	_ink(box, "Name of driver:")
 	name_field = LineEdit.new()

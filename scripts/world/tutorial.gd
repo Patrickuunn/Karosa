@@ -45,7 +45,7 @@ static func build_steps(days: int) -> Array[Dictionary]:
 		{"title": "Dangwa Flower Shop", "eye": Vector3(-44.0, 5.0, -4.0), "look": Vector3(-44.0, 1.0, 11.0),
 			"text": "Fresh flowers every morning. Plant them in the flower boxes on the sides, or stack light things on the roof\nto make your karosa fully floral. The judges score flowers."},
 		{"title": "Barangay hall", "eye": Vector3(-40.0, 6.0, -77.0), "look": Vector3(-40.0, 1.5, -62.0),
-			"text": "File for a trisikad permit at the window (a fee of PHP 100 to 200) to carry passengers. Read the REQUESTS BOARD:\nnew jobs every morning. In floods it's the evacuation centre. Be home by 10 PM or the tanod takes you to the outpost."},
+			"text": "File for a karosa permit at the window (a fee of PHP 100 to 200) to carry passengers. Read the REQUESTS BOARD:\nnew jobs every morning. In floods it's the evacuation centre. Be home by 10 PM or the tanod takes you to the outpost."},
 		{"title": "Bigasan at Yelo ni Aling Pacing", "eye": Vector3(-5.0, 6.0, 134.0), "look": Vector3(10.0, 1.5, 134.0),
 			"text": "Down the south road past the rice fields. Park your cart here and Aling Pacing loads ice, water jugs or rice\ninto your basket for a sari-sari store. Nothing falls off = a bonus. Ice melts, so hurry!"},
 		{"title": "Night market", "eye": Vector3(138.0, 6.0, 7.0), "look": Vector3(138.0, 1.5, -12.0),

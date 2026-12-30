@@ -127,7 +127,7 @@ The cart starts with 28T x 20T. Top speed +12%, +25% and +40%; push-off 7%, 14% 
 
 | What | Where | Cost or pay |
 |---|---|---|
-| Trisikad permit | Barangay hall permit window | Filing fee PHP 100 to 200 (changes by day) |
+| Karosa permit | Barangay hall permit window | Filing fee PHP 100 to 200 (changes by day) |
 | Deliveries: blocks of ice (3-6), water jugs (2-5), sacks of rice (2-3) | Bigasan at Yelo ni Aling Pacing, south road | About PHP 110 to 220, +50% if nothing falls off. Ice drops to half pay if you take too long |
 | Requests board | Beside the barangay hall | PHP 60 to 300 each, three a day |
 | Flood rescue | Anywhere in a storm flood (not neck-deep) | PHP 150 to 260 |

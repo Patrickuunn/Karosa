@@ -95,6 +95,9 @@ var _guide_on := false
 var _torch := SpotLight3D.new()
 var _cart_torch := SpotLight3D.new()
 var _torch_on := false
+## The flashlight in your left hand while it's on.
+var _hand_light: Node3D
+var _hand_light_was := false
 ## Tonight's brownout, as hours (start, end). Zero length means none.
 var brownout := Vector2.ZERO
 ## -1 = random, 0 = never, 1 = always. Tests set this.
@@ -364,8 +367,19 @@ func _build_torches() -> void:
 		torch.light_color = Color(1.0, 0.95, 0.85)
 		torch.shadow_enabled = false
 		torch.visible = false
-	camera.add_child(_torch)
-	_torch.position = Vector3(0.2, -0.2, 0)
+	# On foot the beam comes from the flashlight in your left hand.
+	_hand_light = MeshKit.flashlight()
+	_hand_light.name = "HandLight"
+	_hand_light.position = Vector3(-0.24, -0.27, -0.46)
+	_hand_light.rotation = Vector3(0.06, -0.06, 0)
+	_hand_light.visible = false
+	var grip := MeshKit.hand()
+	grip.position = Vector3(0, -0.035, 0.05)
+	grip.scale = Vector3(1.0, 1.0, 0.7)
+	_hand_light.add_child(grip)
+	view.add_child(_hand_light)
+	_hand_light.get_node("Beam").add_child(_torch)
+	# Riding, it's clipped to the steering column (see `_update_torch`).
 	cart.add_child(_cart_torch)
 	_cart_torch.position = Vector3(0, 1.1, -2.2)
 	_cart_torch.rotation.x = -0.15
@@ -1413,13 +1427,13 @@ func skip_intro() -> void:
 func _permit_context() -> Dictionary:
 	var use := Keys.hint("use")
 	if shop.licensed:
-		return {"text": "Your trisikad permit is active. Plate %s, driver %s." % [shop.plate, shop.driver_name]}
+		return {"text": "Your karosa permit is active. Plate %s, driver %s." % [shop.plate, shop.driver_name]}
 	if shop.permit_ready():
 		return {"text": "%s Claim your permit and sign it" % use}
 	if shop.permit_wait > 0.0:
 		return {"text": "Your request is being processed: about %s to go." % _clock_text(shop.permit_wait)}
 	var fee := shop.permit_fee()
-	var text := "%s File a request to carry passengers (trisikad permit). Filing fee today: PHP %d.\nProcessing takes 2 to 3 minutes." % [use, fee]
+	var text := "%s File a request to carry passengers (karosa permit). Filing fee today: PHP %d.\nProcessing takes 2 to 3 minutes." % [use, fee]
 	if shop.money < fee:
 		return {"text": text + "\nNot enough money (you have PHP %d)." % shop.money, "warn": true}
 	return {"text": text}
@@ -2148,7 +2162,7 @@ func _physics_process(delta: float) -> void:
 		market.step(delta)
 		if shop.tick_permit(delta):
 			Sfx.play("fanfare", -10.0)
-			hud.say("NOTICE: your trisikad permit is ready. Claim it at the barangay hall window.", 7.0)
+			hud.say("NOTICE: your karosa permit is ready. Claim it at the barangay hall window.", 7.0)
 	if shop.leak(delta):
 		hud.flash_warning("Your tire is flat! Mang Dado at the vulcanizing shop can patch it.")
 		refresh_cart()
@@ -2341,8 +2355,27 @@ func _update_torch(delta: float) -> void:
 	if _torch_on and not shop.use_flashlight(delta):
 		_torch_on = false
 		hud.flash_warning("Flashlight battery is dead! Buy batteries at Fiesta Supply.")
-	_torch.visible = _torch_on and not driving
+	var in_hand := _torch_on and not driving
+	_torch.visible = in_hand
 	_cart_torch.visible = _torch_on and driving
+	if in_hand != _hand_light_was:
+		_hand_light_was = in_hand
+		_hand_light.visible = in_hand
+		MeshKit.light_flashlight(_hand_light, in_hand)
+		if in_hand:
+			# Bring it up into view.
+			_hand_light.position = Vector3(-0.24, -0.42, -0.4)
+			create_tween().tween_property(_hand_light, "position", Vector3(-0.24, -0.27, -0.46), 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var lamp := _cart_model.find_child("Lamp", true, false) as Node3D if _cart_model else null
+	if lamp:
+		var on := _torch_on and driving
+		if lamp.visible != on:
+			lamp.visible = on
+			MeshKit.light_flashlight(lamp, on)
+		if on:
+			# The beam shines from the clipped-on flashlight's lens.
+			var beam: Node3D = lamp.get_node("Beam")
+			_cart_torch.global_transform = beam.global_transform
 
 
 func _crash(speed: float) -> void:
@@ -2708,7 +2741,7 @@ func _update_view_model(ctx: Dictionary, delta: float) -> void:
 			var fit := (0.3 if tool_name == "" else 0.2) / maxf(biggest, 0.05)
 			_view_item.rotation.y = 0.5
 			_view_item.scale = Vector3.ONE * fit
-			var hold := Vector3(0.34, -0.5, -0.72) if tool_name == "" else Vector3(-0.36, -0.5, -0.7)
+			var hold := Vector3(0.34, -0.5, -0.72) if tool_name == "" else Vector3(-0.4, -0.56, -0.7)
 			var grip := Vector3(size.get_center().x, size.position.y, size.get_center().z)
 			_view_item.position = hold - _view_item.basis * grip
 			view.add_child(_view_item)
@@ -2857,7 +2890,7 @@ func _update_hud() -> void:
 	if shop.motor != &"":
 		hud.stats.text += "\nE-bike motor: %s" % ("BROKEN" if shop.motor_broken else "solar BROKEN" if shop.solar_broken else "on" if shop.motor_power() else "needs a solar panel")
 	if shop.licensed:
-		hud.stats.text += "\nTrisikad %s" % shop.plate
+		hud.stats.text += "\nKarosa permit, plate %s" % shop.plate
 	if shop.gear > 0:
 		hud.stats.text += "\n%s" % shop.gear_name()
 	if shop.float_chassis:

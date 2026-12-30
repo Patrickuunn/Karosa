@@ -19,7 +19,7 @@ const SUNRISE_HOUR := 31.0
 const NO_CURFEW_PERCENT := 18
 ## Real seconds the barangay hall takes to process a permit.
 const PERMIT_SECONDS := Vector2(120.0, 180.0)
-## The filing fee for a trisikad permit, in pesos (it changes day to day).
+## The filing fee for a karosa permit, in pesos (it changes day to day).
 const PERMIT_FEE := Vector2i(100, 200)
 ## Chainring and sprocket sets, slowest first. top multiplies top speed,
 ## pull multiplies how hard you can accelerate (bigger gears are heavier
@@ -101,7 +101,7 @@ var motor: StringName = &""
 var motor_broken := false
 var solar_broken := false
 var sealed := false
-## Trisikad permit. permit_wait is seconds left, -1 if nothing was filed.
+## Karosa permit. permit_wait is seconds left, -1 if nothing was filed.
 var permit_wait := -1.0
 var licensed := false
 var plate := ""
@@ -745,7 +745,7 @@ func current_goal() -> String:
 
 # --- Permit and passengers ---
 
-## Today's filing fee for the trisikad permit (PHP 100 to 200).
+## Today's filing fee for the karosa permit (PHP 100 to 200).
 func permit_fee() -> int:
 	var steps := floori((PERMIT_FEE.y - PERMIT_FEE.x) / 10.0)
 	return PERMIT_FEE.x + (absi(hash([day, seasons, "permit"])) % (steps + 1)) * 10

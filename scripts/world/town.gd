@@ -504,7 +504,7 @@ func _permit_window() -> void:
 	for x: float in [-0.85, 0.85]:
 		lbox(xf, Vector3(x, 0.95, 0.2), Vector3(0.07, 1.4, 0.07), "metal", Color(0.3, 0.3, 0.3))
 	lbox(xf, Vector3(0, 2.3, 0.2), Vector3(2.0, 0.55, 0.07), "plain", Color(0.97, 0.95, 0.85))
-	sign_text(xf, Vector3(0, 2.58, 0.14), "PERMIT WINDOW\nTRISIKAD / PASSENGERS", 0.0028, Color(0.1, 0.2, 0.55), Color(1, 1, 1))
+	sign_text(xf, Vector3(0, 2.58, 0.14), "PERMIT WINDOW\nKAROSA / PASSENGERS", 0.0028, Color(0.1, 0.2, 0.55), Color(1, 1, 1))
 
 
 ## A corkboard beside the barangay hall with today's requests.

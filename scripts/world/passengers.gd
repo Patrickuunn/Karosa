@@ -1,6 +1,6 @@
 class_name Passengers
 extends Node3D
-## Trisikad work. With a permit, people wave for a ride: stop beside them,
+## Passenger work. With a karosa permit, people wave for a ride: stop beside them,
 ## they sit on the rice-sack sofa, and you pedal them to where the route on
 ## the map leads. Fares grow with distance; rough driving costs you tip.
 

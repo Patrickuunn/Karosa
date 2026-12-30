@@ -1101,6 +1101,15 @@ static func _controls(body: Node3D, root: Node3D, deck_top: float, wheels_on: bo
 	var column_foot := Vector3(0, deck_top + 0.04, -0.85)
 	rod(body, column_foot, wheel_at, 0.025, dark)
 	box(body, Vector3(0.16, 0.06, 0.16), dark, column_foot)
+	# Your flashlight, clipped to the steering column like a bike light.
+	# Shown only while it's on and you're riding.
+	var lamp := flashlight()
+	lamp.name = "Lamp"
+	lamp.position = column_foot.lerp(wheel_at, 0.5) + Vector3(0, 0.0, -0.05)
+	lamp.rotation.x = -0.12
+	lamp.visible = false
+	box(lamp, Vector3(0.07, 0.05, 0.04), dark, Vector3(0, -0.02, 0.04))
+	body.add_child(lamp)
 	var axis := (wheel_at - column_foot).normalized()
 	var up := (Vector3.UP - axis * Vector3.UP.dot(axis)).normalized()
 	var steering := Node3D.new()
@@ -1396,6 +1405,37 @@ static func hand() -> MeshInstance3D:
 	node.mesh = mesh
 	node.material_override = Mats.obj("plain", Color(0.76, 0.55, 0.4))
 	return node
+
+
+## A plastic flashlight pointing along -Z, with the lens at the front.
+## "Lens" glows when it's on (see `light_flashlight`); a SpotLight3D put
+## at "Beam" shines from the lens.
+static func flashlight() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Flashlight"
+	var shell := Mats.obj("plain", Color(0.95, 0.75, 0.12))
+	var grip := Mats.obj("plain", Color(0.12, 0.12, 0.13))
+	tube(root, 0.026, 0.026, 0.17, shell, Vector3(0, 0, 0.02), Vector3(PI / 2.0, 0, 0), 10)
+	for z: float in [0.04, 0.07, 0.1]:
+		tube(root, 0.028, 0.028, 0.012, grip, Vector3(0, 0, z), Vector3(PI / 2.0, 0, 0), 10)
+	tube(root, 0.029, 0.042, 0.06, shell, Vector3(0, 0, -0.09), Vector3(-PI / 2.0, 0, 0), 12)
+	tube(root, 0.045, 0.045, 0.012, Mats.obj("metal", Color(0.8, 0.8, 0.82)), Vector3(0, 0, -0.122), Vector3(PI / 2.0, 0, 0), 12)
+	var lens := tube(root, 0.038, 0.038, 0.006, Mats.obj("plain", Color(0.75, 0.75, 0.7)), Vector3(0, 0, -0.127), Vector3(PI / 2.0, 0, 0), 12)
+	lens.name = "Lens"
+	box(root, Vector3(0.016, 0.012, 0.03), Mats.obj("plain", Color(0.85, 0.12, 0.12)), Vector3(0, 0.028, -0.02))
+	tube(root, 0.02, 0.02, 0.01, grip, Vector3(0, 0, 0.11), Vector3(PI / 2.0, 0, 0), 8)
+	var beam := Node3D.new()
+	beam.name = "Beam"
+	beam.position = Vector3(0, 0, -0.14)
+	root.add_child(beam)
+	return root
+
+
+## Makes the lens glow (on) or go dull (off).
+static func light_flashlight(node: Node3D, on: bool) -> void:
+	var lens := node.get_node_or_null("Lens") as MeshInstance3D
+	if lens:
+		lens.material_override = Mats.obj("plain", Color(1.0, 0.97, 0.8), 4.0) if on else Mats.obj("plain", Color(0.75, 0.75, 0.7))
 
 
 # --- Night scares ---

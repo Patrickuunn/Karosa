@@ -57,7 +57,7 @@ Press **O** in game to see every key. All keys can be changed in **Controls** (m
 | O | Show key binds |
 | P | Skip to parade day (needs wheels and 3 parts) |
 | U | Unstuck: moves you to clear ground and brings your karosa if it's far away or stuck (press twice: you and the cart go home) |
-| T | Flashlight |
+| T | Flashlight: in your hand on foot, clipped to the steering column while riding |
 | H | Arrow pointing home |
 | Space (riding) | Horn, once you've fitted one |
 | C (riding) | Camera: behind the cart or first person from the seat |
