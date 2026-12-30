@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="SynergyDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/synergy_def.gd" id="1_dtgci"]
+
+[resource]
+script = ExtResource("1_dtgci")
+id = &"recycled_art"
+display_name = "Recycled Art"
+required_tags = PackedStringArray("plastic")
+hype_bonus = 10

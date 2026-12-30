@@ -5,9 +5,11 @@
 [resource]
 script = ExtResource("1_2u41f")
 id = &"paper_flower"
-display_name = "Paper Flower"
+display_name = "Paper Flowers"
 tags = PackedStringArray("paper", "flower", "light")
 mass = 2.0
-height_add = 0.4
+height_add = 0.7
+com_offset = Vector3(0, 0.28, 0)
 hype = 10
 integrity = 3
+blurb = "Crepe-paper flowers, only a little crumpled."

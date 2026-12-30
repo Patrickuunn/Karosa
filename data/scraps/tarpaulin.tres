@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_bab6f"]
+
+[resource]
+script = ExtResource("1_bab6f")
+id = &"tarpaulin"
+display_name = "Old Tarpaulin"
+tags = PackedStringArray("plastic", "light")
+mass = 2.0
+height_add = 1.2
+com_offset = Vector3(0, 0.48, 0)
+hype = 7
+integrity = 4
+blurb = "HAPPY 7th BIRTHDAY JUN-JUN! Still in good shape."

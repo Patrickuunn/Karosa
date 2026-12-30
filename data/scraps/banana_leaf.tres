@@ -5,9 +5,12 @@
 [resource]
 script = ExtResource("1_43he1")
 id = &"banana_leaf"
-display_name = "Banana Leaf"
+display_name = "Banana Leaves"
 tags = PackedStringArray("flower", "light")
 mass = 3.0
-height_add = 0.8
+height_add = 1.0
+com_offset = Vector3(0, 0.4, 0)
 hype = 6
 integrity = 5
+rarity = 1.2
+blurb = "Fresh from the neighbour's backyard. Ask first."

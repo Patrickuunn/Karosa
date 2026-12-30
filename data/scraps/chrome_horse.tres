@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_adiga"]
+
+[resource]
+script = ExtResource("1_adiga")
+id = &"chrome_horse"
+display_name = "Chrome Horse"
+tags = PackedStringArray("metal")
+mass = 6.0
+height_add = 0.7
+com_offset = Vector3(0, 0.28, 0)
+hype = 16
+integrity = 8
+rarity = 0.3
+blurb = "A jeepney hood ornament. The king of the road."

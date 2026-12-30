@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_8f3ap"]
+
+[resource]
+script = ExtResource("1_8f3ap")
+id = &"coconut_shells"
+display_name = "Coconut Shells"
+tags = PackedStringArray("wood", "light")
+mass = 3.0
+height_add = 0.3
+com_offset = Vector3(0, 0.12, 0)
+hype = 6
+integrity = 6
+rarity = 1.1
+blurb = "Halved bao, polished by somebody's tito."

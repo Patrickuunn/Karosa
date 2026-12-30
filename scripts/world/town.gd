@@ -1,0 +1,933 @@
+class_name Town
+extends RefCounted
+## Builds Barangay Karosa: streets, buildings, props and the parade route.
+## The same layout is used by the menu backdrop, free roam and the parade.
+
+const STREETS := [-70.0, 0.0, 70.0]
+const EXTENT := 100.0
+const ROAD_HALF := 4.5
+const WALK := 2.5
+const LOT_EDGE := ROAD_HALF + WALK
+const STREET_NAMES_X := ["Mabini St.", "Rizal St.", "Bonifacio St."]
+const STREET_NAMES_Z := ["Luna Ave.", "Del Pilar St.", "Aguinaldo St."]
+
+## Home yard (south-east block, facing Del Pilar St.).
+const HOUSE := Vector3(30, 0, 27)
+const BENCH := Vector3(23.5, 0, 13)
+const PAINT_SHELF := Vector3(23.0, 0, 18.5)
+const BED := Vector3(33.0, 0, 28.8)
+## Where you wake up, beside the bed.
+const WAKE_SPOT := Vector3(31.6, 0, 28.8)
+const CART_HOME := Vector3(31.5, 0, 14)
+const PLAYER_START := Vector3(28, 0, 18)
+const UPGRADE_SPOT := Vector3(60.0, 0, -6.0)
+
+## Parade: start east of home, circle the plaza block, finish at the plaza.
+const ROUTE_POINTS := [Vector2(98, 0), Vector2(0, 0), Vector2(0, -70), Vector2(-70, -70), Vector2(-70, 0), Vector2(0, 0), Vector2(0, 60)]
+const ROUTE_RADIUS := 9.0
+const PARADE_START_S := 30.0
+const FINISH_POINT := Vector2(-22, 0)
+
+var route: Route
+var finish_s := 0.0
+## Parade potholes in route space: { s, x, r }.
+var potholes: Array[Dictionary] = []
+## Judge stands: { s, side } where side is -1 left or 1 right.
+var judges: Array[Dictionary] = []
+var scrap_spots: PackedVector3Array = []
+var lamps: Array[OmniLight3D] = []
+var paint_buckets: Array[Dictionary] = []
+var b := StaticBatch.new()
+var root: Node3D
+var rng := RandomNumberGenerator.new()
+
+
+static func build(parent: Node3D, with_life := true) -> Town:
+	var town := Town.new()
+	town.root = Node3D.new()
+	town.root.name = "Town"
+	parent.add_child(town.root)
+	town._build(with_life)
+	return town
+
+
+func _build(with_life: bool) -> void:
+	rng.seed = 20261230
+	Mats.night_materials()
+	var layout := parade_layout()
+	route = layout.route
+	finish_s = layout.finish_s
+	potholes = layout.potholes
+	for js: float in layout.judge_s:
+		judges.append({"s": js, "side": -1.0})
+	_ground_and_streets()
+	_parade_dressing()
+	_home()
+	_plaza_block()
+	_north_east_block()
+	_south_west_block()
+	_south_east_neighbours()
+	_outskirts()
+	_street_furniture()
+	b.commit(root)
+	if with_life:
+		_life()
+
+
+## The parade route, finish, potholes, judges and gusts, without building
+## anything. Used by the parade rules and their tests.
+static func parade_layout() -> Dictionary:
+	var r := Route.new(PackedVector2Array(ROUTE_POINTS), ROUTE_RADIUS)
+	var finish := _route_s_near(r, FINISH_POINT, r.length * 0.6)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 4242
+	var holes: Array[Dictionary] = []
+	var s := PARADE_START_S + 25.0
+	while s < finish - 15.0:
+		if r.max_curvature(s - 4.0, 8.0) == 0.0:
+			holes.append({"s": s, "x": dice.randf_range(-2.6, 2.6), "r": dice.randf_range(0.55, 0.9)})
+		s += dice.randf_range(14.0, 26.0)
+	var judge_s: Array[float] = []
+	for p: Vector2 in [Vector2(0, -40), Vector2(-56, -70), Vector2(-34, 0)]:
+		judge_s.append(r.nearest_s(Vector3(p.x, 0, p.y)))
+	# Gusts sweep across the open plaza: [start, end, push].
+	var gusts: Array[Vector3] = [Vector3(judge_s[0] + 14.0, judge_s[0] + 24.0, 38.0), Vector3(judge_s[1] + 18.0, judge_s[1] + 30.0, -42.0)]
+	return {"route": r, "finish_s": finish, "potholes": holes, "judge_s": judge_s, "gusts": gusts}
+
+
+static func _route_s_near(r: Route, p: Vector2, from_s: float) -> float:
+	var best := from_s
+	var best_d := INF
+	var s := from_s
+	while s < r.length:
+		var d := r.point(s).distance_to(Vector3(p.x, 0, p.y))
+		if d < best_d:
+			best_d = d
+			best = s
+		s += 0.5
+	return best
+
+
+# --- Helpers ---
+
+func w(tex: String) -> StandardMaterial3D:
+	return Mats.world(tex)
+
+
+## Transform for a lot: origin at the lot's street-facing centre, local -Z
+## facing the street.
+func lot(pos: Vector3, yaw: float) -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, yaw), pos)
+
+
+func at(xf: Transform3D, local: Vector3, extra_yaw := 0.0) -> Transform3D:
+	return Transform3D(xf.basis * Basis(Vector3.UP, extra_yaw), xf * local)
+
+
+## Box positioned by its base centre in lot space.
+func lbox(xf: Transform3D, local: Vector3, size: Vector3, tex: String, color := Color.WHITE, collide := false) -> void:
+	b.box(at(xf, local + Vector3(0, size.y / 2.0, 0)), size, w(tex), color, collide)
+
+
+func sign_text(xf: Transform3D, local: Vector3, words: String, size: float, color: Color, outline := Color.BLACK) -> Label3D:
+	var label := Label3D.new()
+	label.text = words
+	label.pixel_size = size
+	label.font_size = 64
+	label.outline_size = 14
+	label.outline_modulate = outline
+	label.modulate = color
+	var t := at(xf, local)
+	label.transform = Transform3D(t.basis * Basis(Vector3.UP, PI), t.origin)
+	label.double_sided = false
+	root.add_child(label)
+	return label
+
+
+func is_road(p: Vector2, margin := 0.0) -> bool:
+	for c: float in STREETS:
+		if absf(p.x - c) < LOT_EDGE + margin or absf(p.y - c) < LOT_EDGE + margin:
+			return true
+	return false
+
+
+# --- Ground, roads and potholes ---
+
+func _ground_and_streets() -> void:
+	b.cube(Vector3(0, -0.5, 0), Vector3(EXTENT * 2 + 60, 1.0, EXTENT * 2 + 60), w("grass"))
+	b.add_collision(Transform3D(Basis(), Vector3(0, -0.5, 0)), Vector3(EXTENT * 2 + 60, 1.0, EXTENT * 2 + 60), false)
+	for i in STREETS.size():
+		var c: float = STREETS[i]
+		b.cube(Vector3(c, 0.01, 0), Vector3(ROAD_HALF * 2, 0.02, EXTENT * 2), w("asphalt"))
+		b.cube(Vector3(0, 0.012, c), Vector3(EXTENT * 2, 0.02, ROAD_HALF * 2), w("asphalt"))
+		for side: float in [-1.0, 1.0]:
+			var off := c + side * (ROAD_HALF + WALK / 2.0)
+			b.cube(Vector3(off, 0.06, 0), Vector3(WALK, 0.12, EXTENT * 2), w("sidewalk"))
+			b.cube(Vector3(0, 0.061, off), Vector3(EXTENT * 2, 0.12, WALK), w("sidewalk"))
+			# Curb paint, yellow and black, the way the barangay does it.
+			for k in 40:
+				var t := -EXTENT + 2.5 + k * 5.0
+				var stripe := Color(0.95, 0.8, 0.15) if k % 2 else Color(0.12, 0.12, 0.12)
+				if not _near_crossing(t):
+					b.cube(Vector3(c + side * (ROAD_HALF + 0.08), 0.07, t), Vector3(0.16, 0.14, 5.0), w("concrete"), stripe)
+					b.cube(Vector3(t, 0.071, c + side * (ROAD_HALF + 0.08)), Vector3(5.0, 0.14, 0.16), w("concrete"), stripe)
+		# Dashed centre lines.
+		for k in 50:
+			var t := -EXTENT + 2.0 + k * 4.0
+			if not _near_crossing(t):
+				b.cube(Vector3(c, 0.025, t), Vector3(0.15, 0.01, 2.0), w("plain"), Color(0.95, 0.95, 0.9))
+				b.cube(Vector3(t, 0.026, c), Vector3(2.0, 0.01, 0.15), w("plain"), Color(0.95, 0.95, 0.9))
+	for i in STREETS.size():
+		for j in STREETS.size():
+			b.cube(Vector3(STREETS[i], 0.03, STREETS[j]), Vector3(ROAD_HALF * 2, 0.02, ROAD_HALF * 2), w("asphalt"))
+	for hole in potholes:
+		_pothole(route.point(hole.s, hole.x), hole.r)
+	for k in 14:
+		var c: float = STREETS[rng.randi() % 3]
+		var along := rng.randf_range(-90, 90)
+		var p := Vector3(c + rng.randf_range(-3, 3), 0, along) if k % 2 else Vector3(along, 0, c + rng.randf_range(-3, 3))
+		if c != 0.0 or k % 2 == 0:
+			_pothole(p, rng.randf_range(0.5, 1.0))
+
+
+func _near_crossing(t: float) -> bool:
+	for c: float in STREETS:
+		if absf(t - c) < LOT_EDGE + 2.5:
+			return true
+	return false
+
+
+func _pothole(p: Vector3, r: float) -> void:
+	var sides := 9
+	for i in sides:
+		var a := TAU * i / sides
+		var rr := r * rng.randf_range(0.65, 1.0)
+		b.cube(p + Vector3(cos(a) * rr * 0.5, 0.034, sin(a) * rr * 0.5), Vector3(rr, 0.012, rr * 0.7), w("dirt"), Color(0.35, 0.3, 0.26), false, a)
+	b.cube(p + Vector3(0, 0.036, 0), Vector3(r * 1.1, 0.012, r * 0.9), w("asphalt"), Color(0.25, 0.24, 0.24), false, rng.randf() * PI)
+	b.cylinder(Transform3D(Basis(), p + Vector3(0, 0.04, 0)), r * 0.6, r * 0.45, 0.01, w("plain"), Color(0.13, 0.12, 0.12), 7)
+
+
+# --- Parade dressing ---
+
+func _parade_dressing() -> void:
+	# Banderitas zig-zag across the route every 9 m.
+	var s := 6.0
+	var colors := [Color(0.9, 0.15, 0.2), Color(1.0, 0.82, 0.12), Color(0.15, 0.35, 0.85), Color(0.97, 0.97, 0.95), Color(0.3, 0.75, 0.35), Color(1.0, 0.45, 0.7)]
+	while s < route.length - 4.0:
+		if route.max_curvature(s - 3.0, 6.0) == 0.0:
+			var left := route.point(s, -ROAD_HALF - 0.6) + Vector3(0, 5.6, 0)
+			var right := route.point(s + 4.0, ROAD_HALF + 0.6) + Vector3(0, 5.6, 0)
+			var pts := b.wire(left, right, 0.7, w("plain"), rng, 0.0, 0.02)
+			for k in range(1, pts.size() * 3):
+				var t := float(k) / (pts.size() * 3)
+				var p := _along(pts, t)
+				var dir := (right - left).normalized()
+				b.flag(p - dir * 0.13, p + dir * 0.13, p + Vector3(0, -0.38, 0), w("fabric"), colors[k % colors.size()])
+		s += 9.0
+	# Judges' stands.
+	for judge in judges:
+		var js: float = judge.s
+		var side: float = judge.side
+		var at_s := route.sample(js)
+		var base: Vector3 = at_s.pos + at_s.right * side * (LOT_EDGE + 1.6)
+		var xf := lot(base, at_s.yaw + (PI / 2.0 if side > 0 else -PI / 2.0))
+		lbox(xf, Vector3(0, 0, 0), Vector3(7.0, 0.6, 3.0), "wood", Color(0.75, 0.55, 0.35), true)
+		lbox(xf, Vector3(0, 0.6, -0.6), Vector3(6.0, 0.8, 0.6), "fabric", Color(0.12, 0.3, 0.75))
+		lbox(xf, Vector3(0, 0.6, 1.4), Vector3(7.0, 3.2, 0.15), "fabric", Color(0.9, 0.15, 0.2))
+		for x: float in [-3.4, 3.4]:
+			lbox(xf, Vector3(x, 0.6, -1.4), Vector3(0.12, 2.9, 0.12), "bamboo")
+			lbox(xf, Vector3(x, 0.6, 1.3), Vector3(0.12, 2.9, 0.12), "bamboo")
+		b.gable(at(xf, Vector3(0, 3.5, 0), PI / 2.0), 3.4, 0.9, 7.6, w("fabric"), Color(1.0, 0.82, 0.12))
+		sign_text(xf, Vector3(0, 3.0, -1.5), "HURADO", 0.012, Color(1, 0.9, 0.3), Color(0.5, 0.05, 0.05))
+	# Finish arch.
+	var fin := route.sample(finish_s)
+	var arch := lot(fin.pos, fin.yaw)
+	for side: float in [-1.0, 1.0]:
+		lbox(arch, Vector3(side * (ROAD_HALF + 0.8), 0, 0), Vector3(0.7, 6.5, 0.7), "bamboo", Color(0.9, 0.8, 0.5), true)
+	lbox(arch, Vector3(0, 5.6, 0), Vector3(ROAD_HALF * 2 + 2.4, 1.2, 0.4), "fabric", Color(0.9, 0.15, 0.2))
+	sign_text(arch, Vector3(0, 6.2, -0.25), "FINISH - FIESTA NG KAROSA", 0.012, Color(1, 0.92, 0.3))
+	var back_sign := sign_text(arch, Vector3(0, 6.2, 0.25), "MABUHAY!", 0.014, Color(1, 0.92, 0.3))
+	back_sign.rotation.y += PI
+	# Start banner near the player's house.
+	var start := route.sample(PARADE_START_S + 8.0)
+	var gate := lot(start.pos, start.yaw)
+	lbox(gate, Vector3(0, 5.8, 0), Vector3(ROAD_HALF * 2 + 1.5, 0.9, 0.1), "fabric", Color(0.15, 0.35, 0.85))
+	sign_text(gate, Vector3(0, 6.25, -0.08), "PARADA NG KARO - SIMULA", 0.01, Color.WHITE)
+	for side: float in [-1.0, 1.0]:
+		lbox(gate, Vector3(side * (ROAD_HALF + 0.75), 0, 0), Vector3(0.25, 6.7, 0.25), "bamboo", Color.WHITE, true)
+
+
+func _along(pts: PackedVector3Array, t: float) -> Vector3:
+	var f := t * (pts.size() - 1)
+	var i := mini(int(f), pts.size() - 2)
+	return pts[i].lerp(pts[i + 1], f - i)
+
+
+# --- Your home and workshop ---
+
+func _home() -> void:
+	var house := lot(HOUSE, 0.0)
+	var wall := Color(0.98, 0.86, 0.62)
+	# Floor and walls, with a door facing the yard.
+	lbox(house, Vector3(0, 0, 0), Vector3(10, 0.15, 7), "tile", Color(0.9, 0.85, 0.78))
+	lbox(house, Vector3(0, 0, 3.4), Vector3(10, 3.2, 0.2), "plaster", wall, true)
+	lbox(house, Vector3(-4.9, 0, 0), Vector3(0.2, 3.2, 7), "plaster", wall, true)
+	lbox(house, Vector3(4.9, 0, 0), Vector3(0.2, 3.2, 7), "plaster", wall, true)
+	lbox(house, Vector3(-3.0, 0, -3.4), Vector3(4.0, 3.2, 0.2), "plaster", wall, true)
+	lbox(house, Vector3(3.5, 0, -3.4), Vector3(3.0, 3.2, 0.2), "plaster", wall, true)
+	lbox(house, Vector3(0.5, 2.3, -3.4), Vector3(3.0, 0.9, 0.2), "plaster", wall)
+	lbox(house, Vector3(-4.9, 0, 0), Vector3(0.21, 0.6, 7.01), "plaster", Color(0.6, 0.45, 0.3))
+	for x: float in [-3.0, 3.5]:
+		b.cube(house * Vector3(x, 1.7, -3.51), Vector3(1.4, 1.0, 0.04), Mats.window_glow, Color.WHITE)
+		for k in 5:
+			b.cube(house * Vector3(x - 0.6 + k * 0.3, 1.7, -3.55), Vector3(0.03, 1.0, 0.03), w("metal"), Color(0.2, 0.2, 0.2))
+	b.gable(at(house, Vector3(0, 3.2, 0)), 8.0, 1.8, 11.2, w("roof"), Color(0.75, 0.3, 0.22))
+	# Inside: bed, cabinet, table, electric fan, family photo.
+	var bed := lot(BED, 0.0)
+	lbox(bed, Vector3.ZERO, Vector3(1.6, 0.45, 2.3), "wood", Color(0.55, 0.35, 0.2), true)
+	lbox(bed, Vector3(0, 0.45, 0), Vector3(1.5, 0.15, 2.2), "fabric", Color(0.3, 0.5, 0.85))
+	lbox(bed, Vector3(0, 0.6, 0.8), Vector3(1.2, 0.15, 0.45), "fabric", Color(0.97, 0.97, 0.95))
+	lbox(bed, Vector3(0, 0.6, -0.3), Vector3(1.45, 0.06, 1.3), "fabric", Color(0.95, 0.5, 0.6))
+	lbox(house, Vector3(-3.8, 0, 2.5), Vector3(1.6, 2.0, 0.7), "wood", Color(0.5, 0.32, 0.2), true)
+	lbox(house, Vector3(-1.5, 0, 1.0), Vector3(1.4, 0.75, 0.9), "wood", Color(0.62, 0.42, 0.25), true)
+	lbox(house, Vector3(-0.6, 0.75, 3.25), Vector3(0.8, 0.6, 0.05), "plain", Color(0.15, 0.2, 0.3))
+	sign_text(house, Vector3(-0.6, 1.05, 3.2), "Home Sweet Home", 0.003, Color(1, 0.95, 0.85))
+	sign_text(lot(BED + Vector3(0, 1.6, 0), 0.0), Vector3.ZERO, "Kama (bed)", 0.006, Color(0.95, 0.95, 1.0))
+	# Yard: concrete pad, bamboo fence with a gate to the street.
+	b.cube(Vector3(30, 0.04, 15), Vector3(24, 0.06, 16), w("concrete"), Color(0.9, 0.9, 0.88))
+	for x: float in [17.5, 42.5]:
+		_fence(Vector3(x, 0, 7.5), Vector3(x, 0, 31))
+	_fence(Vector3(17.5, 0, 7.5), Vector3(26.5, 0, 7.5))
+	_fence(Vector3(36.5, 0, 7.5), Vector3(42.5, 0, 7.5))
+	_fence(Vector3(17.5, 0, 31), Vector3(42.5, 0, 31))
+	# Saw bench with a vise and offcuts.
+	var bench := lot(BENCH, PI / 2.0)
+	lbox(bench, Vector3.ZERO, Vector3(2.2, 0.9, 1.0), "wood", Color(0.62, 0.42, 0.25), true)
+	lbox(bench, Vector3(-0.8, 0.9, 0), Vector3(0.25, 0.2, 0.3), "metal", Color(0.3, 0.35, 0.4))
+	for k in 4:
+		lbox(bench, Vector3(0.4 + k * 0.15, 0.9, 0.3), Vector3(0.1, 0.05, 0.25), "wood", Color(0.8, 0.62, 0.4))
+	sign_text(lot(BENCH + Vector3(0, 2.0, 0), PI / 2.0), Vector3.ZERO, "Lagari (saw bench)", 0.006, Color(1, 0.95, 0.8))
+	# Paint shelf: buckets are looked up by colour.
+	var shelf := lot(PAINT_SHELF, PI / 2.0)
+	lbox(shelf, Vector3.ZERO, Vector3(4.0, 0.6, 0.9), "wood", Color(0.55, 0.38, 0.22), true)
+	var k := 0
+	for paint_name: String in Catalog.PAINTS:
+		var p := shelf * Vector3(-1.6 + k * 0.64, 0.6, 0)
+		var c: Color = Catalog.PAINTS[paint_name]
+		b.post(p, 0.22, 0.4, w("metal"), Color(0.75, 0.75, 0.78))
+		b.cylinder(Transform3D(Basis(), p + Vector3(0, 0.41, 0)), 0.2, 0.2, 0.02, w("plain"), c)
+		b.cube(p + Vector3(0, 0.22, -0.2), Vector3(0.3, 0.16, 0.03), w("plain"), c)
+		paint_buckets.append({"name": paint_name, "color": c, "pos": p + Vector3(0, 0.3, 0)})
+		k += 1
+	sign_text(lot(PAINT_SHELF + Vector3(0, 1.9, 0), PI / 2.0), Vector3.ZERO, "Pintura (paint)", 0.006, Color(1, 0.95, 0.8))
+	# Cart parking spot and a wall of tools.
+	b.cube(CART_HOME + Vector3(0, 0.075, 0), Vector3(3.0, 0.02, 5.0), w("plain"), Color(0.95, 0.8, 0.2))
+	b.cube(CART_HOME + Vector3(0, 0.08, 0), Vector3(2.8, 0.02, 4.8), w("concrete"), Color(0.8, 0.8, 0.78))
+	lbox(house, Vector3(-4.0, 0, -3.65), Vector3(1.8, 1.5, 0.1), "wood", Color(0.7, 0.5, 0.3))
+	for t in 5:
+		lbox(house, Vector3(-4.7 + t * 0.35, 0.5, -3.75), Vector3(0.06, 0.6, 0.04), "metal", Color(0.4, 0.4, 0.42))
+	# Sampayan: a clothesline with laundry.
+	_clothesline(Vector3(38, 0, 25), Vector3(38, 0, 12))
+	b.post(Vector3(40.5, 0, 20), 0.5, 1.0, w("metal"), Color(0.2, 0.4, 0.8), 12, true)
+	b.cylinder(Transform3D(Basis(), Vector3(40.5, 1.0, 20)), 0.5, 0.5, 0.02, w("plain"), Color(0.15, 0.25, 0.4))
+	sign_text(lot(Vector3(40.5, 1.4, 20), PI / 2.0), Vector3.ZERO, "Drum ng tubig", 0.004, Color.WHITE)
+
+
+func _fence(a: Vector3, c: Vector3) -> void:
+	var length := a.distance_to(c)
+	var dir := (c - a) / length
+	var yaw := atan2(-dir.x, -dir.z)
+	for h: float in [0.35, 0.85]:
+		b.box(Transform3D(Basis(Vector3.UP, yaw), (a + c) / 2.0 + Vector3(0, h, 0)), Vector3(0.06, 0.06, length), w("bamboo"), Color(0.85, 0.72, 0.42))
+	var n := int(length / 0.25)
+	for i in n + 1:
+		var p := a + dir * (i * length / n)
+		b.post(p, 0.04, 1.05 + (0.1 if i % 2 else 0.0), w("bamboo"), Color(0.85, 0.72, 0.42), 5)
+	b.add_collision(Transform3D(Basis(Vector3.UP, yaw), (a + c) / 2.0 + Vector3(0, 0.6, 0)), Vector3(0.15, 1.2, length))
+
+
+func _clothesline(a: Vector3, c: Vector3) -> void:
+	for p: Vector3 in [a, c]:
+		b.post(p, 0.05, 2.0, w("bamboo"), Color(0.85, 0.72, 0.42), 6)
+	var pts := b.wire(a + Vector3(0, 1.95, 0), c + Vector3(0, 1.95, 0), 0.25, w("plain"), rng, 0.0, 0.015)
+	for i in 8:
+		var p := _along(pts, 0.1 + i * 0.1)
+		var cloth := Color.from_hsv(rng.randf(), 0.6, 0.95)
+		var size := Vector3(0.02, rng.randf_range(0.4, 0.7), rng.randf_range(0.35, 0.6))
+		var yaw := atan2(-(c - a).x, -(c - a).z)
+		b.box(Transform3D(Basis(Vector3.UP, yaw), p + Vector3(0, -size.y / 2.0, 0)), size, w("fabric"), cloth)
+
+
+# --- Buildings. Each faces local -Z toward the street. ---
+
+const WALL_COLORS := [Color(0.98, 0.86, 0.62), Color(0.75, 0.9, 0.8), Color(0.95, 0.75, 0.78), Color(0.75, 0.85, 0.98),
+	Color(0.98, 0.95, 0.75), Color(0.9, 0.9, 0.9), Color(0.85, 0.95, 0.65), Color(0.98, 0.78, 0.55)]
+const ROOF_COLORS := [Color(0.75, 0.3, 0.22), Color(0.3, 0.45, 0.7), Color(0.35, 0.55, 0.35), Color(0.85, 0.85, 0.85), Color(0.6, 0.35, 0.5)]
+
+
+func house(xf: Transform3D, width: float, depth: float, floors: int) -> void:
+	var wall: Color = WALL_COLORS[rng.randi() % WALL_COLORS.size()]
+	var tex := "plaster" if rng.randf() < 0.7 else "hollow_block"
+	var h := 2.9
+	for f in floors:
+		var ground := f == 0
+		var inset := 0.0 if ground else -0.4
+		lbox(xf, Vector3(0, f * h, depth / 2.0 + inset), Vector3(width, h, depth), tex, wall if ground or rng.randf() < 0.7 else wall.darkened(0.1), true)
+		var n := maxi(1, int(width / 3.0))
+		for i in n:
+			var x := -width / 2.0 + (i + 0.5) * width / n
+			if ground and i == n / 2:
+				lbox(xf, Vector3(x, 0, inset - 0.04), Vector3(1.0, 2.1, 0.1), "wood", Color(0.5, 0.3, 0.18))
+				lbox(xf, Vector3(x, 0, inset - 0.6), Vector3(1.6, 0.15, 1.0), "concrete")
+				continue
+			b.box(at(xf, Vector3(x, f * h + 1.55, inset - 0.03)), Vector3(1.2, 1.0, 0.06), Mats.window_glow, Color.WHITE)
+			for k in 4:
+				b.box(at(xf, Vector3(x - 0.45 + k * 0.3, f * h + 1.55, inset - 0.08)), Vector3(0.03, 1.0, 0.03), w("metal"), Color(0.18, 0.18, 0.18))
+			if rng.randf() < 0.25:
+				lbox(xf, Vector3(x + 0.4, f * h + 0.3, inset - 0.3), Vector3(0.7, 0.45, 0.5), "metal", Color(0.9, 0.9, 0.88))  # aircon
+		if not ground and rng.randf() < 0.6:
+			lbox(xf, Vector3(0, f * h, -0.55), Vector3(width * 0.8, 0.12, 1.1), "concrete")
+			lbox(xf, Vector3(0, f * h + 0.12, -1.05), Vector3(width * 0.8, 0.9, 0.06), "metal", Color(0.25, 0.25, 0.28))
+	var roof_color: Color = ROOF_COLORS[rng.randi() % ROOF_COLORS.size()]
+	var top := floors * h
+	if rng.randf() < 0.6:
+		b.gable(at(xf, Vector3(0, top, depth / 2.0 - (0.2 if floors > 1 else 0.0)), PI / 2.0), depth + 1.2, 1.6, width + 0.8, w("roof"), roof_color)
+	else:
+		lbox(xf, Vector3(0, top, depth / 2.0), Vector3(width + 0.3, 0.6, depth + 0.3), tex, wall.darkened(0.08))
+		if rng.randf() < 0.6:
+			b.post(xf * Vector3(width / 2.0 - 1.0, top + 0.6, depth - 1.5), 0.45, 1.0, w("plain"), Color(0.2, 0.45, 0.85), 10)
+	# Dirty base and a potted plant or two.
+	lbox(xf, Vector3(0, 0, -0.01), Vector3(width + 0.02, 0.35, 0.05), "concrete", Color(0.55, 0.52, 0.48))
+	for i in rng.randi_range(0, 2):
+		var p := xf * Vector3(rng.randf_range(-width / 2.0 + 0.5, width / 2.0 - 0.5), 0, -0.7)
+		b.post(p, 0.22, 0.35, w("plain"), Color(0.7, 0.35, 0.2), 8)
+		b.sphere(p + Vector3(0, 0.6, 0), Vector3(0.35, 0.35, 0.35), w("foliage"), Color(0.5, 0.85, 0.45))
+
+
+func sari_sari(xf: Transform3D, owner: String) -> void:
+	house(xf, 7.0, 6.0, 1 + rng.randi() % 2)
+	lbox(xf, Vector3(0, 0.9, -0.3), Vector3(3.2, 0.1, 0.6), "wood", Color(0.6, 0.4, 0.25))
+	for k in 9:
+		lbox(xf, Vector3(-1.5 + k * 0.38, 1.0, -0.1), Vector3(0.04, 1.3, 0.04), "metal", Color(0.25, 0.45, 0.3))
+	for k in 10:
+		lbox(xf, Vector3(-1.4 + k * 0.3, 1.7, -0.25), Vector3(0.16, 0.5, 0.02), "fabric", Color.from_hsv(rng.randf(), 0.8, 1.0))
+	lbox(xf, Vector3(0, 2.35, -0.45), Vector3(4.2, 0.7, 0.08), "plain", Color(0.85, 0.12, 0.15))
+	sign_text(xf, Vector3(0, 2.72, -0.5), "SARI-SARI STORE\n" + owner, 0.006, Color(1, 1, 0.9))
+	lbox(xf, Vector3(0, 0, -1.6), Vector3(2.0, 0.45, 0.4), "wood", Color(0.55, 0.38, 0.22), true)
+	lbox(xf, Vector3(2.6, 0, -0.9), Vector3(0.5, 1.0, 0.5), "fabric", Color(0.2, 0.4, 0.8))  # cooler
+	sign_text(xf, Vector3(2.6, 1.2, -1.2), "ICE\nCOLD", 0.003, Color.WHITE)
+
+
+func karinderya(xf: Transform3D) -> void:
+	lbox(xf, Vector3(0, 0, 3.0), Vector3(9.0, 3.0, 4.0), "hollow_block", Color(0.95, 0.9, 0.75), true)
+	lbox(xf, Vector3(0, 0, 0.6), Vector3(9.0, 0.1, 5.0), "tile", Color(0.85, 0.3, 0.25))
+	for x: float in [-4.3, 4.3]:
+		for z: float in [-1.8, 1.0]:
+			lbox(xf, Vector3(x, 0, z), Vector3(0.15, 3.0, 0.15), "metal", Color(0.3, 0.3, 0.3), true)
+	lbox(xf, Vector3(0, 3.0, 0.0), Vector3(9.4, 0.08, 6.5), "fabric", Color(0.15, 0.4, 0.85))
+	lbox(xf, Vector3(0, 0, 1.2), Vector3(5.0, 1.0, 0.8), "tile", Color(0.9, 0.9, 0.88), true)
+	for k in 5:
+		var p := xf * Vector3(-2.0 + k, 1.0, 1.2)
+		b.post(p, 0.25, 0.35, w("metal"), Color(0.75, 0.75, 0.78), 10)
+		b.cylinder(Transform3D(Basis(), p + Vector3(0, 0.36, 0)), 0.2, 0.2, 0.02, w("plain"), [Color(0.45, 0.25, 0.12), Color(0.9, 0.6, 0.2), Color(0.35, 0.5, 0.2), Color(0.85, 0.75, 0.55), Color(0.75, 0.2, 0.1)][k])
+	for t in 3:
+		var p := Vector3(-3.0 + t * 3.0, 0, -0.8)
+		lbox(xf, p, Vector3(1.4, 0.75, 0.9), "plain", Color(0.95, 0.95, 0.95), true)
+		lbox(xf, p + Vector3(0, 0.75, 0), Vector3(1.45, 0.02, 0.95), "fabric", Color(0.9, 0.25, 0.3))
+		for c: float in [-0.9, 0.9]:
+			lbox(xf, p + Vector3(c, 0, 0), Vector3(0.45, 0.45, 0.45), "plain", Color(0.97, 0.97, 0.97))
+	lbox(xf, Vector3(0, 3.1, -3.3), Vector3(6.0, 0.9, 0.1), "plain", Color(1.0, 0.85, 0.15))
+	sign_text(xf, Vector3(0, 3.55, -3.36), "KARINDERYA NI MANG TONYO", 0.007, Color(0.6, 0.05, 0.05), Color(1, 1, 0.9))
+	lbox(xf, Vector3(-3.6, 0, 2.0), Vector3(1.2, 1.8, 0.08), "plain", Color(0.1, 0.2, 0.15))
+	sign_text(xf, Vector3(-3.6, 1.2, 1.95), "MENU\nAdobo 60\nSinigang 75\nPancit 50\nLumpia 25\nKanin 15", 0.0035, Color(1, 1, 0.9))
+
+
+func panaderya(xf: Transform3D) -> void:
+	house(xf, 8.0, 7.0, 1)
+	lbox(xf, Vector3(0, 0.8, -0.35), Vector3(3.5, 1.0, 0.6), "plain", Color(0.7, 0.85, 0.95))
+	for k in 8:
+		b.sphere(xf * Vector3(-1.4 + k * 0.4, 1.35, -0.4), Vector3(0.14, 0.09, 0.12), w("plain"), Color(0.85, 0.6, 0.3), 3, 6)
+	lbox(xf, Vector3(0, 2.4, -0.4), Vector3(5.0, 0.7, 0.08), "wood", Color(0.55, 0.3, 0.15))
+	sign_text(xf, Vector3(0, 2.75, -0.46), "PANADERYA - MAINIT NA PANDESAL", 0.0055, Color(1, 0.9, 0.6))
+
+
+func vulcanizing(xf: Transform3D) -> void:
+	lbox(xf, Vector3(0, 0, 2.5), Vector3(7.0, 3.0, 5.0), "hollow_block", Color(0.7, 0.7, 0.7), true)
+	lbox(xf, Vector3(0, 3.0, 1.0), Vector3(7.6, 0.08, 8.0), "roof", Color(0.6, 0.6, 0.62))
+	for x: float in [-3.6, 3.6]:
+		lbox(xf, Vector3(x, 0, -2.8), Vector3(0.15, 3.0, 0.15), "metal", Color(0.3, 0.3, 0.3), true)
+	for k in 5:
+		b.cylinder(Transform3D(Basis(), xf * Vector3(-2.5, 0.12 + k * 0.24, -1.0)), 0.42, 0.42, 0.22, w("plain"), Color(0.1, 0.1, 0.1), 12)
+	lbox(xf, Vector3(2.5, 0, -1.0), Vector3(0.6, 0.9, 0.5), "metal", Color(0.85, 0.2, 0.15), true)
+	lbox(xf, Vector3(0, 2.1, -3.0), Vector3(0.9, 1.6, 0.06), "plain", Color(0.98, 0.95, 0.2))
+	sign_text(xf, Vector3(0, 2.1, -3.05), "VULCA-\nNIZING\n24 HRS", 0.0045, Color(0.8, 0.05, 0.05), Color(1, 1, 1))
+
+
+func junk_shop(xf: Transform3D) -> void:
+	for side: float in [-1.0, 1.0]:
+		lbox(xf, Vector3(side * 7.0, 0, 5.0), Vector3(0.1, 2.4, 10.0), "roof", Color(0.6, 0.55, 0.5), true)
+	lbox(xf, Vector3(0, 0, 10.0), Vector3(14.0, 2.4, 0.1), "roof", Color(0.6, 0.55, 0.5), true)
+	lbox(xf, Vector3(-5.0, 0, 0), Vector3(4.0, 2.4, 0.1), "roof", Color(0.55, 0.5, 0.45), true)
+	lbox(xf, Vector3(5.0, 0, 0), Vector3(4.0, 2.4, 0.1), "roof", Color(0.55, 0.5, 0.45), true)
+	b.cube(xf * Vector3(0, 0.03, 5.0), Vector3(14.0, 0.04, 10.0), w("dirt"))
+	for pile in 5:
+		var c := Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(3, 8.5))
+		for k in 7:
+			var size := Vector3(rng.randf_range(0.4, 1.0), rng.randf_range(0.3, 0.7), rng.randf_range(0.4, 1.0))
+			b.box(at(xf, c + Vector3(rng.randf_range(-0.8, 0.8), size.y / 2.0 + rng.randf() * 0.4, rng.randf_range(-0.8, 0.8)), rng.randf() * PI), size,
+				w(["rust", "metal", "wood", "fabric"][k % 4]), Color.from_hsv(rng.randf(), 0.3, rng.randf_range(0.5, 0.9)))
+		scrap_spots.append(xf * (c + Vector3(1.3, 0, 0)))
+	lbox(xf, Vector3(0, 2.4, -0.1), Vector3(6.5, 1.0, 0.08), "plain", Color(0.95, 0.95, 0.9))
+	sign_text(xf, Vector3(0, 2.9, -0.16), "JUNK SHOP\nBote - Dyaryo - Bakal - Plastik", 0.0055, Color(0.1, 0.3, 0.6), Color(1, 1, 1))
+
+
+## Hollow-block wall with graffiti and the classic warning sign.
+func graffiti_wall(xf: Transform3D, length: float) -> void:
+	lbox(xf, Vector3.ZERO, Vector3(length, 2.2, 0.2), "hollow_block", Color(0.85, 0.83, 0.8), true)
+	lbox(xf, Vector3(0, 2.2, 0), Vector3(length, 0.1, 0.25), "concrete")
+	var words := ["BAWAL UMIHI DITO!", "KAROSA\nCREW", "BRGY 7\nROCKS", "MAHAL\nKITA\nINDAY", "PEACE\nYO!", "TODA\nKINGS", "SALAMAT\nPO!", "BASKETBALL\nIS LIFE"]
+	var tags := mini(3, int(length / 4.0))
+	for i in tags:
+		var x := -length / 2.0 + (i + 0.5) * length / tags
+		var color := Color.from_hsv(rng.randf(), 0.85, 1.0)
+		for blob in 5:
+			var size := Vector3(rng.randf_range(0.5, 1.4), rng.randf_range(0.3, 0.9), 0.02)
+			lbox(xf, Vector3(x + rng.randf_range(-1.2, 1.2), rng.randf_range(0.4, 1.4), -0.11), size, "plain", Color.from_hsv(rng.randf(), 0.7, 0.95))
+		var word: String = words[rng.randi() % words.size()]
+		var label := sign_text(xf, Vector3(x, 1.1, -0.14), word, 0.009 if "\n" in word else 0.0065, color, Color(0.1, 0.1, 0.1))
+		label.rotation.z = rng.randf_range(-0.12, 0.12)
+		for drip in 4:
+			lbox(xf, Vector3(x + rng.randf_range(-1, 1), rng.randf_range(0.3, 0.7), -0.12), Vector3(0.04, rng.randf_range(0.2, 0.5), 0.01), "plain", color)
+
+
+func bahay_kubo(xf: Transform3D) -> void:
+	for x: float in [-2.0, 2.0]:
+		for z: float in [0.5, 4.5]:
+			lbox(xf, Vector3(x, 0, z), Vector3(0.2, 1.2, 0.2), "bamboo", Color.WHITE, true)
+	lbox(xf, Vector3(0, 1.2, 2.5), Vector3(4.6, 0.15, 4.6), "bamboo")
+	lbox(xf, Vector3(0, 1.35, 2.5), Vector3(4.2, 2.0, 4.2), "nipa", Color(0.85, 0.75, 0.55), true)
+	b.box(at(xf, Vector3(0, 2.4, 0.38)), Vector3(1.0, 0.8, 0.05), Mats.window_glow, Color.WHITE)
+	b.gable(at(xf, Vector3(0, 3.35, 2.5), PI / 2.0), 5.6, 2.4, 5.4, w("nipa"), Color(0.75, 0.6, 0.35))
+	for k in 5:
+		lbox(xf, Vector3(0.9, k * 0.25, -0.3 - k * 0.15), Vector3(0.8, 0.06, 0.25), "bamboo")
+
+
+func barangay_hall(xf: Transform3D) -> void:
+	lbox(xf, Vector3(0, 0, 4.0), Vector3(14.0, 3.2, 8.0), "plaster", Color(0.97, 0.95, 0.88), true)
+	lbox(xf, Vector3(0, 3.2, 4.0), Vector3(14.0, 3.0, 8.0), "plaster", Color(0.97, 0.95, 0.88), true)
+	lbox(xf, Vector3(0, 6.2, 4.0), Vector3(14.6, 0.5, 8.6), "concrete", Color(0.25, 0.4, 0.75))
+	for f in 2:
+		for i in 5:
+			var x := -5.6 + i * 2.8
+			if f == 0 and i == 2:
+				lbox(xf, Vector3(x, 0, -0.05), Vector3(1.8, 2.4, 0.1), "metal", Color(0.4, 0.6, 0.75))
+				continue
+			b.box(at(xf, Vector3(x, f * 3.2 + 1.7, -0.04)), Vector3(1.5, 1.2, 0.06), Mats.window_glow, Color.WHITE)
+	for x: float in [-2.0, 2.0]:
+		lbox(xf, Vector3(x, 0, -1.6), Vector3(0.35, 3.2, 0.35), "concrete", Color.WHITE, true)
+	lbox(xf, Vector3(0, 3.2, -1.0), Vector3(5.0, 0.2, 2.2), "concrete")
+	lbox(xf, Vector3(0, 3.4, -2.0), Vector3(5.0, 0.8, 0.06), "metal", Color(0.2, 0.2, 0.22))
+	lbox(xf, Vector3(0, 5.3, -0.08), Vector3(9.0, 0.8, 0.1), "plain", Color(0.15, 0.3, 0.7))
+	sign_text(xf, Vector3(0, 5.72, -0.15), "BARANGAY HALL - BRGY. KAROSA", 0.008, Color(1, 0.95, 0.6))
+	_flagpole(xf * Vector3(5.5, 0, -2.5))
+
+
+func _flagpole(p: Vector3) -> void:
+	b.post(p, 0.3, 0.4, w("concrete"))
+	b.post(p, 0.06, 8.0, w("metal"), Color(0.85, 0.85, 0.88), 8, true)
+	var top := p + Vector3(0, 7.2, 0)
+	b.cube(top + Vector3(0, 0.35, -0.95), Vector3(0.02, 0.6, 1.8), w("fabric"), Color(0.05, 0.22, 0.65))
+	b.cube(top + Vector3(0, -0.25, -0.95), Vector3(0.02, 0.6, 1.8), w("fabric"), Color(0.8, 0.08, 0.15))
+	b.flag(top + Vector3(0.012, 0.65, -0.05), top + Vector3(0.012, -0.55, -0.05), top + Vector3(0.012, 0.05, -1.05), w("fabric"), Color(0.98, 0.98, 0.98))
+	b.sphere(top + Vector3(0.02, 0.05, -0.35), Vector3(0.02, 0.12, 0.12), w("plain"), Color(1, 0.85, 0.1), 2, 6)
+
+
+func chapel(xf: Transform3D) -> void:
+	lbox(xf, Vector3(0, 0, 7.0), Vector3(9.0, 5.5, 14.0), "plaster", Color(0.98, 0.97, 0.93), true)
+	b.gable(at(xf, Vector3(0, 5.5, 7.0)), 10.0, 3.5, 14.8, w("roof"), Color(0.6, 0.15, 0.15))
+	lbox(xf, Vector3(0, 0, -0.05), Vector3(2.0, 3.2, 0.1), "wood", Color(0.45, 0.25, 0.12))
+	b.box(at(xf, Vector3(0, 4.2, -0.05)), Vector3(1.4, 1.4, 0.06), Mats.window_glow, Color(1.0, 0.7, 0.8))
+	lbox(xf, Vector3(3.5, 0, 0.5), Vector3(2.4, 9.5, 2.4), "plaster", Color(0.97, 0.96, 0.9), true)
+	b.box(at(xf, Vector3(3.5, 8.0, -0.72)), Vector3(1.0, 1.2, 0.05), w("plain"), Color(0.15, 0.15, 0.18))
+	b.cylinder(at(xf, Vector3(3.5, 8.0, 0.5)), 0.4, 0.25, 0.6, w("metal"), Color(0.8, 0.65, 0.3))
+	b.gable(at(xf, Vector3(3.5, 9.5, 0.5)), 2.6, 1.6, 2.6, w("roof"), Color(0.6, 0.15, 0.15))
+	lbox(xf, Vector3(3.5, 11.1, 0.5), Vector3(0.15, 1.2, 0.15), "metal", Color(0.9, 0.8, 0.3))
+	lbox(xf, Vector3(3.5, 11.5, 0.5), Vector3(0.7, 0.15, 0.15), "metal", Color(0.9, 0.8, 0.3))
+	lbox(xf, Vector3(0, 0, -1.5), Vector3(6.0, 0.25, 3.0), "concrete")
+	sign_text(xf, Vector3(0, 5.7, -0.1), "KAPILYA NG SAN ISIDRO", 0.006, Color(0.4, 0.2, 0.1), Color(1, 1, 1))
+
+
+func basketball_court(centre: Vector3) -> void:
+	b.cube(centre + Vector3(0, 0.05, 0), Vector3(15.0, 0.08, 26.0), w("court"))
+	b.cube(centre + Vector3(0, 0.1, 0), Vector3(14.0, 0.01, 0.12), w("plain"), Color.WHITE)
+	for side: float in [-1.0, 1.0]:
+		b.cube(centre + Vector3(side * 7.0, 0.1, 0), Vector3(0.12, 0.01, 25.0), w("plain"), Color.WHITE)
+		b.cube(centre + Vector3(0, 0.1, side * 12.5), Vector3(14.0, 0.01, 0.12), w("plain"), Color.WHITE)
+		b.cube(centre + Vector3(0, 0.1, side * 9.6), Vector3(4.8, 0.01, 0.12), w("plain"), Color.WHITE)
+		b.cube(centre + Vector3(0, 0.095, side * 11.0), Vector3(4.8, 0.012, 3.0), w("court"), Color(0.75, 0.35, 0.35))
+		var pole := centre + Vector3(0, 0, side * 13.6)
+		b.post(pole, 0.1, 3.6, w("metal"), Color(0.15, 0.3, 0.65), 8, true)
+		b.cube(pole + Vector3(0, 3.6, -side * 0.6), Vector3(0.12, 0.12, 1.2), w("metal"), Color(0.15, 0.3, 0.65))
+		b.cube(pole + Vector3(0, 3.6, -side * 1.25), Vector3(1.8, 1.05, 0.06), w("plain"), Color(0.97, 0.97, 0.97))
+		b.cylinder(Transform3D(Basis(), pole + Vector3(0, 3.2, -side * 1.55)), 0.23, 0.23, 0.03, w("plain"), Color(0.95, 0.4, 0.1), 10)
+	var label := Label3D.new()
+	label.text = "BRGY. KAROSA"
+	label.font_size = 96
+	label.pixel_size = 0.03
+	label.modulate = Color(1, 0.9, 0.3)
+	label.outline_size = 0
+	label.position = centre + Vector3(0, 0.11, 0)
+	label.rotation = Vector3(-PI / 2.0, PI / 2.0, 0)
+	root.add_child(label)
+	for side: float in [-1.0, 1.0]:
+		for k in 4:
+			b.block(centre + Vector3(side * 9.0, 0, -9.0 + k * 6.0), Vector3(0.6, 0.45 + 0.0, 3.0), w("concrete"), Color(0.85, 0.85, 0.85), true)
+
+
+## Houses along one block edge. kinds overrides the type at given slots.
+func _row(origin: Vector3, dir: Vector3, length: float, yaw: float, specials := {}) -> void:
+	var t := 0.0
+	var index := 0
+	while t < length - 6.0:
+		var width := rng.randf_range(7.0, 10.0)
+		width = minf(width, length - t)
+		var p := origin + dir * (t + width / 2.0)
+		var xf := lot(p, yaw)
+		var kind: String = specials.get(index, "")
+		if kind == "":
+			var roll := rng.randf()
+			kind = "wall" if roll < 0.12 else "gap" if roll < 0.2 else "house"
+		match kind:
+			"house": house(xf, width - 1.0, rng.randf_range(6.5, 9.0), 1 if rng.randf() < 0.55 else 2)
+			"sari": sari_sari(xf, ["ALING NENA", "KUYA BOY", "MANG ISKO", "ATE LIZA"][rng.randi() % 4])
+			"karinderya": karinderya(xf)
+			"panaderya": panaderya(xf)
+			"vulcanizing": vulcanizing(xf)
+			"wall": graffiti_wall(lot(p + Vector3(0, 0, 0), yaw), width)
+			"gap":
+				scrap_spots.append(xf * Vector3(0, 0, 3.0))
+				_palm(xf * Vector3(0, 0, 4.5))
+		t += width + rng.randf_range(0.6, 2.0)
+		index += 1
+
+
+## Fills the frontage of a block given as (x0, z0, x1, z1) interior edges.
+func _block(x0: float, z0: float, x1: float, z1: float, skip := [], specials := {}) -> void:
+	var inset := 0.8
+	var depth := 10.0
+	if not "n" in skip:
+		_row(Vector3(x0, 0, z0 + inset), Vector3.RIGHT, x1 - x0, 0.0, specials.get("n", {}))
+	if not "s" in skip:
+		_row(Vector3(x1, 0, z1 - inset), Vector3.LEFT, x1 - x0, PI, specials.get("s", {}))
+	if not "e" in skip:
+		_row(Vector3(x1 - inset, 0, z0 + depth), Vector3.BACK, z1 - z0 - depth * 2.0, -PI / 2.0, specials.get("e", {}))
+	if not "w" in skip:
+		_row(Vector3(x0 + inset, 0, z1 - depth), Vector3.FORWARD, z1 - z0 - depth * 2.0, PI / 2.0, specials.get("w", {}))
+
+
+func _plaza_block() -> void:
+	var e := LOT_EDGE + 0.8
+	basketball_court(Vector3(-35, 0, -36))
+	barangay_hall(lot(Vector3(-35, 0, -70 + e), 0.0))
+	chapel(lot(Vector3(-70 + e, 0, -33), PI / 2.0))
+	karinderya(lot(Vector3(-e, 0, -53), -PI / 2.0))
+	sari_sari(lot(Vector3(-e, 0, -15), -PI / 2.0), "ALING NENA")
+	b.cube(Vector3(-35, 0.04, -14), Vector3(40, 0.05, 10), w("tile"), Color(0.85, 0.78, 0.7))
+	for x in 5:
+		b.block(Vector3(-51 + x * 8, 0, -14), Vector3(1.8, 0.45, 0.5), w("wood"), Color(0.6, 0.4, 0.25), true)
+	for p: Vector3 in [Vector3(-55, 0, -20), Vector3(-15, 0, -24), Vector3(-55, 0, -52), Vector3(-15, 0, -55), Vector3(-25, 0, -10), Vector3(-45, 0, -10)]:
+		_mango(p)
+	_flagpole(Vector3(-35, 0, -20))
+	for k in 6:
+		scrap_spots.append(Vector3(rng.randf_range(-58, -12), 0, rng.randf_range(-58, -10)))
+
+
+func _north_east_block() -> void:
+	var e := LOT_EDGE + 0.8
+	junk_shop(lot(Vector3(38, 0, -e), PI))
+	vulcanizing(lot(Vector3(58, 0, -e), PI))
+	_row(Vector3(29, 0, -e), Vector3.LEFT, 22.0, PI)
+	_block(7, -63, 63, -7, ["s"])
+	graffiti_wall(lot(Vector3(22, 0, -35), PI / 2.0), 16.0)
+	for k in 6:
+		scrap_spots.append(Vector3(rng.randf_range(14, 56), 0, rng.randf_range(-52, -22)))
+
+
+func _south_west_block() -> void:
+	_block(-63, 7, -7, 63, [], {"n": {1: "panaderya", 4: "sari"}, "s": {2: "wall"}})
+	for k in 6:
+		var p := Vector3(rng.randf_range(-55, -20), 0, rng.randf_range(22, 50))
+		_banana(p)
+		scrap_spots.append(p + Vector3(1.5, 0, 0.5))
+	_street_hoop(Vector3(-40, 0, 63 + 2.0))
+
+
+func _south_east_neighbours() -> void:
+	_row(Vector3(44, 0, LOT_EDGE + 0.8), Vector3.RIGHT, 19.0, 0.0)
+	sari_sari(lot(Vector3(12, 0, LOT_EDGE + 0.8), 0.0), "KUYA BOY")
+	_block(7, 7, 63, 63, ["n"], {"w": {0: "wall"}})
+	for k in 4:
+		scrap_spots.append(Vector3(rng.randf_range(46, 58), 0, rng.randf_range(20, 50)))
+
+
+func _outskirts() -> void:
+	var e := LOT_EDGE + 0.8
+	# Houses facing the outer streets, then kubo and trees toward the edge.
+	for start: float in [-63.0, 7.0]:
+		_row(Vector3(70 + e, 0, start), Vector3.BACK, 56.0, PI / 2.0)
+		_row(Vector3(-70 - e, 0, start + 56.0), Vector3.FORWARD, 56.0, -PI / 2.0)
+		_row(Vector3(start + 56.0, 0, -70 - e), Vector3.LEFT, 56.0, PI)
+		_row(Vector3(start, 0, 70 + e), Vector3.RIGHT, 56.0, 0.0)
+	for k in 10:
+		var p := Vector3(rng.randf_range(-90, 90), 0, rng.randf_range(88, 97)) if k % 2 else Vector3(rng.randf_range(88, 97) * (1 if k % 4 == 1 else -1), 0, rng.randf_range(-90, 90))
+		if k % 3 == 0 and not b.is_blocked(Vector2(p.x, p.z), 5.0):
+			bahay_kubo(lot(p, rng.randf() * TAU))
+	# Rice field to the south, a tree line around the edge, hills beyond.
+	b.cube(Vector3(0, 0.02, 112), Vector3(200, 0.04, 16), w("rice"))
+	for k in 70:
+		var a := TAU * k / 70.0
+		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(118, 126)
+		if k % 3 == 0:
+			_mango(p)
+		else:
+			_palm(p)
+	for k in 26:
+		var a := TAU * k / 26.0 + rng.randf() * 0.2
+		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(190, 260)
+		var r := rng.randf_range(35, 70)
+		b.cylinder(Transform3D(Basis(), p + Vector3(0, r * 0.35, 0)), r, r * 0.25, r * 0.7, w("foliage"), Color(0.45, 0.62, 0.5).darkened(rng.randf() * 0.2), 9)
+	for x: float in [-EXTENT - 30, EXTENT + 30]:
+		b.add_collision(Transform3D(Basis(), Vector3(x, 2, 0)), Vector3(2, 4, 300), false)
+		b.add_collision(Transform3D(Basis(), Vector3(0, 2, x)), Vector3(300, 4, 2), false)
+
+
+func _palm(p: Vector3) -> void:
+	var height := rng.randf_range(6.0, 9.0)
+	var lean := Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12))
+	var top := p
+	var parts := 6
+	for i in parts:
+		var a := top
+		top = top + (Vector3.UP + lean * (i * 0.6)).normalized() * (height / parts)
+		var mid := (a + top) / 2.0
+		var dir := (top - a).normalized()
+		var xf := Transform3D(Basis(Vector3.UP.cross(dir).normalized(), Vector3.UP.angle_to(dir)) if dir.cross(Vector3.UP).length() > 0.001 else Basis(), mid)
+		b.cylinder(xf, 0.22 - i * 0.015, 0.2 - i * 0.015, height / parts + 0.05, w("bark"), Color(0.75, 0.65, 0.5), 6)
+	b.add_collision(Transform3D(Basis(), p + Vector3(0, 1.5, 0)), Vector3(0.5, 3, 0.5))
+	for f in 8:
+		var a := TAU * f / 8.0 + rng.randf() * 0.3
+		var out := Vector3(cos(a), 0, sin(a))
+		var pts := PackedVector3Array([top, top + out * 1.3 + Vector3(0, 0.45, 0), top + out * 2.6 + Vector3(0, 0.1, 0), top + out * 3.4 + Vector3(0, -0.8, 0)])
+		for i in 3:
+			var c := (pts[i] + pts[i + 1]) / 2.0
+			var d := pts[i + 1] - pts[i]
+			b.box(Transform3D(Basis.looking_at(d.normalized(), Vector3.UP), c), Vector3(0.75 - i * 0.18, 0.04, d.length() + 0.1), w("foliage"), Color(0.55, 0.85, 0.4))
+	for c in 3:
+		b.sphere(top + Vector3(cos(c * 2.1) * 0.25, -0.25, sin(c * 2.1) * 0.25), Vector3(0.18, 0.2, 0.18), w("plain"), Color(0.45, 0.55, 0.2), 3, 6)
+
+
+func _mango(p: Vector3) -> void:
+	b.post(p, 0.3, 2.6, w("bark"), Color(0.7, 0.6, 0.5), 7, true)
+	for c in 4:
+		var off := Vector3(rng.randf_range(-1.2, 1.2), rng.randf_range(0, 1.0), rng.randf_range(-1.2, 1.2))
+		b.sphere(p + Vector3(0, 3.6, 0) + off, Vector3.ONE * rng.randf_range(1.6, 2.4), w("foliage"), Color(0.75, 0.95, 0.7), 4, 8)
+
+
+func _banana(p: Vector3) -> void:
+	b.post(p, 0.16, 1.6, w("foliage"), Color(0.75, 0.9, 0.55), 6)
+	for f in 6:
+		var a := TAU * f / 6.0
+		var out := Vector3(cos(a), 0, sin(a))
+		var c := p + Vector3(0, 1.9, 0) + out * 0.8
+		b.box(Transform3D(Basis.looking_at(out + Vector3(0, 0.35, 0), Vector3.UP), c), Vector3(0.6, 0.03, 1.8), w("foliage"), Color(0.6, 0.95, 0.45))
+
+
+func _street_hoop(p: Vector3) -> void:
+	b.post(p, 0.08, 3.4, w("wood"), Color(0.6, 0.45, 0.3), 6, true)
+	b.cube(p + Vector3(0, 3.4, -0.4), Vector3(1.2, 0.8, 0.05), w("wood"), Color(0.85, 0.85, 0.85))
+	b.cylinder(Transform3D(Basis(), p + Vector3(0, 3.1, -0.7)), 0.22, 0.22, 0.03, w("plain"), Color(0.9, 0.35, 0.1), 10)
+
+
+func jeepney(xf: Transform3D, words: String) -> void:
+	var body := Color.from_hsv(rng.randf(), 0.7, 0.85)
+	lbox(xf, Vector3(0, 0.45, 0), Vector3(2.1, 1.0, 7.0), "metal", Color(0.9, 0.9, 0.92), true)
+	lbox(xf, Vector3(0, 1.45, 0.6), Vector3(2.1, 1.1, 5.6), "plain", Color(0.15, 0.17, 0.2))
+	lbox(xf, Vector3(0, 0.9, 0.6), Vector3(2.12, 0.35, 5.6), "plain", body)
+	lbox(xf, Vector3(0, 2.55, 0.4), Vector3(2.2, 0.15, 6.4), "metal", Color(0.9, 0.9, 0.92))
+	lbox(xf, Vector3(0, 0.45, -3.3), Vector3(1.9, 0.9, 1.0), "metal", body)
+	lbox(xf, Vector3(0, 1.35, -3.6), Vector3(0.12, 0.35, 0.4), "metal", Color(0.95, 0.95, 1.0))
+	for x: float in [-0.95, 0.95]:
+		for z: float in [-2.6, 2.3]:
+			b.cylinder(Transform3D(Basis(Vector3.FORWARD, PI / 2.0), xf * Vector3(x, 0.45, z)), 0.45, 0.45, 0.3, w("plain"), Color(0.08, 0.08, 0.08), 10)
+	for side: float in [-1.0, 1.0]:
+		var label := sign_text(xf, Vector3(side * 1.07, 0.92, 0.6), words, 0.004, Color(1, 0.95, 0.4))
+		label.rotation.y += side * -PI / 2.0 + PI
+
+
+func tricycle(xf: Transform3D) -> void:
+	var c := Color.from_hsv(rng.randf(), 0.7, 0.85)
+	lbox(xf, Vector3(0, 0.3, 0), Vector3(0.3, 0.6, 1.6), "metal", c, true)
+	lbox(xf, Vector3(0.95, 0.3, 0.1), Vector3(1.2, 1.4, 1.8), "metal", c, true)
+	lbox(xf, Vector3(0.95, 1.7, 0.1), Vector3(1.3, 0.1, 2.0), "metal", Color(0.9, 0.9, 0.9))
+	for z: float in [-0.7, 0.7]:
+		b.cylinder(Transform3D(Basis(Vector3.FORWARD, PI / 2.0), xf * Vector3(0, 0.3, z)), 0.3, 0.3, 0.1, w("plain"), Color(0.1, 0.1, 0.1), 8)
+
+
+# --- Street furniture: poles, spaghetti wires, signs and vehicles ---
+
+func _street_furniture() -> void:
+	var colors := [Color(0.15, 0.15, 0.16), Color(0.25, 0.22, 0.2), Color(0.12, 0.14, 0.2)]
+	for i in STREETS.size():
+		var c: float = STREETS[i]
+		for axis in 2:
+			var previous := Vector3.INF
+			var k := 0
+			var t := -EXTENT + 6.0
+			while t < EXTENT - 4.0:
+				if _near_crossing(t):
+					t += 3.0
+					previous = Vector3.INF
+					continue
+				var side := 1.0 if k % 2 == 0 else -1.0
+				var off := c + side * (ROAD_HALF + 0.45)
+				var base := Vector3(off, 0, t) if axis == 0 else Vector3(t, 0, off)
+				var toward_road := Vector3(-side, 0, 0) if axis == 0 else Vector3(0, 0, -side)
+				var top := _pole(base, toward_road, k)
+				if previous != Vector3.INF:
+					for wire in rng.randi_range(3, 6):
+						var lift := Vector3(0, -wire * 0.18, 0)
+						b.wire(previous + lift, top + lift, rng.randf_range(0.4, 1.4), w("plain"), rng, 0.06 if wire > 2 else 0.0, rng.randf_range(0.025, 0.05))
+					if rng.randf() < 0.15:
+						var mid := previous.lerp(top, 0.5) + Vector3(0, -0.8, 0)
+						b.cube(mid + Vector3(0, -0.3, 0), Vector3(0.12, 0.08, 0.28), w("plain"), Color(0.9, 0.2, 0.2))
+						b.cube(mid + Vector3(0.18, -0.4, 0), Vector3(0.12, 0.08, 0.28), w("plain"), Color(0.9, 0.2, 0.2))
+						b.tube(PackedVector3Array([mid + Vector3(0, 0.8, 0), mid + Vector3(0, -0.25, 0)]), 0.015, w("plain"), Color.BLACK)
+				# Service drop to the houses behind the sidewalk.
+				if rng.randf() < 0.6:
+					var house_point := base + toward_road * -5.0 + Vector3(rng.randf_range(-3, 3), 4.6, rng.randf_range(-3, 3))
+					if axis == 0:
+						house_point = Vector3(base.x - toward_road.x * 4.5, 4.6, base.z + rng.randf_range(-3, 3))
+					else:
+						house_point = Vector3(base.x + rng.randf_range(-3, 3), 4.6, base.z - toward_road.z * 4.5)
+					b.wire(top + Vector3(0, -0.3, 0), house_point, 0.5, w("plain"), rng, 0.04, 0.02)
+				previous = top
+				k += 1
+				t += rng.randf_range(17.0, 23.0)
+	# Street name signs at every crossing.
+	for i in STREETS.size():
+		for j in STREETS.size():
+			var p := Vector3(STREETS[i] + LOT_EDGE - 0.5, 0, STREETS[j] + LOT_EDGE - 0.5)
+			b.post(p, 0.05, 3.0, w("metal"), Color(0.5, 0.5, 0.5), 6, true)
+			var sx := sign_text(lot(p + Vector3(0, 2.8, 0), 0.0), Vector3.ZERO, STREET_NAMES_X[i], 0.005, Color.WHITE, Color(0.05, 0.4, 0.15))
+			sx.rotation.y = PI / 2.0
+			sx.double_sided = true
+			var sz := sign_text(lot(p + Vector3(0, 2.5, 0), 0.0), Vector3.ZERO, STREET_NAMES_Z[j], 0.005, Color.WHITE, Color(0.05, 0.4, 0.15))
+			sz.double_sided = true
+	# Parked vehicles, away from the parade route.
+	jeepney(lot(Vector3(70 - 2.8, 0, 32), 0.0), "KAROSA - POBLACION\nVIA BAYAN")
+	jeepney(lot(Vector3(70 + 2.8, 0, -40), PI), "SAN ISIDRO EXPRESS")
+	jeepney(lot(Vector3(-30, 0, 70 - 2.8), PI / 2.0), "BARANGAY KING")
+	for k in 4:
+		tricycle(lot(Vector3(70 - 3.0, 0, 46 + k * 2.6), 0.0))
+	b.block(Vector3(70 - 6.5, 0, 50), Vector3(0.5, 0.2, 0.5), w("plain"))
+	sign_text(lot(Vector3(70 - 5.0, 2.6, 50), -PI / 2.0), Vector3.ZERO, "TODA TERMINAL", 0.007, Color(1, 0.9, 0.2))
+	_scrap_spots()
+
+
+func _pole(base: Vector3, toward_road: Vector3, k: int) -> Vector3:
+	var height := 7.5
+	b.post(base, 0.13, height, w("concrete"), Color(0.75, 0.74, 0.7), 6, true)
+	var cross_dir := toward_road.cross(Vector3.UP)
+	b.cube(base + Vector3(0, height - 0.4, 0), Vector3(0.12, 0.12, 0.12) + cross_dir.abs() * 1.6, w("wood"), Color(0.4, 0.3, 0.2))
+	# Lamp arm reaching over the road.
+	var arm_end := base + toward_road * 1.8 + Vector3(0, 6.4, 0)
+	b.tube(PackedVector3Array([base + Vector3(0, 6.0, 0), base + toward_road * 0.9 + Vector3(0, 6.5, 0), arm_end]), 0.06, w("metal"), Color(0.35, 0.35, 0.38))
+	b.cube(arm_end + Vector3(0, -0.1, 0), Vector3(0.35, 0.12, 0.35), w("metal"), Color(0.3, 0.3, 0.32))
+	b.cube(arm_end + Vector3(0, -0.2, 0), Vector3(0.26, 0.08, 0.26), Mats.bulb, Color.WHITE)
+	var light := OmniLight3D.new()
+	light.position = arm_end + Vector3(0, -0.6, 0)
+	light.omni_range = 15.0
+	light.light_energy = 1.6
+	light.light_color = Color(1.0, 0.82, 0.55)
+	light.visible = false
+	root.add_child(light)
+	lamps.append(light)
+	# Coils of spare cable and the odd transformer.
+	var top := base + Vector3(0, height - 0.35, 0)
+	if rng.randf() < 0.5:
+		var coil := PackedVector3Array()
+		for i in 25:
+			var a := TAU * i / 12.0
+			coil.append(top + Vector3(0, -1.2, 0) + cross_dir * cos(a) * 0.35 + Vector3(0, sin(a) * 0.35 - i * 0.01, 0) + toward_road * -0.2)
+		b.tube(coil, 0.03, w("plain"), Color(0.08, 0.08, 0.08))
+	if k % 4 == 1:
+		b.cylinder(Transform3D(Basis(), base + toward_road * -0.45 + Vector3(0, 5.4, 0)), 0.32, 0.32, 0.9, w("metal"), Color(0.55, 0.58, 0.55), 10)
+	if rng.randf() < 0.3:
+		var hang := PackedVector3Array([top, top + cross_dir * 0.4 + Vector3(0, -1.0, 0), top + cross_dir * 0.3 + Vector3(0, -2.6, 0), top + cross_dir * 0.6 + Vector3(0, -3.1, 0)])
+		b.tube(hang, 0.025, w("plain"), Color(0.08, 0.08, 0.08))
+	return top
+
+
+func _scrap_spots() -> void:
+	var tries := 0
+	while scrap_spots.size() < 60 and tries < 2000:
+		tries += 1
+		var p := Vector2(rng.randf_range(-95, 95), rng.randf_range(-95, 95))
+		if is_road(p, 0.5) or b.is_blocked(p, 1.0):
+			continue
+		if Rect2(17, 7, 26, 25).has_point(p):
+			continue
+		scrap_spots.append(Vector3(p.x, 0, p.y))
+	var kept: PackedVector3Array = []
+	for p in scrap_spots:
+		if not b.is_blocked(Vector2(p.x, p.z), 0.5) and absf(p.x) < 98 and absf(p.z) < 98:
+			kept.append(p)
+	scrap_spots = kept
+
+
+# --- Residents and animals ---
+
+func _life() -> void:
+	var people := Node3D.new()
+	people.name = "People"
+	root.add_child(people)
+	# Walkers loop around blocks on the sidewalks.
+	var loops := [[7, 7, 63, 63], [-63, 7, -7, 63], [7, -63, 63, -7], [-63, -63, -7, -7]]
+	for i in 16:
+		var r: Array = loops[i % loops.size()]
+		var inset := LOT_EDGE - 1.2
+		var pts := PackedVector3Array([Vector3(r[0] - inset, 0.12, r[1] - inset), Vector3(r[2] + inset, 0.12, r[1] - inset),
+			Vector3(r[2] + inset, 0.12, r[3] + inset), Vector3(r[0] - inset, 0.12, r[3] + inset)])
+		if i % 2:
+			pts.reverse()
+		var p := Person.create(rng, Person.Mood.WALK, rng.randf() < 0.2)
+		p.path = pts
+		var start := rng.randi() % 4
+		p.place(pts[start].lerp(pts[(start + 1) % 4], rng.randf()), 0.0)
+		p._target = (start + 1) % 4
+		people.add_child(p)
+	# Fixed spots: [position, facing, mood].
+	var spots := [
+		[Vector3(-8.6, 0, -15.6), PI / 2.0, Person.Mood.SIT], [Vector3(-8.6, 0, -14.4), -PI / 2.0, Person.Mood.TALK],
+		[Vector3(-11.5, 0, -15), -PI / 2.0, Person.Mood.IDLE], [Vector3(-9.2, 0, -50.0), -PI / 2.0, Person.Mood.SIT],
+		[Vector3(-9.2, 0, -56.0), -PI / 2.0, Person.Mood.SIT], [Vector3(-12.0, 0, -53.0), PI / 2.0, Person.Mood.IDLE],
+		[Vector3(-30, 0, -40), 0.0, Person.Mood.JUMP], [Vector3(-38, 0, -30), PI, Person.Mood.JUMP],
+		[Vector3(-35, 0, -45), 0.5, Person.Mood.IDLE], [Vector3(-26, 0, -12), 1.0, Person.Mood.SWEEP],
+		[Vector3(12, 0, 6.2), PI, Person.Mood.TALK], [Vector3(13, 0, 6.2), 0.0, Person.Mood.TALK],
+		[Vector3(36, 0, -5.8), PI, Person.Mood.IDLE], [Vector3(58, 0, -6.4), PI, Person.Mood.SIT],
+		[Vector3(-40, 0, 61), 0.0, Person.Mood.JUMP], [Vector3(67, 0, 44), -PI / 2.0, Person.Mood.TALK],
+	]
+	for spot: Array in spots:
+		var p := Person.create(rng, spot[2], spot[2] == Person.Mood.JUMP)
+		p.place(spot[0], spot[1])
+		people.add_child(p)
+	for i in 12:
+		var c := Critter.create(rng, i % 6 == 0)
+		var home := Vector3(rng.randf_range(-60, 60), 0, rng.randf_range(-60, 60))
+		for attempt in 50:
+			if not is_road(Vector2(home.x, home.z)) and not b.is_blocked(Vector2(home.x, home.z), 1.5):
+				break
+			home = Vector3(rng.randf_range(-60, 60), 0, rng.randf_range(-60, 60))
+		c.home = home
+		c.position = home
+		people.add_child(c)

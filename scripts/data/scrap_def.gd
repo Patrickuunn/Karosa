@@ -10,3 +10,6 @@ extends Resource
 @export var com_offset := Vector3.ZERO
 @export var hype := 0
 @export var integrity := 0
+## Relative chance of spawning. Zero means it only appears at fixed spots.
+@export var rarity := 1.0
+@export_multiline var blurb := ""

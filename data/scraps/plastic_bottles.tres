@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_lpeea"]
+
+[resource]
+script = ExtResource("1_lpeea")
+id = &"plastic_bottles"
+display_name = "Plastic Bottles"
+tags = PackedStringArray("plastic", "light")
+mass = 1.5
+height_add = 0.4
+com_offset = Vector3(0, 0.16, 0)
+hype = 5
+integrity = 2
+rarity = 1.4
+blurb = "A bundle of empty softdrink bottles."

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_2ov3y"]
+
+[resource]
+script = ExtResource("1_2ov3y")
+id = &"electric_fan"
+display_name = "Electric Fan"
+tags = PackedStringArray("metal")
+mass = 7.0
+height_add = 0.9
+com_offset = Vector3(0, 0.36, 0)
+hype = 7
+integrity = 7
+rarity = 0.7
+blurb = "Still spins if you blow on it hard enough."

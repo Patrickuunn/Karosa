@@ -1,177 +1,518 @@
 extends Node3D
-## Placeholder 3D view and HUD for ParadeSim. Everything is boxes for now.
+## The fiesta parade through Barangay Karosa: an intro flyover, a countdown,
+## then you drive your karosa in a convoy past the crowds and the judges.
 
-const ROAD_LOOP := 60.0
+const RIVALS := [["BRGY. SAN ROQUE", 0], ["BRGY. MALIGAYA", 1], ["BRGY. BAGONG SILANG", 2], ["BRGY. STO. NINO", 3]]
+const INTRO_TIME := 7.0
+const VIEWS := ["Chase", "High", "Side", "Front"]
 
 var sim: ParadeSim
-var _rig := Node3D.new()
-var _lead: MeshInstance3D
-var _scenery: Array[Node3D] = []
+var shop: Workshop
+var town: Town
+var sky: DayNight
+var crowd := Crowd.new()
+var camera := Camera3D.new()
+var rig := Node3D.new()
+var body := Node3D.new()
 var _props := {}  # slot id -> Node3D
-var _hud := Label.new()
-var _alert := Label.new()
+var _crew: Array[Person] = []
+## Rival floats with their place in the convoy: { node, offset }.
+var _rivals: Array[Dictionary] = []
+var _band: Array[Dictionary] = []
+var _judges: Array[Dictionary] = []
+var _stats: BuildStats
+var _state := "intro"
+var _clock := 0.0
+var _view := 0
+var _cam_pos := Vector3.ZERO
+var _music: AudioStreamPlayer
+var _ui: CanvasLayer
 var _bars := {}
-var _results := VBoxContainer.new()
+var _readout := Label.new()
+var _alert := Label.new()
+var _big := Label.new()
+var _route_bar := ProgressBar.new()
+var _results := PanelContainer.new()
+var _help := Label.new()
+var _wipe_tween: Tween
+var _last_hits := 0
+var _last_count := 4
 
 
 func _ready() -> void:
-	var grid := RunState.grid
-	if grid == null:
-		grid = SlotGrid.new(load("res://data/chassis/starter.tres"))
-	var synergies: Array[SynergyDef] = [
-		load("res://data/synergies/flower_garden.tres"),
-		load("res://data/synergies/light_show.tres"),
-	]
-	sim = ParadeSim.new(grid, StatCalculator.calculate(grid, synergies))
-	_build_world()
-	_build_rig(grid)
-	_build_hud()
-
-
-func _physics_process(delta: float) -> void:
-	if sim.finished:
-		return
-	var throttle := _axis([KEY_S, KEY_DOWN], [KEY_W, KEY_UP])
-	var balance := _axis([KEY_A, KEY_LEFT], [KEY_D, KEY_RIGHT])
-	sim.step(delta, throttle, balance, Input.is_physical_key_pressed(KEY_SPACE))
-	_update_view(delta)
-	if sim.finished:
-		_show_results()
-
-
-func _axis(negative: Array, positive: Array) -> float:
-	var held := func(key: Key) -> bool: return Input.is_physical_key_pressed(key)
-	return float(positive.any(held)) - float(negative.any(held))
-
-
-func _box(size: Vector3, color: Color, pos: Vector3, parent: Node3D = self) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = size
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	mesh.material = material
-	var node := MeshInstance3D.new()
-	node.mesh = mesh
-	node.position = pos
-	parent.add_child(node)
-	return node
-
-
-func _build_world() -> void:
-	var camera := Camera3D.new()
+	Sfx.setup(self)
+	shop = RunState.ensure()
+	var grid := shop.grid
+	_stats = StatCalculator.calculate(grid, Catalog.SYNERGIES)
+	town = Town.build(self, false)
+	sky = DayNight.new()
+	sky.lamps = town.lamps
+	sky.hour = 16.6
+	add_child(sky)
+	sky.focus = rig
+	sim = ParadeSim.new(grid, _stats, Town.parade_layout(), shop.wheel_level)
 	add_child(camera)
-	camera.look_at_from_position(Vector3(0, 4.5, 9), Vector3(0, 1.2, -4))
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, 30, 0)
-	add_child(sun)
-	var environment := WorldEnvironment.new()
-	environment.environment = Environment.new()
-	environment.environment.background_mode = Environment.BG_COLOR
-	environment.environment.background_color = Color("87c9f0")
-	environment.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.environment.ambient_light_color = Color("808080")
-	add_child(environment)
-	_box(Vector3(8, 0.2, 80), Color("55555c"), Vector3(0, -0.6, -25))
-	for i in 12:
-		var z := -i * ROAD_LOOP / 12.0
-		var group := Node3D.new()
-		group.position.z = z
-		add_child(group)
-		_scenery.append(group)
-		_box(Vector3(0.2, 0.02, 2), Color.WHITE, Vector3(0, -0.48, 0), group)
-		for side: float in [-5.0, 5.0]:
-			_box(Vector3(0.6, 1.4, 0.6), Color.from_hsv(fmod(i * 0.23, 1.0), 0.7, 0.9), Vector3(side, 0.2, 0), group)
-	_lead = _box(Vector3(1.6, 1.2, 2.0), Color("c0392b"), Vector3(0, 0.3, -12))
+	camera.current = true
+	camera.far = 600.0
+	_build_float(grid)
+	_build_convoy()
+	_build_crowd()
+	_build_judges()
+	_build_ui()
+	_place_convoy(0.0)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-func _build_rig(grid: SlotGrid) -> void:
-	add_child(_rig)
-	_box(Vector3(2.0, 0.5, 4.0), Color("7a4a2a"), Vector3(0, 0.2, 0), _rig)
-	for x: float in [-1.0, 1.0]:
-		for z: float in [-1.4, 1.4]:
-			_box(Vector3(0.3, 0.8, 0.8), Color("222222"), Vector3(x, -0.1, z), _rig)
+func _build_float(grid: SlotGrid) -> void:
+	add_child(rig)
+	rig.add_child(body)
+	var model := MeshKit.cart(grid, true, shop.wheel_level)
+	body.add_child(model)
 	for slot in grid.chassis.slots:
-		var placed := grid.placement(slot.id)
-		if placed.is_empty():
+		var node := model.get_node_or_null(NodePath(String(slot.id)))
+		if node:
+			_props[slot.id] = node
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	# Your crew pushes from behind and walks alongside.
+	for spot: Vector3 in [Vector3(-0.55, 0, 2.7), Vector3(0.55, 0, 2.7), Vector3(-1.7, 0, 0.3), Vector3(1.7, 0, -0.6)]:
+		var crew := Person.create(rng, Person.Mood.WALK)
+		crew.place(spot, 0.0)
+		crew.marching = true
+		rig.add_child(crew)
+		_crew.append(crew)
+	var banner := MeshKit.box(body, Vector3(1.7, 0.35, 0.05), Mats.obj("fabric", Color(0.98, 0.96, 0.9)), Vector3(0, 0.45, -2.05))
+	MeshKit.text(banner, "BRGY. KAROSA", Vector3(0, 0, -0.03), 0.003, Color(0.75, 0.1, 0.15), Vector3(0, PI, 0))
+
+
+func _build_convoy() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var offsets := [13.0, 26.0, -13.0, -26.0]
+	for i in RIVALS.size():
+		var node := MeshKit.rival_float(RIVALS[i][1], RIVALS[i][0], 50 + i)
+		add_child(node)
+		for k in 2:
+			var dancer := Person.create(rng, Person.Mood.CHEER if k == 0 else Person.Mood.WAVE)
+			dancer.place(Vector3(0.6 - k * 1.2, 0.9, 1.0 + k * 0.6), 0.0)
+			dancer.excitement = 0.8
+			node.get_node("Body").add_child(dancer)
+		_rivals.append({"node": node, "offset": offsets[i]})
+	# A drum-and-lyre band and majorettes march at the front.
+	for i in 10:
+		var musician := Person.create(rng, Person.Mood.WALK)
+		musician.marching = true
+		add_child(musician)
+		if i < 2:
+			var baton := MeshKit.tube(musician, 0.02, 0.02, 0.7, Mats.obj("metal", Color(0.95, 0.95, 0.95)), Vector3(0.35, 1.2, -0.25), Vector3(0, 0, 1.2))
+			baton.add_to_group("baton")
+		else:
+			MeshKit.tube(musician, 0.22, 0.22, 0.3, Mats.obj("plain", [Color(0.9, 0.15, 0.2), Color(0.95, 0.95, 0.95)][i % 2]), Vector3(0, 1.0, -0.3), Vector3(PI / 2.0, 0, 0), 12)
+		_band.append({"node": musician, "row": i / 2, "side": -1.0 if i % 2 == 0 else 1.0})
+
+
+func _build_crowd() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	var route := sim.route
+	var at := sim.s - 25.0
+	while at < sim.finish_s + 18.0:
+		at += 1.5
+		if route.max_curvature(at - 10.0, 20.0) > 0.0:
 			continue
-		var scrap: ScrapDef = placed["scrap"]
-		var model := MeshKit.scrap(scrap, placed["state"])
-		model.position = slot.local_pos + Vector3(0, -0.4, 0)
-		_rig.add_child(model)
-		_props[slot.id] = model
+		var sample := route.sample(at)
+		var along_x := absf(sample.forward.x) > 0.5
+		var skip := false
+		for c: float in Town.STREETS:
+			var coord: float = sample.pos.x if along_x else sample.pos.z
+			if absf(coord - c) < Town.LOT_EDGE + 1.0:
+				skip = true
+		if absf(at - sim.finish_s) < 1.5 or absf(at - Town.PARADE_START_S - 8.0) < 1.5:
+			skip = true
+		if skip:
+			continue
+		for side: float in [-1.0, 1.0]:
+			if side < 0.0 and sim.judge_s.any(func(js: float) -> bool: return absf(at - js) < 5.5):
+				continue
+			for row in (2 if rng.randf() < 0.45 else 1):
+				var offset := Town.ROAD_HALF + 0.7 + row * 0.75 + rng.randf_range(0.0, 0.4)
+				var p: Vector3 = sample.pos + sample.right * side * offset + sample.forward * rng.randf_range(-0.4, 0.4)
+				p.y = 0.12
+				var to_road: Vector3 = -sample.right * side
+				crowd.add_member(p, atan2(-to_road.x, -to_road.z) + rng.randf_range(-0.3, 0.3), rng)
+	add_child(crowd)
+	crowd.finalize()
 
 
-func _build_hud() -> void:
-	var layer := CanvasLayer.new()
-	add_child(layer)
+func _build_judges() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 31
+	for i in sim.judge_s.size():
+		var sample := sim.route.sample(sim.judge_s[i])
+		var base: Vector3 = sample.pos - sample.right * (Town.LOT_EDGE + 1.6)
+		var cards: Array[Label3D] = []
+		for k in 3:
+			var judge := Person.create(rng, Person.Mood.SIT)
+			var along: Vector3 = sample.forward * (k - 1) * 1.8
+			judge.place(base + along + sample.right * 0.2 + Vector3(0, 0.6, 0), atan2(-sample.right.x, -sample.right.z) + PI)
+			add_child(judge)
+			var card := Label3D.new()
+			card.text = ""
+			card.font_size = 96
+			card.pixel_size = 0.012
+			card.outline_size = 16
+			card.modulate = Color(1, 1, 1)
+			card.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			card.position = base + along + Vector3(0, 2.7, 0)
+			card.visible = false
+			add_child(card)
+			cards.append(card)
+		_judges.append({"cards": cards, "shown": false})
+
+
+func _build_ui() -> void:
+	_ui = CanvasLayer.new()
+	add_child(_ui)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", Hud.panel_style())
+	panel.position = Vector2(14, 12)
+	_ui.add_child(panel)
 	var column := VBoxContainer.new()
-	column.position = Vector2(20, 20)
-	layer.add_child(column)
+	panel.add_child(column)
 	for bar_name: String in ["Flow", "Integrity", "Lean"]:
-		var label := Label.new()
+		var label := Hud.outlined(Label.new(), 15)
 		label.text = bar_name
 		column.add_child(label)
 		var bar := ProgressBar.new()
-		bar.custom_minimum_size = Vector2(260, 20)
+		bar.custom_minimum_size = Vector2(240, 16)
 		bar.show_percentage = false
+		bar.add_theme_stylebox_override("background", Hud.panel_style(Color(0, 0, 0, 0.5), 5))
+		bar.add_theme_stylebox_override("fill", Hud.panel_style({"Flow": Color(0.3, 0.7, 1.0), "Integrity": Color(0.4, 0.85, 0.4), "Lean": Color(1, 0.75, 0.2)}[bar_name], 5))
 		column.add_child(bar)
 		_bars[bar_name] = bar
-	column.add_child(_hud)
-	var help := Label.new()
-	help.text = "W/S speed   A/D balance   Space perform"
-	column.add_child(help)
-	_alert.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_alert.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_alert.offset_top = 40
-	_alert.add_theme_font_size_override("font_size", 32)
-	layer.add_child(_alert)
+	column.add_child(Hud.outlined(_readout, 16))
+	_route_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_route_bar.custom_minimum_size = Vector2(420, 12)
+	_route_bar.offset_left = -210
+	_route_bar.offset_top = 14
+	_route_bar.show_percentage = false
+	_route_bar.add_theme_stylebox_override("fill", Hud.panel_style(Color(1, 0.8, 0.2), 5))
+	_route_bar.add_theme_stylebox_override("background", Hud.panel_style(Color(0, 0, 0, 0.5), 5))
+	_ui.add_child(_route_bar)
+	for label: Label in [_alert, _big]:
+		Hud.outlined(label, 26 if label == _alert else 64)
+		label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP if label == _alert else Control.PRESET_CENTER)
+		label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		label.grow_vertical = Control.GROW_DIRECTION_BOTH
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.offset_top = 40.0 if label == _alert else 0.0
+		_ui.add_child(label)
+	_alert.add_theme_color_override("font_color", Color(1, 0.92, 0.6))
+	Hud.outlined(_help, 15)
+	_help.text = "W/S speed and brake   A/D steer   Q/E crew lean   Space perform for the judges   C camera   Esc menu"
+	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_help.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_help.offset_top = -34
+	_ui.add_child(_help)
+	_results.add_theme_stylebox_override("panel", Hud.panel_style(Color(0.08, 0.06, 0.12, 0.93), 16))
 	_results.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	_results.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_results.grow_vertical = Control.GROW_DIRECTION_BOTH
-	layer.add_child(_results)
+	_results.visible = false
+	_ui.add_child(_results)
 
 
-func _update_view(delta: float) -> void:
-	_rig.rotation.z = -deg_to_rad(sim.lean)
-	_lead.position.z = -4.0 - sim.gap
-	for group in _scenery:
-		group.position.z += sim.speed * delta
-		if group.position.z > 5.0:
-			group.position.z -= ROAD_LOOP
+func _key(key: Key) -> float:
+	return 1.0 if Input.is_physical_key_pressed(key) else 0.0
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	match event.physical_keycode:
+		KEY_C:
+			_view = (_view + 1) % VIEWS.size()
+		KEY_ESCAPE:
+			if _state != "results":
+				get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn")
+		KEY_ENTER, KEY_SPACE:
+			if _state == "intro" and _clock > 1.0:
+				_clock = INTRO_TIME
+
+
+func _physics_process(delta: float) -> void:
+	_clock += delta
+	match _state:
+		"intro":
+			_intro()
+			if _clock >= INTRO_TIME:
+				_state = "countdown"
+				_clock = 0.0
+		"countdown":
+			var n := 3 - int(_clock)
+			_big.text = str(n) if n > 0 else "GO!"
+			if n != _last_count and n >= 0:
+				_last_count = n
+				Sfx.play("drum", -2.0 if n > 0 else 2.0)
+			if _clock >= 3.6:
+				_big.text = ""
+				_state = "drive"
+				_start_music()
+			_chase_camera(delta, true)
+		"drive":
+			sim.step(delta, _key(KEY_W) - _key(KEY_S), _key(KEY_D) - _key(KEY_A), Input.is_physical_key_pressed(KEY_SPACE), _key(KEY_E) - _key(KEY_Q))
+			_after_step()
+			_chase_camera(delta)
+			if sim.finished:
+				_finish()
+		"ending":
+			_chase_camera(delta)
+			if _clock > 3.0:
+				_show_results()
+				_state = "results"
+		"results":
+			_place_convoy(delta)
+			_chase_camera(delta)
+	if _state != "drive":
+		_place_convoy(delta)
+	_update_ui()
+
+
+## Runs the parade rules for one frame with the given controls (also used by tests).
+func drive(delta: float, throttle: float, steer: float, perform := false, balance := 0.0) -> void:
+	if _state != "drive":
+		_state = "drive"
+	sim.step(delta, throttle, steer, perform, balance)
+	_after_step()
+	if sim.finished and _state == "drive":
+		_finish()
+
+
+func _after_step() -> void:
+	_place_convoy(get_physics_process_delta_time())
 	for slot_id in sim.lost_slots:
-		if slot_id in _props:
-			_props[slot_id].visible = false
+		if _props.has(slot_id) and _props[slot_id].visible:
+			_drop_prop(_props[slot_id])
+	if sim.potholes_hit > _last_hits:
+		_last_hits = sim.potholes_hit
+		Sfx.play("thud")
+	for i in _judges.size():
+		if not _judges[i].shown and sim.s > sim.judge_s[i] + ParadeSim.JUDGE_REACH:
+			_show_cards(i)
+
+
+func _place_convoy(delta: float) -> void:
+	var pose := sim.pose()
+	rig.position = pose.pos
+	rig.rotation.y = pose.yaw
+	if not sim.wiped_out:
+		body.rotation.z = -deg_to_rad(sim.lean)
+	for wheel in get_tree().get_nodes_in_group("wheel"):
+		wheel.rotation.x -= sim.speed * delta / 0.45 if rig.is_ancestor_of(wheel) else sim.lead_speed * delta / 0.45
+	for crew in _crew:
+		crew.marching = sim.speed > 0.3
+		crew.excitement = 1.0 if sim.performing else 0.5
+	for rival: Dictionary in _rivals:
+		var at_s: float = (sim.lead_s if rival.offset > 0 else sim.follow_s) + (rival.offset - signf(rival.offset) * 13.0)
+		var sample := sim.route.sample(at_s)
+		rival.node.position = sample.pos
+		rival.node.rotation.y = sample.yaw
+		rival.node.get_node("Body").rotation.z = sin(sim.elapsed * 1.3 + rival.offset) * 0.015
+	var band_front := sim.lead_s + 26.0 + 9.0
+	for member: Dictionary in _band:
+		var sample := sim.route.sample(band_front - member.row * 1.6)
+		member.node.position = sample.pos + sample.right * member.side * 1.0
+		member.node.rotation.y = sample.yaw
+	for baton in get_tree().get_nodes_in_group("baton"):
+		baton.rotation.x += delta * 9.0
+	crowd.focus = rig.position
+	crowd.camera_pos = camera.global_position
+	crowd.hype_level = clampf(sim.hype / 150.0, 0.2, 1.0)
+
+
+func _drop_prop(prop: Node3D) -> void:
+	var copy: Node3D = prop.duplicate()
+	add_child(copy)
+	copy.global_transform = prop.global_transform
+	prop.visible = false
+	var side := signf(sim.lean) if sim.lean != 0.0 else 1.0
+	var land := copy.global_position + rig.global_basis.x * side * randf_range(1.5, 2.5) + Vector3(0, -copy.global_position.y + 0.15, 0)
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(copy, "global_position", land, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(copy, "rotation", copy.rotation + Vector3(randf_range(1, 2), 0, side * 1.6), 0.6)
+	Sfx.play("thud", 0.0, 1.3)
+
+
+func _show_cards(i: int) -> void:
+	_judges[i].shown = true
+	var score := clampi(roundi(sim.judge_hype[i] / 5.0) + 3, 1, 10)
+	var k := 0
+	for card: Label3D in _judges[i].cards:
+		card.text = str(clampi(score + [-1, 0, 1][k] * (1 if score < 10 else 0), 1, 10))
+		card.visible = true
+		card.scale = Vector3.ONE * 0.2
+		create_tween().tween_property(card, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		k += 1
+	Sfx.play("cheer", -6.0)
+
+
+func _start_music() -> void:
+	_music = AudioStreamPlayer.new()
+	var s: AudioStreamWAV = Sfx.stream("music").duplicate()
+	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	s.loop_end = s.data.size() / 2
+	_music.stream = s
+	_music.volume_db = -8.0
+	add_child(_music)
+	_music.play()
+	Sfx.play("cheer", -4.0)
+
+
+# --- Cameras ---
+
+func _intro() -> void:
+	var t := clampf(_clock / INTRO_TIME, 0.0, 1.0)
+	var from := sim.route.point(sim.finish_s - 10.0) + Vector3(0, 22, 14)
+	var mid := sim.route.point(sim.judge_s[0]) + Vector3(18, 16, 0)
+	var to := sim.route.point(sim.s + 14.0) + Vector3(0, 6, -10)
+	var p := from.lerp(mid, minf(t * 2.0, 1.0)).lerp(to, maxf(t * 2.0 - 1.0, 0.0))
+	camera.global_position = p
+	var look := sim.route.point(sim.finish_s).lerp(rig.global_position + Vector3(0, 1.5, 0), smoothstep(0.0, 1.0, t))
+	camera.look_at(look)
+	_big.text = "Fiesta ng Barangay Karosa" if t < 0.45 else "Parada ng mga Karosa!"
+	_big.add_theme_font_size_override("font_size", 52)
+	_cam_pos = camera.global_position
+
+
+func _chase_camera(delta: float, snap := false) -> void:
+	var pose := sim.pose()
+	var yaw: float = pose.yaw
+	var back := Vector3(sin(yaw), 0, cos(yaw))
+	var right := Vector3(cos(yaw), 0, -sin(yaw))
+	var target: Vector3 = pose.pos + Vector3(0, 1.6, 0)
+	var want := target + back * 9.0 + Vector3(0, 3.8, 0)
+	match VIEWS[_view]:
+		"High": want = target + back * 6.0 + Vector3(0, 13.0, 0)
+		"Side": want = target + right * 9.0 + back * 2.0 + Vector3(0, 2.0, 0)
+		"Front": want = target - back * 9.0 + Vector3(0, 2.5, 0)
+	_cam_pos = want if snap else _cam_pos.lerp(want, clampf(4.0 * delta, 0.0, 1.0))
+	camera.global_position = _cam_pos
+	camera.look_at(target)
+
+
+# --- HUD and results ---
+
+func _update_ui() -> void:
 	_bars["Flow"].value = sim.flow
 	_bars["Integrity"].value = sim.integrity
-	_bars["Lean"].value = 100.0 * absf(sim.lean) / sim.tip_limit
-	var gap_hint := "good"
-	if sim.gap < ParadeSim.FLOW_GAP.x:
-		gap_hint = "too close, slow down"
-	elif sim.gap > ParadeSim.FLOW_GAP.y:
-		gap_hint = "falling behind, speed up"
-	_hud.text = "Hype %d\nTime %d s\nGap %.0f m (%s)\nLeaning %s" % [
-		sim.hype, ceili(ParadeSim.DURATION - sim.elapsed), sim.gap, gap_hint,
-		"right" if sim.lean > 2.0 else "left" if sim.lean < -2.0 else "level"]
+	var lean_ratio := absf(sim.lean) / sim.tip_limit
+	_bars["Lean"].value = 100.0 * lean_ratio
+	_bars["Lean"].modulate = Color(1, 0.35, 0.3) if lean_ratio > 0.6 else Color.WHITE
+	_route_bar.value = sim.progress() * 100.0
+	var gap := sim.gap()
+	var hint := "good"
+	if gap < ParadeSim.FLOW_GAP.x:
+		hint = "too close!"
+	elif gap > ParadeSim.FLOW_GAP.y:
+		hint = "falling behind"
+	_readout.text = "Hype %d\nSpeed %d km/h\nGap ahead %.0f m (%s)\nLeaning %s\nView: %s (C)" % [sim.hype, roundi(sim.speed * 3.6), gap, hint,
+		"right" if sim.lean > 3.0 else "left" if sim.lean < -3.0 else "level", VIEWS[_view]]
+	if _state != "drive":
+		_alert.text = ""
+		return
 	var lines: PackedStringArray = []
-	var soon := sim.upcoming_event()
-	if not soon.is_empty():
-		lines.append("%s ahead: pushes %s" % [soon.name, "right" if soon.push > 0 else "left"])
+	for e in sim.events:
+		lines.append(e.text)
+	if sim.corner_ahead() > 0.0 and sim.route.sample(sim.s).curv == 0.0:
+		lines.append("Corner ahead! Slow down")
+	if sim.gust_ahead() != 0.0:
+		lines.append("Crosswind ahead from the %s!" % ("left" if sim.gust_ahead() > 0 else "right"))
+	for hole in sim.potholes:
+		var ahead: float = hole.s - sim.s
+		if ahead > 0.0 and ahead < 14.0 and absf(hole.x - sim.x) < ParadeSim.WHEEL_X + hole.r + 0.4:
+			lines.append("Pothole ahead on your %s!" % ("right" if hole.x > sim.x else "left"))
+			break
 	if sim.in_judge_zone():
-		lines.append("JUDGES! Perform for double hype")
+		lines.append("JUDGES! Hold Space to perform")
+	elif sim.judge_s.any(func(js: float) -> bool: return js - sim.s > 0.0 and js - sim.s < 30.0):
+		lines.append("Judges' stand ahead")
 	_alert.text = "\n".join(lines)
 
 
+func _finish() -> void:
+	_state = "ending"
+	_clock = 0.0
+	for i in _judges.size():
+		if not _judges[i].shown and sim.s > sim.judge_s[i] - ParadeSim.JUDGE_REACH:
+			_show_cards(i)
+	if _music:
+		create_tween().tween_property(_music, "volume_db", -40.0, 2.5)
+	if sim.wiped_out:
+		_big.text = "WIPEOUT!"
+		Sfx.play("wipeout")
+		crowd.shock = 2.0
+		var side := signf(sim.lean) if sim.lean != 0.0 else 1.0
+		_wipe_tween = create_tween()
+		_wipe_tween.tween_property(body, "rotation:z", -side * 1.45, 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		_wipe_tween.parallel().tween_property(body, "position", Vector3(side * 0.9, -0.2, 0), 0.7)
+		for node: Node3D in _props.values():
+			if node.visible:
+				_drop_prop(node)
+	else:
+		_big.text = "FINISH!"
+		Sfx.play("fanfare")
+		Sfx.play("cheer")
+		crowd.hype_level = 1.0
+
+
 func _show_results() -> void:
-	_alert.text = ""
-	var label := Label.new()
-	label.add_theme_font_size_override("font_size", 32)
-	label.text = "%s\nScore %d" % ["WIPEOUT!" if sim.wiped_out else "Parade complete!", sim.final_score()]
-	_results.add_child(label)
-	for entry: Array in [["Run again", "res://scenes/parade/parade_run.tscn"], ["Back home", "res://scenes/world/world.tscn"]]:
-		var button := Button.new()
-		button.text = entry[0]
-		button.focus_mode = Control.FOCUS_NONE  # Space is the perform key.
-		if entry[0] == "Back home":
-			button.pressed.connect(func() -> void: RunState.ensure().new_season())
-		button.pressed.connect(get_tree().change_scene_to_file.bind(entry[1]))
-		_results.add_child(button)
+	_big.text = ""
+	for child in _results.get_children():
+		child.queue_free()
+	var design := JudgeScore.rate(shop.grid)
+	var design_total := 0
+	for key: String in design:
+		design_total += design[key]
+	var stand_scores: PackedStringArray = []
+	for i in sim.judge_hype.size():
+		stand_scores.append(str(clampi(roundi(sim.judge_hype[i] / 5.0) + 3, 1, 10)) if _judges[i].shown else "-")
+	var total := design_total * 20 + sim.final_score()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5150 + shop.seasons
+	var board: Array = []
+	for rival in RIVALS:
+		board.append([rival[0], rng.randi_range(420, 980)])
+	board.append(["BRGY. KAROSA (you)", total])
+	board.sort_custom(func(a: Array, c: Array) -> bool: return a[1] > c[1])
+	var place := 1 + board.find(board.filter(func(row: Array) -> bool: return row[0].ends_with("(you)"))[0])
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	_results.add_child(box)
+	var heading := Hud.outlined(Label.new(), 38)
+	heading.text = ("WIPEOUT!" if sim.wiped_out else ["1st place! Kampeon!", "2nd place!", "3rd place!", "4th place", "5th place"][place - 1])
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
+	box.add_child(heading)
+	var body_text := Hud.outlined(Label.new(), 17)
+	var lines := PackedStringArray()
+	lines.append("Design judges:   Spectacle %d/10   Variety %d/10   Craftsmanship %d/10" % [design.Spectacle, design.Variety, design.Craftsmanship])
+	lines.append("Judges' stands:  %s" % "  |  ".join(stand_scores))
+	lines.append("Parade:  hype %d   integrity %d%%   flow %d%%   potholes hit %d" % [sim.hype, sim.integrity, sim.average_flow(), sim.potholes_hit])
+	lines.append("")
+	lines.append("TOTAL SCORE  %d" % total)
+	lines.append("")
+	for i in board.size():
+		lines.append("%d.  %s   %d" % [i + 1, board[i][0], board[i][1]])
+	body_text.text = "\n".join(lines)
+	box.add_child(body_text)
+	for entry: Array in [["Parade again", func() -> void: get_tree().reload_current_scene()],
+			["Back to the barangay (new fiesta)", func() -> void:
+				shop.new_season()
+				get_tree().change_scene_to_file("res://scenes/world/world.tscn")],
+			["Main menu", func() -> void: get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn")]]:
+		var button := MainMenu.fiesta_button(entry[0])
+		button.pressed.connect(entry[1])
+		button.focus_mode = Control.FOCUS_NONE
+		box.add_child(button)
+	_results.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

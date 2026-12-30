@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_48yvk"]
+
+[resource]
+script = ExtResource("1_48yvk")
+id = &"rice_sack"
+display_name = "Rice Sack"
+tags = PackedStringArray("cloth", "heavy")
+mass = 10.0
+height_add = 0.6
+com_offset = Vector3(0, 0.24, 0)
+hype = 3
+integrity = 12
+rarity = 1.2
+blurb = "Sako ng bigas, filled with sand. Good ballast."

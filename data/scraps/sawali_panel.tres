@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_a23ud"]
+
+[resource]
+script = ExtResource("1_a23ud")
+id = &"sawali_panel"
+display_name = "Sawali Panel"
+tags = PackedStringArray("wood")
+mass = 8.0
+height_add = 1.2
+com_offset = Vector3(0, 0.48, 0)
+hype = 5
+integrity = 9
+blurb = "A woven bamboo wall panel."
