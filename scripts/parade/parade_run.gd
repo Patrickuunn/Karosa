@@ -27,6 +27,9 @@ var _state := "intro"
 var _clock := 0.0
 var _view := 0
 ## Right mouse button drag swings the camera around the float; the wheel zooms.
+var _driver: Node3D
+var _crank: Node3D
+var _spin_wheel: Node3D
 var _orbit_yaw := 0.0
 var _orbit_pitch := 0.0
 var _zoom := 1.0
@@ -79,6 +82,10 @@ func _build_float(grid: SlotGrid) -> void:
 	var model := MeshKit.cart(grid, true, shop.wheel_level, shop.covered, shop.cart_look())
 	rig.add_child(model)
 	body = model.get_node("Deck")
+	_driver = body.get_node("Body/Driver")
+	_driver.visible = true
+	_crank = body.get_node("Body/Crank")
+	_spin_wheel = body.get_node("Body/SteeringWheel/Spin")
 	for slot in grid.chassis.slots:
 		var node := model.find_child(String(slot.id), true, false) as Node3D
 		if node:
@@ -468,6 +475,11 @@ func _intro() -> void:
 
 
 func _chase_camera(delta: float, snap := false) -> void:
+	_spin_wheel.rotation.z = move_toward(_spin_wheel.rotation.z, _steer_input * 1.4, 4.0 * delta)
+	_crank.rotation.x = -sim.s / 0.45 * 0.73
+	MeshKit.pose_driver(body, _driver, _crank, _spin_wheel, _spin_wheel.rotation.z / 3.0)
+	(_driver.get_node("Torso/Head") as Node3D).visible = VIEWS[_view] != "First person"
+	camera.fov = 82.0 if VIEWS[_view] == "First person" else 75.0
 	var pose := sim.pose()
 	var yaw: float = pose.yaw
 	var back := Vector3(sin(yaw), 0, cos(yaw))
@@ -476,12 +488,12 @@ func _chase_camera(delta: float, snap := false) -> void:
 	var want := target + back * 9.0 + Vector3(0, 3.8, 0)
 	match VIEWS[_view]:
 		"First person":
-			# Riding on the deck, looking down the road. The mouse looks around.
-			var eye: Vector3 = (body.global_transform * Vector3(0, 1.9, -0.6)) if body else pose.pos + Vector3(0, 1.9, 0)
+			# From the driver's seat: the steering wheel, then the road.
+			var eye: Vector3 = (_driver.get_node("Torso") as Node3D).to_global(Vector3(0, 0.8, 0.02))
 			camera.global_position = eye
 			_cam_pos = eye
 			var look := (-back).rotated(Vector3.UP, _orbit_yaw)
-			look = look.rotated(look.cross(Vector3.UP).normalized(), _orbit_pitch * 0.6 - 0.12)
+			look = look.rotated(look.cross(Vector3.UP).normalized(), _orbit_pitch * 0.6 - 0.3)
 			camera.look_at(eye + look * 10.0)
 			return
 		"High": want = target + back * 6.0 + Vector3(0, 13.0, 0)

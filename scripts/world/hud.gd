@@ -36,6 +36,10 @@ var pause := PanelContainer.new()
 var confirm := PanelContainer.new()
 var controls: ControlsMenu
 var settings: SettingsPanel
+var popups: Popups
+## Above 0 after a sleepless night: the screen pulses.
+var dizzy := 0.0
+var _haze := ColorRect.new()
 var minimap: TownMap
 var compass := Control.new()
 var compass_label := Label.new()
@@ -94,6 +98,10 @@ func _ready() -> void:
 	hurt.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(hurt)
+	_haze.color = Color(0.35, 0.15, 0.5, 0.0)
+	_haze.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_haze.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_haze)
 
 	var top_left := PanelContainer.new()
 	top_left.add_theme_stylebox_override("panel", panel_style())
@@ -303,7 +311,7 @@ func _build_pause(root: Control) -> void:
 
 
 func menu_open() -> bool:
-	return pause.visible or confirm.visible or controls.visible or settings.visible
+	return pause.visible or confirm.visible or controls.visible or settings.visible or (popups != null and popups.is_open())
 
 
 func refresh_binds() -> void:
@@ -325,6 +333,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_message_time -= delta
+	_haze.color.a = dizzy * (0.13 + 0.08 * sin(Time.get_ticks_msec() / 600.0))
 	message_bubble.modulate.a = clampf(_message_time, 0.0, 1.0)
 	message_bubble.visible = _message_time > 0.0 and message.text != ""
 	prompt_bubble.visible = prompt.text != ""
@@ -380,13 +389,16 @@ func set_condition(value: float) -> void:
 	fill.bg_color = Color(0.4, 0.85, 0.4) if value > 60.0 else Color(1.0, 0.75, 0.2) if value > 30.0 else Color(0.95, 0.25, 0.2)
 
 
-func set_home_arrow(on: bool, angle: float, distance: float) -> void:
+func set_home_arrow(on: bool, angle: float, distance: float, goal := "") -> void:
 	compass.visible = on
 	compass_label.visible = on
 	if on:
 		home_angle = angle
 		home_distance = distance
-		compass_label.text = "Home  %d m" % roundi(distance) if distance > 6.0 else "You're home!"
+		if goal != "":
+			compass_label.text = "%s  %d m" % [goal, roundi(distance)]
+		else:
+			compass_label.text = "Home  %d m" % roundi(distance) if distance > 6.0 else "You're home!"
 		compass.queue_redraw()
 
 
@@ -470,6 +482,9 @@ class TownMap extends Control:
 	var small := false
 	## Day, afternoon, evening and night colours, set by the world.
 	var time_tint := Color.WHITE
+	## Trisikad job: the line along the streets and where it ends.
+	var route := PackedVector3Array()
+	var job := Vector3.INF
 	var time_name := ""
 	var _scale := 2.4
 
@@ -525,6 +540,14 @@ class TownMap extends Control:
 				at.x = maxf(at.x, 4.0)
 				at.y = clampf(at.y, font_size + 2.0, size.y - 22.0)
 				draw_string(font, at, place[1], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+		if route.size() > 1:
+			var way := PackedVector2Array()
+			for q in route:
+				way.append(_to_map(q))
+			draw_polyline(way, Color(0.3, 1.0, 0.55, 0.9), 4.0 if not small else 3.0)
+		if job != Vector3.INF:
+			draw_circle(_to_map(job), 7.0, Color(0.3, 1.0, 0.55))
+			draw_circle(_to_map(job), 3.0, Color(0.05, 0.2, 0.1))
 		for s2 in scraps:
 			draw_circle(_to_map(s2), 1.8 if not small else 2.0, Color(1, 1, 0.6, 0.75))
 		draw_rect(Rect2(_to_map(cart_pos) - Vector2(4, 4), Vector2(8, 8)), Color(0.95, 0.5, 0.2))

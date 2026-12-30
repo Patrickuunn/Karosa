@@ -10,9 +10,17 @@ enum Kind { CLEAR, RAIN, STORM }
 const NAMES := ["Clear", "Rain", "Storm"]
 ## Knee-deep: about half the height of a cart wheel.
 const FLOOD_DEPTH := 0.45
-## In-game hours for a storm flood to reach full depth, and to drain.
+## Some storms are severe: the water climbs toward neck level, never higher.
+const DANGER_DEPTH := 0.8
+const MAX_DEPTH := 1.4
+const SEVERE_CHANCE := 0.3
+## In-game hours for a storm flood to reach full depth.
 const FLOOD_RISE_HOURS := 1.2
-const FLOOD_DRAIN_HOURS := 2.5
+## The water stays long after the rain: metres drained per in-game hour.
+const FLOOD_DRAIN_PER_HOUR := 0.07
+## In-game hours for the mud on the roads to wash away once the water is gone.
+const MUD_HOURS := 20.0
+const MUD_PATCHES := 650
 const RAIN_CHANCE := 0.30
 const STORM_CHANCE := 0.15
 
@@ -24,6 +32,10 @@ var end_hour := 0.0
 var rain := 0.0
 ## Height of the flood water above the road, in metres.
 var flood := 0.0
+## How high today's storm will push the water.
+var depth_goal := FLOOD_DEPTH
+## Mud left on the roads, 0 to 1.
+var mud := 0.0
 var wind := Vector3.ZERO
 var sky: DayNight
 var focus: Node3D
@@ -34,6 +46,8 @@ var _water := MeshInstance3D.new()
 var _water_mat := StandardMaterial3D.new()
 var _thunder_in := 6.0
 var _time := 0.0
+var _mud := MultiMeshInstance3D.new()
+var _mud_mat := StandardMaterial3D.new()
 
 
 ## The weather for a day. The same day always gets the same weather.
@@ -44,7 +58,10 @@ static func plan(day: int, seasons: int, parade_day: int) -> Dictionary:
 	var what := Kind.STORM if roll < STORM_CHANCE else Kind.RAIN if roll < STORM_CHANCE + RAIN_CHANCE else Kind.CLEAR
 	var start := rng.randf_range(9.0, 16.5)
 	var hours := rng.randf_range(3.0, 5.5) if what == Kind.STORM else rng.randf_range(1.5, 4.0)
-	return {"kind": what, "start": start, "end": minf(start + hours, 21.5)}
+	var deep := FLOOD_DEPTH
+	if what == Kind.STORM and rng.randf() < SEVERE_CHANCE:
+		deep = rng.randf_range(0.95, MAX_DEPTH)
+	return {"kind": what, "start": start, "end": minf(start + hours, 21.5), "depth": deep}
 
 
 func _ready() -> void:
@@ -115,6 +132,42 @@ func _ready() -> void:
 	_water.name = "FloodWater"
 	_water.visible = false
 	add_child(_water)
+	_build_mud()
+
+
+func _build_mud() -> void:
+	var patch := PlaneMesh.new()
+	patch.size = Vector2.ONE
+	_mud_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_mud_mat.albedo_color = Color(0.3, 0.22, 0.13, 0.0)
+	_mud_mat.roughness = 0.6
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.mesh = patch
+	many.instance_count = MUD_PATCHES
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 555
+	for i in MUD_PATCHES:
+		var road: float = Town.STREETS[dice.randi() % Town.STREETS.size()]
+		var across := road + dice.randf_range(-Town.ROAD_HALF, Town.ROAD_HALF)
+		var along := dice.randf_range(-Town.EXTENT, Town.EXTENT)
+		var at := Vector3(across, 0.045 + i * 0.000005, along) if i % 2 else Vector3(along, 0.045 + i * 0.000005, across)
+		var size := Vector3(dice.randf_range(0.5, 2.6), 1.0, dice.randf_range(0.4, 1.6))
+		many.set_instance_transform(i, Transform3D(Basis(Vector3.UP, dice.randf() * TAU).scaled_local(size), at))
+	_mud.multimesh = many
+	_mud.material_override = _mud_mat
+	_mud.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mud.visible = false
+	add_child(_mud)
+
+
+## The water and mud that are left after a night's sleep.
+func overnight() -> void:
+	flood *= 0.5
+	if flood < 0.06:
+		flood = 0.0
+	mud = maxf(mud - 0.35, 0.0) if flood == 0.0 else 1.0
+	rain = 0.0
 
 
 ## Sets today's plan and clears yesterday's water.
@@ -122,13 +175,14 @@ func set_plan(today: Dictionary, keep_flood := false) -> void:
 	kind = int(today.get("kind", Kind.CLEAR)) as Kind
 	start_hour = float(today.get("start", 0.0))
 	end_hour = float(today.get("end", 0.0))
+	depth_goal = clampf(float(today.get("depth", FLOOD_DEPTH)), 0.0, MAX_DEPTH)
 	if not keep_flood:
 		flood = 0.0
 		rain = 0.0
 
 
 func to_dict() -> Dictionary:
-	return {"kind": kind, "start": start_hour, "end": end_hour, "rain": rain, "flood": flood}
+	return {"kind": kind, "start": start_hour, "end": end_hour, "depth": depth_goal, "rain": rain, "flood": flood, "mud": mud}
 
 
 ## A line for the morning news, or "" on a clear day.
@@ -137,6 +191,8 @@ func forecast() -> String:
 		Kind.RAIN:
 			return "PAGASA: Rain expected around %d:00 today. Wet karton sells for less!" % int(start_hour)
 		Kind.STORM:
+			if depth_goal > DANGER_DEPTH:
+				return "PAGASA RED WARNING: A severe storm around %d:00. Floods may reach neck-deep. Stay near high ground!" % int(start_hour)
 			return "PAGASA STORM WARNING: Heavy rain and wind around %d:00. Streets may flood knee-deep!" % int(start_hour)
 	return ""
 
@@ -163,10 +219,17 @@ func step(delta: float, hour: float, hours: float) -> void:
 	_time += delta
 	rain = move_toward(rain, target_rain(hour), delta * 0.12)
 	var storm := kind == Kind.STORM
-	if storm and rain > 0.7:
-		flood = minf(flood + FLOOD_DEPTH * hours / FLOOD_RISE_HOURS, FLOOD_DEPTH)
+	if storm and rain > 0.7 and flood <= depth_goal:
+		flood = minf(flood + depth_goal * hours / FLOOD_RISE_HOURS, depth_goal)
+	elif rain < 0.5:
+		flood = maxf(flood - FLOOD_DRAIN_PER_HOUR * hours, 0.0)
+	flood = minf(flood, MAX_DEPTH)
+	if flood > 0.08:
+		mud = 1.0
 	else:
-		flood = maxf(flood - FLOOD_DEPTH * hours / FLOOD_DRAIN_HOURS, 0.0)
+		mud = maxf(mud - hours / MUD_HOURS, 0.0)
+	_mud.visible = mud > 0.01
+	_mud_mat.albedo_color.a = 0.8 * mud
 	var gust := 0.7 + 0.3 * sin(_time * 0.9) * sin(_time * 0.37)
 	wind = Vector3(7.0, 0, 3.0) * rain * gust if storm else Vector3(1.0, 0, 0.5) * rain
 	if sky:

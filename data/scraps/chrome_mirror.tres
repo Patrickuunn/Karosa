@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"chrome_mirror"
+display_name = "Chrome Side Mirror"
+tags = PackedStringArray("mirror", "metal", "light")
+mass = 1.5
+height_add = 0.45
+com_offset = Vector3(0, 0.2, 0)
+hype = 9
+integrity = 3
+rarity = 0.0
+blurb = "A shiny side mirror. Fits the mirror mounts at the front."
+shop = &"junk"
+price = 60

@@ -27,6 +27,14 @@ const MAX_ROLL := 6.0
 const TOP_SPEED := [7.0, 9.0, 10.0, 11.0]
 const BUMP_HARM := [1.0, 0.85, 0.7, 0.55]
 const PUNCTURE_RISK := [0.3, 0.2, 0.12, 0.06]
+## A tire only feels a pothole if it lands in the hole (share of its radius).
+const POTHOLE_HIT := 0.75
+## Rough road only hurts above this speed, in m/s.
+const ROUGH_SAFE_SPEED := 4.5
+## Water over the electrics, in metres.
+const SOAK_DEPTH := 0.3
+## Pickup numbers for the junk hills.
+const HILL_INDEX := 9000
 ## Real seconds between autosaves.
 const AUTOSAVE_EVERY := 60.0
 ## Chain sprocket sizes: the crank turns 0.73 times per wheel turn.
@@ -109,6 +117,11 @@ var _thump_in := 0.0
 ## How many of each item each shop has sold today: { kind: { id: count } }.
 var _sold := {}
 var scares := Scares.new()
+var passengers := Passengers.new()
+var popups := Popups.new()
+var _popup_was_open := false
+var _soaked := false
+var _deep_warned := false
 var _talk_in := 4.0
 var _excused := {}
 ## Riding camera: 0 behind the cart, 1 first person from the seat.
@@ -147,8 +160,20 @@ func _ready() -> void:
 	_tanod_station.place(Town.TANOD_OUTPOST + Vector3(-0.8, 0.0, 2.9), 0.0)
 	add_child(_tanod_station)
 	_people.append(_tanod_station)
+	var clerk := Person.create(station_rng, Person.Mood.TALK)
+	clerk.place(Town.PERMIT_DESK + Vector3(0.3, 0, 0.75), 0.0)
+	add_child(clerk)
+	_people.append(clerk)
+	_marker("permit", Town.PERMIT_DESK + Vector3(0, 0.8, 0), Vector3(1.9, 1.6, 0.9))
 	hud = Hud.new()
 	add_child(hud)
+	add_child(popups)
+	hud.popups = popups
+	popups.signed.connect(_on_permit_signed)
+	popups.sell_confirmed.connect(_on_sell_confirmed)
+	popups.sack_requested.connect(_lend_sack)
+	passengers.world = self
+	add_child(passengers)
 	hud.resumed.connect(_set_paused.bind(false))
 	hud.quit_to_menu.connect(func() -> void:
 		save_game()
@@ -169,7 +194,8 @@ func _ready() -> void:
 	hud.escape_pressed.connect(_on_escape)
 	var places := [[Town.HOUSE, "Home", Color(1, 0.85, 0.3), Vector2(8, 14)], [Vector3(-35, 0, -36), "Plaza", Color(0.6, 0.85, 1), Vector2(8, 5)],
 		[Vector3(58, 0, -12), "Vulcanizing", Color(0.9, 0.7, 0.5), Vector2(4, 16)], [Vector3(-12, 0, -53), "Karinderya", Color(1, 0.6, 0.6), Vector2(8, 5)],
-		[Vector3(-12, 0, -15), "Tindahan", Color(1, 0.6, 0.6), Vector2(8, 5)], [Town.TANOD_WAKE, "Tanod", Color(0.5, 0.7, 1.0), Vector2(8, 5)]]
+		[Vector3(-12, 0, -15), "Tindahan", Color(1, 0.6, 0.6), Vector2(8, 5)], [Town.TANOD_WAKE, "Tanod", Color(0.5, 0.7, 1.0), Vector2(8, 5)],
+		[Town.PERMIT_DESK, "Brgy. Hall", Color(0.95, 0.95, 1.0), Vector2(-20, -10)]]
 	var labels := {"junk": ["Junk Shop", Vector2(-30, -9)], "supply": ["Fiesta Supply", Vector2(6, 15)], "flowers": ["Flower Shop", Vector2(-60, -9)],
 		"wheels": ["Tire Shop", Vector2(8, 14)]}
 	for entry: Dictionary in town.shops:
@@ -204,8 +230,8 @@ func _ready() -> void:
 			hud.say("Welcome back! Your game was loaded where you left off.", 5.0)
 		else:
 			hud.say("Build a karosa for the fiesta! Find scrap, or sell bote, bakal and plastik at the junk shop for pesos.", 7.0)
-		if weather.forecast() != "":
-			get_tree().create_timer(7.5).timeout.connect(func() -> void: hud.say(weather.forecast(), 7.0))
+		if _morning_news() != "":
+			get_tree().create_timer(7.5).timeout.connect(func() -> void: hud.say(_morning_news(), 8.0))
 
 
 func _notification(what: int) -> void:
@@ -233,7 +259,7 @@ func save_game() -> bool:
 	return RunState.save({
 		"player": [p.x, p.y, p.z, player.rotation.y], "cart": [c.x, c.y, c.z, cart.rotation.y],
 		"dropped": dropped, "taken": _taken.filter(func(i: int) -> bool: return not shop.pile_sack.any(func(item: Dictionary) -> bool: return item.daily == i)),
-		"weather": weather.to_dict(), "brownout": [brownout.x, brownout.y], "sold": _sold,
+		"weather": weather.to_dict(), "brownout": [brownout.x, brownout.y], "sold": _sold, "soaked": _soaked,
 	})
 
 
@@ -260,6 +286,8 @@ func _restore(state: Dictionary) -> bool:
 		weather.set_plan(w)
 		weather.rain = float(w.get("rain", 0.0))
 		weather.flood = float(w.get("flood", 0.0))
+		weather.mud = float(w.get("mud", 0.0))
+	_soaked = bool(state.get("soaked", false))
 	_sold = state.get("sold", {})
 	var b: Array = state.get("brownout", [])
 	if b.size() == 2:
@@ -541,6 +569,24 @@ func spawn_scraps() -> void:
 			body.set_meta("condition", quality)
 			body.set_meta("daily", index)
 		index += 1
+	# The junk hills behind the yard: free for whoever climbs and searches.
+	var hill_rng := RandomNumberGenerator.new()
+	hill_rng.seed = hash([shop.day, shop.seasons, 91])
+	for i in 48:
+		var hill: Array = Town.JUNK_HILLS[hill_rng.randi() % Town.JUNK_HILLS.size()]
+		var angle := hill_rng.randf() * TAU
+		var spot: Vector3 = hill[0] + Vector3(cos(angle), 0, sin(angle)) * sqrt(hill_rng.randf()) * float(hill[1]) * 0.95
+		var litter_piece := i >= 18
+		var scrap := Catalog.random_recyclable(hill_rng) if litter_piece else Catalog.random_scrap(hill_rng, 1.6)
+		var kg := snappedf(hill_rng.randf_range(scrap.weight_range.x, scrap.weight_range.y), 0.01)
+		var yaw := hill_rng.randf() * TAU
+		if HILL_INDEX + i in _taken:
+			continue
+		var body := _add_pickup(scrap, spot, yaw)
+		body.set_meta("daily", HILL_INDEX + i)
+		if litter_piece:
+			body.set_meta("kg", kg)
+			body.set_meta("condition", 0.8)
 	# Mang Berto's scrap pile: pay by the kilo.
 	var pile_rng := RandomNumberGenerator.new()
 	pile_rng.seed = hash([shop.day, shop.seasons, 55])
@@ -579,7 +625,7 @@ func _add_pickup(data: ScrapDef, pos: Vector3, yaw: float, item := {}, parent: N
 	var body := StaticBody3D.new()
 	body.collision_layer = LAYER_INTERACT
 	body.collision_mask = 0
-	body.position = Vector3(pos.x, ground_y(pos) if is_inside_tree() else 0.0, pos.z)
+	body.position = Vector3(pos.x, (ground_y(pos) if is_inside_tree() else 0.0) + Town.junk_hill_height(Vector2(pos.x, pos.z)), pos.z)
 	body.rotation.y = yaw
 	body.set_meta("kind", "scrap")
 	body.set_meta("scrap", data)
@@ -634,7 +680,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		var look_scale := 0.0025 * Settings.mouse_scale
 		_look(-event.relative.x * look_scale, -event.relative.y * look_scale)
 	if event is InputEventMouseButton and event.pressed:
-		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not get_tree().paused:
+		if hud.menu_open():
+			pass
+		elif Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not get_tree().paused:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_cycle(-1)
@@ -642,7 +690,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cycle(1)
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
-	if _busy or get_tree().paused:
+	if _busy or get_tree().paused or popups.is_open():
 		return
 	if Keys.is_event(event, "use"):
 		match aim.get("kind", ""):
@@ -651,6 +699,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			"keeper": talk_to(aim.node.get_meta("shop"))
 			"buy": buy(aim.node.get_meta("scrap"), aim.node.get_meta("shop", ""))
 			"vulcanize": vulcanize()
+			"permit": use_permit()
 	elif Keys.is_event(event, "ride"):
 		toggle_drive()
 	elif Keys.is_event(event, "drop"):
@@ -695,7 +744,9 @@ func toggle_flashlight() -> void:
 ## Esc: back out of a sub-menu, or toggle the pause menu. Ignored during
 ## fades and cutscenes so the game can't freeze mid-transition.
 func _on_escape() -> void:
-	if hud.controls.visible or hud.settings.visible or hud.confirm.visible:
+	if popups.is_open():
+		popups.close()
+	elif hud.controls.visible or hud.settings.visible or hud.confirm.visible:
 		hud.controls.visible = false
 		hud.settings.visible = false
 		hud.confirm.visible = false
@@ -844,11 +895,15 @@ func context() -> Dictionary:
 			return {"text": "%s Buy %s for PHP %d  (%d left today)\n%s%s" % [use, data.display_name, data.price, left, data.blurb, "\n" + problem if problem != "" else ""], "warn": problem != ""}
 		"vulcanize":
 			return _vulcanize_context()
+		"permit":
+			return _permit_context()
 		"keeper":
+			if aim.node.get_meta("shop") == "supply" and shop.electric_repair_cost() > 0:
+				return {"text": "%s Repair your water-damaged electrics for PHP %d" % [use, shop.electric_repair_cost()], "warn": shop.money < shop.electric_repair_cost()}
 			if aim.node.get_meta("shop") == "junk":
 				var value := shop.recyclables_value()
-				if value > 0:
-					return {"text": "%s Weigh and sell your sako to Mang Berto: %.1f kg for PHP %d" % [use, shop.sack_weight(), value]}
+				if shop.pile_sack.is_empty() and _has_sellables():
+					return {"text": "%s Sell to Mang Berto: your sako (PHP %d) or things from your backpack. You'll confirm first." % [use, value]}
 				if not shop.pile_sack.is_empty():
 					var cost := shop.pile_cost()
 					return {"text": "%s Pay for the scrap in the sack: %.1f kg x P%d = PHP %d%s" % [use, shop.pile_weight(), Catalog.PILE_PRICE_PER_KG, cost,
@@ -1058,24 +1113,23 @@ func buy(scrap: ScrapDef, kind := "") -> void:
 
 func talk_to(kind: String) -> void:
 	if kind == "junk":
-		var receipt := shop.sack_summary()
-		var kilos := shop.sack_weight()
-		var earned := shop.sell_recyclables()
-		if earned > 0:
-			Sfx.play("cash")
-			hud.update_hotbar(shop)
-			var lines: PackedStringArray = []
-			for item_name: String in receipt:
-				lines.append("%s x%d  %.2f kg  P%.1f" % [item_name, receipt[item_name].count, receipt[item_name].kg, receipt[item_name].pesos])
-			hud.say("Mang Berto weighs your sako: %.1f kg.\n%s\nTotal PHP %d. You now have PHP %d." % [kilos, "\n".join(lines), earned, shop.money], 7.0)
-		elif not shop.pile_sack.is_empty():
+		if not shop.pile_sack.is_empty():
 			_pay_pile()
+		elif _has_sellables():
+			popups.show_selling(shop)
 		elif not shop.has_pile_sack:
-			shop.has_pile_sack = true
-			Sfx.play("pickup", -6.0, 0.7)
-			hud.say("Mang Berto hands you a sack: \"Pick what you like from the pile at the back. P%d a kilo, pay before you leave!\"" % Catalog.PILE_PRICE_PER_KG, 6.0)
+			_lend_sack()
 		else:
-			hud.say("Mang Berto: \"Bring me bote, bakal at plastik and I'll pay cash. Or buy something nice from the rack, or the pile at the back!\"", 5.0)
+			hud.say("Mang Berto: \"Bring me bote, bakal, plastik or any old thing and I'll pay cash. Or buy something from the rack, or the pile at the back!\"", 5.0)
+		return
+	if kind == "supply" and shop.electric_repair_cost() > 0:
+		var cost := shop.electric_repair_cost()
+		if shop.repair_electrics():
+			Sfx.play("screw", -2.0)
+			hud.say("Fiesta Supply dried and rewired your electrics for PHP %d. You have PHP %d left." % [cost, shop.money], 5.0)
+		else:
+			hud.flash_warning("The repair is PHP %d. You have PHP %d." % [cost, shop.money])
+			Sfx.play("error")
 		return
 	var greetings := {
 		"supply": "\"LED lights, speakers, solar panels, a horn, batteries for brownouts, and a body shell to turn your cart into a real float!\"",
@@ -1084,6 +1138,75 @@ func talk_to(kind: String) -> void:
 	}
 	hud.say("Shopkeeper: %s  You have PHP %d." % [greetings.get(kind, "\"Magandang araw!\""), shop.money], 5.0)
 	Sfx.play("click")
+
+
+func _has_sellables() -> bool:
+	return shop.recyclables_value() > 0 or shop.backpack.any(func(item: Dictionary) -> bool: return not shop.is_recyclable(item))
+
+
+func _lend_sack() -> void:
+	shop.has_pile_sack = true
+	Sfx.play("pickup", -6.0, 0.7)
+	hud.say("Mang Berto hands you a sack: \"Pick what you like from the pile at the back. P%d a kilo, pay before you leave!\"" % Catalog.PILE_PRICE_PER_KG, 6.0)
+
+
+func _on_sell_confirmed(indices: Array, recyclables: bool) -> void:
+	var earned := shop.sell_items(indices, recyclables)
+	hud.update_hotbar(shop)
+	if earned > 0:
+		Sfx.play("cash")
+		hud.say("Mang Berto weighs it all and pays PHP %d. You now have PHP %d." % [earned, shop.money], 6.0)
+	else:
+		hud.say("Nothing was sold.", 2.5)
+
+
+# --- Barangay hall permit ---
+
+func _permit_context() -> Dictionary:
+	var use := Keys.hint("use")
+	if shop.licensed:
+		return {"text": "Your trisikad permit is active. Plate %s, driver %s." % [shop.plate, shop.driver_name]}
+	if shop.permit_ready():
+		return {"text": "%s Claim your permit and sign it" % use}
+	if shop.permit_wait > 0.0:
+		return {"text": "Your request is being processed: about %s to go." % _clock_text(shop.permit_wait)}
+	return {"text": "%s File a request to carry passengers (trisikad permit). Processing takes 2 to 3 minutes." % use}
+
+
+static func _clock_text(seconds: float) -> String:
+	var whole := ceili(seconds)
+	return "%d:%02d" % [floori(whole / 60.0), whole % 60]
+
+
+func use_permit() -> void:
+	if shop.permit_ready():
+		popups.show_permit()
+	elif shop.file_permit(randf_range(Workshop.PERMIT_SECONDS.x, Workshop.PERMIT_SECONDS.y)):
+		Sfx.play("click")
+		hud.say("\"We'll process your request. Come back in a few minutes.\" You'll get a notice when it's ready.", 5.0)
+
+
+func _on_permit_signed(signature: String) -> void:
+	if not shop.claim_permit(signature):
+		return
+	refresh_cart()
+	Sfx.play("fanfare", -6.0)
+	var text := "Permit claimed! New plate %s, and a rice-sack sofa is on the back of your karosa.\nRide around and passengers will wave you down." % shop.plate
+	text += _drop_spill()
+	hud.update_hotbar(shop)
+	hud.say(text, 7.0)
+
+
+## Things that came off the cart and didn't fit in the backpack go on the ground.
+func _drop_spill() -> String:
+	var text := ""
+	for item in shop.spill:
+		var spot := find_clear_spot(cart.global_position + cart.global_basis.x * 2.5, 6.0)
+		_add_pickup(item.scrap, spot, randf() * TAU, item, _dropped_root)
+		text += "\nYour %s is on the ground by the cart." % item.scrap.display_name
+	shop.spill.clear()
+	_refresh_map_scraps()
+	return text
 
 
 ## Pays for the scrap pile sack. Mang Berto's helper wheels it to your yard.
@@ -1255,13 +1378,12 @@ func _finish_upgrade() -> void:
 		text += " Press %s while riding to honk." % Keys.key_name("jump")
 	elif Catalog.wheel_level_of(scrap) >= 0:
 		text += " New %s tires at %d psi." % [Catalog.WHEEL_NAMES[shop.wheel_level], shop.rated_psi()]
-	# Old wheels or rims that didn't fit in the backpack go on the ground.
-	for item in shop.spill:
-		var spot := find_clear_spot(cart.global_position + cart.global_basis.x * 2.5, 6.0)
-		_add_pickup(item.scrap, spot, randf() * TAU, item, _dropped_root)
-		text += "\nYour old %s is on the ground by the cart." % item.scrap.display_name
-	shop.spill.clear()
-	_refresh_map_scraps()
+	if "motor" in scrap.tags:
+		text += " It runs off your solar panel: hold %s to feel the pull." % Keys.key_name("forward")
+	elif "seal" in scrap.tags:
+		text = "Electrics sealed. Floods may still get in."
+	# Parts it replaced that didn't fit in the backpack go on the ground.
+	text += _drop_spill()
 	hud.update_hotbar(shop)
 	hud.say(text, 4.5)
 
@@ -1307,6 +1429,10 @@ func toggle_drive() -> void:
 		dismount()
 		return
 	if player.global_position.distance_to(cart.global_position) > 4.0:
+		return
+	if weather.depth_at(cart.global_position) > Weather.DANGER_DEPTH:
+		hud.flash_warning("The flood is too deep to ride! Leave the cart and walk home.")
+		Sfx.play("error")
 		return
 	if not shop.wheels_on:
 		hud.flash_warning("The cart can't move without its wheels. Hold %s to put them back." % Keys.key_name("wheels"))
@@ -1428,9 +1554,11 @@ func _plan_brownout() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	brownout = Vector2.ZERO
-	if rng.randf() < 0.4:
-		var start := rng.randf_range(19.0, 21.0)
-		brownout = Vector2(start, start + rng.randf_range(0.8, 2.5))
+	if rng.randf() < 0.45:
+		var start := rng.randf_range(18.5, 21.0)
+		# Some are short blinks, some last for hours.
+		var hours := rng.randf_range(2.5, 6.0) if rng.randf() < 0.45 else rng.randf_range(0.4, 1.2)
+		brownout = Vector2(start, start + hours)
 
 
 func _home_yard() -> bool:
@@ -1443,6 +1571,9 @@ func _home_yard() -> bool:
 func curfew() -> void:
 	if _busy:
 		return
+	if shop.no_curfew():
+		_sunrise()
+		return
 	if _home_yard():
 		go_to_sleep()
 		return
@@ -1451,6 +1582,18 @@ func curfew() -> void:
 		_tanod_scene()
 	else:
 		go_to_sleep(true, "street")
+
+
+## You stayed up all night on a fiesta night: straight into a dizzy new day.
+func _sunrise() -> void:
+	_busy = true
+	shop.all_nighter()
+	if shop.is_parade_day():
+		_parade_day()
+		return
+	_new_morning(false)
+	_busy = false
+	hud.say("The sun is up and you never slept. Your head is spinning... it will pass once you sleep.", 7.0)
 
 
 ## A tanod walks up with a flashlight and takes you to the outpost.
@@ -1519,7 +1662,11 @@ func go_to_sleep(passed_out := false, how := "bed") -> void:
 
 
 ## A new day: fresh scrap and shop stock, new weather, and an autosave.
-func _new_morning() -> void:
+func _new_morning(slept := true) -> void:
+	passengers.clear()
+	popups.close()
+	if slept:
+		weather.overnight()
 	_taken.clear()
 	_sold.clear()
 	shop.pile_sack.clear()
@@ -1527,14 +1674,24 @@ func _new_morning() -> void:
 	spawn_scraps()
 	_restock()
 	_plan_brownout()
-	weather.set_plan(Weather.plan(shop.day, shop.seasons, shop.parade_day))
+	weather.set_plan(Weather.plan(shop.day, shop.seasons, shop.parade_day), true)
 	sky.brownout = false
 	_warned_late = false
 	refresh_cart()
 	save_game()
 	_autosave_in = AUTOSAVE_EVERY
+	if _morning_news() != "":
+		get_tree().create_timer(3.5).timeout.connect(func() -> void: hud.say(_morning_news(), 8.0))
+
+
+## Weather warnings and no-curfew fiesta nights.
+func _morning_news() -> String:
+	var lines: PackedStringArray = []
 	if weather.forecast() != "":
-		get_tree().create_timer(3.5).timeout.connect(func() -> void: hud.say(weather.forecast(), 7.0))
+		lines.append(weather.forecast())
+	if shop.no_curfew():
+		lines.append("FIESTA NIGHT: no curfew tonight! Stay out until sunrise if you like, but skip sleep and you'll be dizzy all of tomorrow.")
+	return "\n".join(lines)
 
 
 ## The closest spot on a sidewalk to where you passed out.
@@ -1600,6 +1757,12 @@ func _physics_process(delta: float) -> void:
 	scares.step(delta)
 	_update_voices(delta)
 	_check_pile_sack()
+	_update_flood()
+	if not _busy:
+		passengers.step(delta)
+		if shop.tick_permit(delta):
+			Sfx.play("fanfare", -10.0)
+			hud.say("NOTICE: your trisikad permit is ready. Claim it at the barangay hall window.", 7.0)
 	if shop.leak(delta):
 		hud.flash_warning("Your tire is flat! Mang Dado at the vulcanizing shop can patch it.")
 		refresh_cart()
@@ -1616,6 +1779,10 @@ func _physics_process(delta: float) -> void:
 	_work_on(ctx, delta)
 	_update_ghost()
 	_update_view_model(ctx, delta)
+	_update_dizziness()
+	if popups.is_open() != _popup_was_open:
+		_popup_was_open = popups.is_open()
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _popup_was_open else Input.MOUSE_MODE_CAPTURED
 	hud.set_prompt("" if driving else ctx.get("text", ""), ctx.get("warn", false))
 	_update_hud()
 
@@ -1633,7 +1800,7 @@ func _update_clock(delta: float) -> void:
 		else:
 			hud.say("The power is back!", 3.0)
 	sky.apply(shop.hour)
-	if shop.hour >= Workshop.WARNING_HOUR and not _warned_late:
+	if shop.hour >= Workshop.WARNING_HOUR and not _warned_late and not shop.no_curfew():
 		_warned_late = true
 		hud.say("It's 9 PM! Curfew is at 10. Get home to bed, or you'll pass out on the street.\nIf the tanod catches you, your things will be confiscated!", 8.0)
 		Sfx.play("whistle", -10.0)
@@ -1652,6 +1819,9 @@ func _walk(delta: float) -> void:
 	# Wading through a flood is slow.
 	var depth := weather.depth_at(player.global_position)
 	speed *= lerpf(1.0, 0.5, clampf(depth / Weather.FLOOD_DEPTH, 0.0, 1.0))
+	speed *= lerpf(1.0, 0.7, clampf((depth - Weather.FLOOD_DEPTH) / (Weather.MAX_DEPTH - Weather.FLOOD_DEPTH), 0.0, 1.0))
+	if shop.dizzy:
+		input = input.rotated(sin(Time.get_ticks_msec() / 700.0) * 0.35)
 	var dir := (player.global_basis * Vector3(input.x, 0, input.y)).limit_length(1.0)
 	player.velocity.x = dir.x * speed
 	player.velocity.z = dir.z * speed
@@ -1687,13 +1857,17 @@ func _drive(delta: float) -> void:
 	var load_factor := 180.0 / maxf(stats.total_mass, 180.0)
 	var top: float = TOP_SPEED[shop.wheel_level] * (0.6 + 0.4 * load_factor) * (0.5 + 0.5 * shop.condition / 100.0) * shop.tire_factor()
 	# Flood water drags at the wheels: knee-deep is a crawl.
+	var boost := 1.0
+	if shop.motor_power():
+		boost = 2.2
+		top += 1.5 * shop.tire_factor()
 	var depth := weather.depth_at(cart.global_position)
 	var wade := clampf(depth / Weather.FLOOD_DEPTH, 0.0, 1.0)
 	top *= lerpf(1.0, 0.3, wade)
 	if wade > 0.1 and absf(_cart_speed) > top:
 		_cart_speed = move_toward(_cart_speed, signf(_cart_speed) * top, 4.0 * delta)
 	if throttle > 0.0:
-		_cart_speed += ACCEL * load_factor * throttle * delta * (1.0 - clampf(_cart_speed / top, 0.0, 1.0))
+		_cart_speed += ACCEL * boost * load_factor * throttle * delta * (1.0 - clampf(_cart_speed / top, 0.0, 1.0))
 	elif throttle < 0.0:
 		_cart_speed += (BRAKE if _cart_speed > 0.2 else ACCEL * 0.6) * throttle * delta
 		_cart_speed = maxf(_cart_speed, -2.5)
@@ -1726,14 +1900,17 @@ func _drive(delta: float) -> void:
 func _update_ride_camera(delta: float) -> void:
 	_chase_yaw = lerp_angle(_chase_yaw, cart.rotation.y, 2.5 * delta)
 	var free_look := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	if _driver:
+		(_driver.get_node("Torso/Head") as Node3D).visible = ride_view == 0
+	chase.fov = 82.0 if ride_view == 1 else 70.0
 	if ride_view == 1 and _driver:
-		var eye: Vector3 = (_driver.get_node("Torso") as Node3D).to_global(Vector3(0, 0.72, -0.12))
+		var eye: Vector3 = (_driver.get_node("Torso") as Node3D).to_global(Vector3(0, 0.8, 0.02))
 		chase.global_position = eye
 		if not free_look:
 			_chase_offset = move_toward(_chase_offset, 0.0, 0.8 * delta)
 			_chase_pitch = move_toward(_chase_pitch, 0.0, 0.8 * delta)
 		var look := (-cart.global_basis.z).rotated(Vector3.UP, _chase_offset)
-		look = look.rotated(look.cross(Vector3.UP).normalized(), _chase_pitch - 0.15)
+		look = look.rotated(look.cross(Vector3.UP).normalized(), _chase_pitch - 0.3)
 		chase.look_at(eye + look * 10.0)
 		return
 	if not free_look:
@@ -1760,6 +1937,7 @@ func _crash(speed: float) -> void:
 	_cart_speed = -signf(_cart_speed) * minf(speed * 0.25, 1.5)
 	Sfx.play("crash", 0.0)
 	hud.flash_damage(0.25 + speed * 0.03)
+	passengers.rattle(0.15)
 	hud.say("Crash! Cart condition %d%%" % roundi(shop.condition), 2.5)
 	if speed > 4.0 and randf() < PUNCTURE_RISK[shop.wheel_level]:
 		_puncture(randi() % 4)
@@ -1812,18 +1990,21 @@ func _check_bumps() -> void:
 		for wheel_index in wheels.size():
 			var w := wheels[wheel_index]
 			var d := Vector2(w.x - centre.x, w.z - centre.z)
-			var inside: bool = d.length() < bump.r
+			var inside: bool = d.length() < bump.r * POTHOLE_HIT
 			if bump.kind == "rough":
 				var ext: Vector2 = bump.extent
 				inside = absf(d.x) < ext.x and absf(d.y) < ext.y
 				if inside:
 					on_rough = true
 				continue
-			if not inside or now - _bump_cooldown.get(i, -10.0) < 1.2:
+			# Each tire has its own timer, and only the tire in the hole counts.
+			var hit_key := i * 4 + wheel_index
+			if not inside or now - _bump_cooldown.get(hit_key, -10.0) < 1.2:
 				continue
-			_bump_cooldown[i] = now
+			_bump_cooldown[hit_key] = now
 			var side := signf(cart.to_local(w).x)
 			if bump.kind == "pothole":
+				passengers.rattle()
 				_roll_speed += side * (20.0 + speed * 8.0) * harm
 				_cart_speed *= 0.85
 				shop.damage((1.0 + speed * 0.8) * harm)
@@ -1838,15 +2019,18 @@ func _check_bumps() -> void:
 			else:
 				_roll_speed += side * 6.0
 				Sfx.play("rattle", -6.0)
-			break
 	if on_rough:
+		# Slow over rough road is only noise. Speeding over it wears the cart.
+		var speeding := speed > ROUGH_SAFE_SPEED
 		_rough_time -= get_physics_process_delta_time()
-		_roll_speed += randf_range(-1, 1) * speed * 1.5
-		_cart_speed = move_toward(_cart_speed, 0.0, 0.8 * get_physics_process_delta_time())
+		_roll_speed += randf_range(-1, 1) * speed * (1.5 if speeding else 0.25)
+		if speeding:
+			_cart_speed = move_toward(_cart_speed, 0.0, 0.8 * get_physics_process_delta_time())
 		if _rough_time <= 0.0:
 			_rough_time = 0.18
 			Sfx.play("rattle", -10.0, randf_range(0.8, 1.2))
-			shop.damage(0.05 * speed * harm)
+			if speeding:
+				shop.damage(0.12 * (speed - ROUGH_SAFE_SPEED + 1.0) * harm)
 
 
 func _update_cart_body(delta: float) -> void:
@@ -1913,46 +2097,8 @@ func _move_chain(distance: float) -> void:
 
 ## Bends the rider's arms to the steering wheel and legs to the pedals.
 func _pose_driver() -> void:
-	if _driver == null or not _driver.visible or _crank == null or _steering_spin == null:
-		return
-	var deck_basis := _deck.global_basis
-	var forward := -deck_basis.z
-	var torso: Node3D = _driver.get_node("Torso")
-	torso.rotation.z = -_steer * 0.25
-	for side: float in [-1.0, 1.0]:
-		var tag := "L" if side < 0.0 else "R"
-		# Hands at ten and two on the rim, turning with the wheel.
-		var arm: Node3D = torso.get_node("Arm" + tag)
-		var hand := _steering_spin.to_global(Vector3(side * sin(1.05) * 0.165, cos(1.05) * 0.165, 0.02))
-		var elbow_pole := arm.global_position + deck_basis.x * side * 0.6 + Vector3.DOWN * 0.5 - forward * 0.3
-		_two_bone(arm, arm.get_node("Forearm"), hand, elbow_pole, 0.28, 0.29)
-		# Feet on the pedals; knees up and forward.
-		var leg: Node3D = _driver.get_node("Leg" + tag)
-		var foot := (_crank.get_node("Arm%s/Pedal" % tag) as Node3D).global_position + Vector3.UP * 0.03
-		var knee_pole := leg.global_position + forward * 0.8 + Vector3.UP * 0.7
-		_two_bone(leg, leg.get_node("Shin"), foot, knee_pole, 0.46, 0.46)
-
-
-## Two-bone reach: points `upper` and `lower` (limbs that hang along -Y)
-## so the end of `lower` lands on `target`, bending toward `pole`.
-static func _two_bone(upper: Node3D, lower: Node3D, target: Vector3, pole: Vector3, l1: float, l2: float) -> void:
-	var root := upper.global_position
-	var to := target - root
-	var d := clampf(to.length(), 0.05, l1 + l2 - 0.001)
-	var dir := to.normalized()
-	var a := (l1 * l1 - l2 * l2 + d * d) / (2.0 * d)
-	var h := sqrt(maxf(l1 * l1 - a * a, 0.0))
-	var bend := pole - root
-	bend = (bend - dir * bend.dot(dir)).normalized()
-	var joint := root + dir * a + bend * h
-	upper.global_basis = _limb_basis(joint - root, bend)
-	lower.global_basis = _limb_basis(root + dir * d - joint, bend)
-
-
-static func _limb_basis(along: Vector3, bend: Vector3) -> Basis:
-	var y := -along.normalized()
-	var z := (bend - y * bend.dot(y)).normalized()
-	return Basis(y.cross(z), y, z)
+	if _driver and _driver.visible:
+		MeshKit.pose_driver(_deck, _driver, _crank, _steering_spin, _steer)
 
 
 ## People fall over when the cart hits them; chickens scatter. Also sets
@@ -1981,6 +2127,48 @@ func _update_people() -> void:
 		_murmur_timer = randf_range(5.0, 11.0)
 		if nearest < 7.0:
 			Sfx.play("murmur", lerpf(-16.0, -26.0, nearest / 7.0), randf_range(0.9, 1.1))
+
+
+# --- Flood and dizziness ---
+
+func _update_flood() -> void:
+	var depth := weather.depth_at(cart.global_position)
+	if depth > SOAK_DEPTH and not _soaked:
+		_soaked = true
+		var broke := shop.soak_electrics()
+		if not broke.is_empty():
+			Sfx.play("pop", 0.0, 0.7)
+			hud.flash_warning("Flood water got in! Your %s stopped working. Fiesta Supply can repair it." % " and ".join(broke))
+	elif depth < 0.1:
+		_soaked = false
+	var deep := weather.flood > Weather.DANGER_DEPTH
+	if not deep:
+		_deep_warned = false
+		return
+	if depth > Weather.DANGER_DEPTH and driving:
+		dismount()
+		shop.damage(10.0)
+		_deep_warned = false
+	if not _deep_warned and not driving:
+		_deep_warned = true
+		_guide_on = true
+		var had_passenger := passengers.riding != null
+		passengers.clear()
+		Sfx.play("whistle", -4.0)
+		hud.say("DANGER! The flood is too deep. Leave the cart%s and walk home. Follow the arrow." % (": your passenger is wading home too" if had_passenger else ""), 8.0)
+
+
+## After a night without sleep the world sways and your feet wander.
+func _update_dizziness() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	hud.dizzy = 1.0 if shop.dizzy else 0.0
+	if not shop.dizzy:
+		camera.fov = 75.0
+		return
+	head.rotation.z += sin(t * 1.3) * 0.07
+	camera.fov = 75.0 + sin(t * 2.1) * 6.0
+	if driving:
+		chase.rotate_object_local(Vector3.FORWARD, sin(t * 1.3) * 0.06)
 
 
 # --- Voices ---
@@ -2179,7 +2367,7 @@ func _apply_material(node: Node, mat: Material) -> void:
 
 func _update_hud() -> void:
 	var stats := StatCalculator.calculate(shop.grid, Catalog.SYNERGIES)
-	var h := int(shop.hour)
+	var h := int(shop.hour) % 24
 	var m := floori(fmod(shop.hour, 1.0) * 6.0) * 10
 	var period := "Night" if sky.is_night() else "Evening" if h >= 17 else "Afternoon" if h >= 12 else "Morning"
 	hud.clock.text = "Day %d of %d   %02d:%02d  (%s)" % [shop.day, shop.parade_day, h, m, period]
@@ -2192,6 +2380,14 @@ func _update_hud() -> void:
 	else:
 		goal = "Ready for the parade! Decorate more, or press %s to skip" % Keys.key_name("skip")
 	hud.objective.text = "%s\n%s" % [_countdown_text(), goal]
+	if shop.no_curfew():
+		hud.objective.text += "\nFiesta night: no curfew!"
+	if shop.permit_wait > 0.0:
+		hud.objective.text += "\nPermit processing: %s" % _clock_text(shop.permit_wait)
+	elif shop.permit_ready():
+		hud.objective.text += "\nPermit ready at the barangay hall!"
+	if passengers.riding:
+		hud.objective.text += "\nPassenger aboard: fare PHP %d" % passengers.fare
 	var combos: PackedStringArray = []
 	for synergy in Catalog.SYNERGIES:
 		if synergy.id in stats.active_synergies:
@@ -2217,6 +2413,10 @@ func _update_hud() -> void:
 		wheel_name if shop.wheels_on else "OFF", "   Horn" if shop.horn != &"" else "", tire_text,
 		"\nChassis extended %d/%d" % [shop.chassis_level, Workshop.MAX_CHASSIS] if shop.chassis_level > 0 else "",
 		"\nCombos: " + ", ".join(combos) if combos else ""]
+	if shop.motor != &"":
+		hud.stats.text += "\nE-bike motor: %s" % ("BROKEN" if shop.motor_broken else "solar BROKEN" if shop.solar_broken else "on" if shop.motor_power() else "needs a solar panel")
+	if shop.licensed:
+		hud.stats.text += "\nTrisikad %s" % shop.plate
 	hud.set_condition(shop.condition)
 	var sky_line := ""
 	if weather.flood > 0.03:
@@ -2228,9 +2428,18 @@ func _update_hud() -> void:
 	var me := cart.global_position if driving else player.global_position
 	var to_home := Town.HOUSE - me
 	var facing := cart.rotation.y if driving else player.rotation.y
-	hud.set_home_arrow(_guide_on, wrapf(atan2(to_home.x, -to_home.z) + facing, -PI, PI), Vector2(to_home.x, to_home.z).length())
+	var job := passengers.target()
+	if job != Vector3.INF:
+		# The arrow follows the streets to the passenger or the drop-off.
+		var to_next := passengers.next_point(me) - me
+		hud.set_home_arrow(true, wrapf(atan2(to_next.x, -to_next.z) + facing, -PI, PI), Vector2(job.x - me.x, job.z - me.z).length(),
+			"Drop-off" if passengers.riding else "Passenger")
+	else:
+		hud.set_home_arrow(_guide_on, wrapf(atan2(to_home.x, -to_home.z) + facing, -PI, PI), Vector2(to_home.x, to_home.z).length())
 	var tint: Array = DayNight.map_tint(shop.hour)
 	for map: Hud.TownMap in [hud.minimap, hud.map]:
+		map.route = passengers.route
+		map.job = passengers.target()
 		map.time_tint = tint[0]
 		map.time_name = tint[1]
 		if map.visible:

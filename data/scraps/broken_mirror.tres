@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"broken_mirror"
+display_name = "Broken Side Mirror"
+tags = PackedStringArray("mirror", "metal", "light")
+mass = 1.0
+height_add = 0.4
+com_offset = Vector3(0, 0.18, 0)
+hype = 2
+integrity = 1
+rarity = 0.6
+blurb = "Half the glass is gone. Better than nothing."

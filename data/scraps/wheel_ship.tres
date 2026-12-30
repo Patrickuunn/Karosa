@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"wheel_ship"
+display_name = "Wooden Ship Wheel"
+tags = PackedStringArray("upgrade", "steering")
+mass = 0.0
+rarity = 0.0
+blurb = "Wooden spokes and handles, like a bangka captain."
+shop = &"wheels"
+price = 220
