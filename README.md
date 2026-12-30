@@ -28,7 +28,7 @@ Your cart has 15 decoration spots plus 7 wall and roof spots: drill plywood, yer
 - **Repair stall** at your yard fence: from 8 AM to 6 PM neighbours queue on the sidewalk with broken chairs and fans. Hold E at the stall to fix the one in front.
 - **Night market** on the east road out of town: on fiesta nights (no curfew) it opens at 6 PM. Sell things you found, sawed and painted at your table (6 a night).
 
-**Storage shelf (estante):** inside your house by the left wall. Hold nothing special, just press E: put spare parts from your backpack on it and take them back later. It starts with 6 slots; pay PHP 150, 300 and 500 for 10, 15 and 20.
+**Storage shelf (estante):** inside your house by the left wall. Press E at it to put spare parts from your backpack on it and take them back later. It starts with 6 slots; pay PHP 150, 300 and 500 for 10, 15 and 20.
 
 **Horns:** the torotot (PHP 25, always at Fiesta Supply) works on its own. The electric horn and the old jeepney horn need a **Karosa Battery** (PHP 180, Fiesta Supply) fitted to the cart.
 
