@@ -6,7 +6,7 @@
 script = ExtResource("1_wuroj")
 id = &"capiz_window"
 display_name = "Capiz Window Panel"
-tags = PackedStringArray("lamp", "light")
+tags = PackedStringArray("lamp", "light", "panel")
 height_add = 1.1
 com_offset = Vector3(0, 0.44, 0)
 hype = 16

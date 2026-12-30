@@ -6,7 +6,7 @@
 script = ExtResource("1_d3ssv")
 id = &"rusty_yero"
 display_name = "Rusty Yero Sheet"
-tags = PackedStringArray("metal")
+tags = PackedStringArray("metal", "panel")
 mass = 9.0
 height_add = 1.2
 com_offset = Vector3(0, 0.48, 0)

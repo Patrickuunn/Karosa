@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"galvanized_yero"
+display_name = "Yero Roofing Sheet"
+tags = PackedStringArray("metal", "panel")
+mass = 8.0
+height_add = 1.2
+com_offset = Vector3(0, 0.48, 0)
+hype = 6
+integrity = 12
+rarity = 0.0
+blurb = "A clean corrugated roof sheet. Makes a strong wall or roof for your cart."
+shop = &"junk"
+price = 40

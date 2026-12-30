@@ -20,10 +20,16 @@ static func calculate(grid: SlotGrid, synergies: Array[SynergyDef] = []) -> Buil
 			continue
 		var scrap: ScrapDef = placed["scrap"]
 		var pos := slot.local_pos + scrap.com_offset
+		var top := slot.local_pos.y + scrap.height_add
+		if slot.socket == SlotDef.Socket.PANEL:
+			# Walls and roofs are cut to fit the cart, whatever the piece was.
+			var rise := panel_rise(slot)
+			pos = slot.local_pos + Vector3(0, rise / 2.0, 0)
+			top = slot.local_pos.y + rise
 		scraps.append(scrap)
 		weighted += pos * scrap.mass
 		stats.total_mass += scrap.mass
-		stats.height = maxf(stats.height, slot.local_pos.y + scrap.height_add)
+		stats.height = maxf(stats.height, top)
 		stats.integrity += scrap.integrity
 		hype += scrap.hype * HYPE_MULTIPLIER[placed["state"]]
 
@@ -43,6 +49,13 @@ static func calculate(grid: SlotGrid, synergies: Array[SynergyDef] = []) -> Buil
 		chassis.half_extents.y - absf(stats.com.z))
 	stats.tip_angle_deg = rad_to_deg(atan2(maxf(margin, 0.0), maxf(stats.com.y, 0.001)))
 	return stats
+
+
+## How tall a wall or roof panel stands above its socket.
+static func panel_rise(slot: SlotDef) -> float:
+	if slot.local_pos.y > 1.5:
+		return 0.05
+	return 0.6 if slot.local_pos.z < -1.5 else 0.9
 
 
 static func _count_matching(scraps: Array[ScrapDef], tags: PackedStringArray) -> int:

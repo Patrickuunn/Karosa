@@ -6,7 +6,7 @@
 script = ExtResource("1_5o2tg")
 id = &"old_door"
 display_name = "Old Wooden Door"
-tags = PackedStringArray("wood", "heavy")
+tags = PackedStringArray("wood", "heavy", "panel")
 mass = 14.0
 height_add = 1.4
 com_offset = Vector3(0, 0.56, 0)

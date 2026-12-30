@@ -8,6 +8,8 @@ var _failures := 0
 
 
 func _init() -> void:
+	SaveGame.path = "user://test_world_save.json"
+	SaveGame.erase()
 	RunState.reset()
 	Settings.load_once()
 	Keys.reset()
@@ -17,7 +19,8 @@ func _init() -> void:
 	for button: Button in current_scene.find_children("*", "Button", true, false):
 		labels[button.text.get_slice(" ", 0)] = button
 	_check(labels.Multiplayer.disabled and labels.Soapbox.disabled, "menu: multiplayer and derby are locked")
-	labels.Singleplayer.pressed.emit()
+	_check(not labels.has("Continue"), "no Continue button without a save")
+	labels.New.pressed.emit()
 	await _frames(3)
 	var new_game: Control = current_scene.find_child("NewGame", true, false)
 	_check(new_game.visible, "singleplayer asks for the deadline")
@@ -91,6 +94,13 @@ func _init() -> void:
 	await _frames(70)
 	_send(KEY_A, true)
 	await _frames(70)
+	_check(world._driver.visible, "you can see yourself sitting in the cart")
+	_check(world._steering_spin.rotation.z > 0.3, "the steering wheel turns left with the front wheels (%.2f)" % world._steering_spin.rotation.z)
+	_check(absf(world._crank.rotation.x) > 1.0, "the pedals turn while rolling")
+	var hand: Vector3 = world._driver.get_node("Torso/ArmL/Forearm").to_global(Vector3(0, -0.27, 0))
+	var rim: Vector3 = world._steering_spin.global_position
+	_check(hand.distance_to(rim) < 0.3, "the left hand is on the steering wheel (%.2f m)" % hand.distance_to(rim))
+	var crank_before: float = world._crank.rotation.x
 	_send(KEY_W, false)
 	_send(KEY_A, false)
 	_check(world.cart.global_position.distance_to(start) > 4.0, "drives the cart")
@@ -109,6 +119,27 @@ func _init() -> void:
 	_check(world.player.global_position.distance_to(world.cart.global_position) < 4.5, "player is beside the cart")
 	await _look_at(world, world.cart.to_global(Vector3(0, 1.0, 0)), Vector3(-2.8, 0, 0), world.cart.global_position)
 	_check(world.aim.get("kind") == "cart" and world.context().has("text"), "can interact again after dismounting")
+	_check(not world._driver.visible, "the rider is hidden once you get off")
+	_check(crank_before != 0.0, "pedals moved during the ride")
+	# Unscrew a part: it comes back into the backpack with its name showing.
+	var front_slot := shop.grid.find_slot(&"front")
+	await _look_at(world, world.cart.to_global(MeshKit.aim_point(front_slot, true)), world.cart.global_basis * Vector3(0, 0, -3.6), world.cart.global_position)
+	var front_name: String = shop.grid.placement(&"front").scrap.display_name
+	await _hold(KEY_R, int(world.UNSCREW_TIME * 60) + 10)
+	await _frames(2)
+	var slot_texts: PackedStringArray = []
+	for label: Label in world.hud.hotbar.find_children("*", "Label", true, false):
+		slot_texts.append(label.text)
+	_check(shop.held().get("scrap") != null and front_name in "\n".join(slot_texts), "an unscrewed part shows in the backpack (%s)" % front_name)
+	_check(world._view_item != null, "and you hold it in your hand")
+	_tap(KEY_B)
+	await _frames(3)
+	_check(shop.bare_hands() and shop.backpack.size() == 1 and world._view_item == null, "B puts it away: bare hands, item still in the backpack")
+	_tap(KEY_1)
+	await _frames(3)
+	await _look_at(world, world.cart.to_global(MeshKit.aim_point(front_slot, true)), world.cart.global_basis * Vector3(0, 0, -3.6), world.cart.global_position)
+	await _hold(KEY_E, int(world.DRILL_TIME * 60) + 10)
+	_check(shop.part_count() == 3, "drilled it back on")
 
 	# Potholes hurt the cart.
 	var hole: Dictionary = {}
@@ -137,6 +168,59 @@ func _init() -> void:
 	await _frames(10)
 	_check(not world.driving and world.player.is_on_floor(), "dismount on the street")
 
+	# No horn until you fit one.
+	_check(shop.horn == &"", "the cart starts with no horn")
+	# Mang Dado vulcanizes a puncture, then refuses to over-inflate.
+	shop.puncture(0)
+	shop.tires[0] = 0.0
+	shop.money = 200
+	world.cart.global_position = Town.VULCANIZER + Vector3(4.0, 0, 3.0)
+	await _look_at(world, Town.VULCANIZER + Vector3(0, 0.9, 0), Vector3(0, 0, 2.0))
+	_check(world.aim.get("kind") == "vulcanize", "aims at the vulcanizador")
+	_tap(KEY_E)
+	await _frames(3)
+	_check(shop.punctures() == 0 and shop.tire_psi(0) == shop.rated_psi() and shop.money == 200 - Workshop.PATCH_COST, "vulcanized the flat for PHP %d" % Workshop.PATCH_COST)
+	var paid := shop.money
+	shop.tires = [1.0, 1.0, 1.0, 1.0]
+	_tap(KEY_E)
+	await _frames(3)
+	_check(shop.money == paid and shop.tires.all(func(t: float) -> bool: return t <= 1.0) and "burst" in world.hud.prompt.text, "full tires: no charge, no extra air")
+	# A flood slows you down and sinks the cart to half a wheel.
+	world.weather.flood = Weather.FLOOD_DEPTH
+	world.player.global_position = Vector3(0, 0.05, 30)
+	world.player.rotation.y = 0.0
+	await _frames(5)
+	_check(world.weather.get_node("FloodWater").visible, "flood water covers the streets")
+	var z0: float = world.player.global_position.z
+	await _hold(KEY_W, 60)
+	var wading: float = z0 - world.player.global_position.z
+	world.weather.flood = 0.0
+	world.player.global_position = Vector3(0, 0.05, 30)
+	await _frames(3)
+	await _hold(KEY_W, 60)
+	_check(wading < (30.0 - world.player.global_position.z) * 0.7, "wading through the flood is slower (%.1f m vs %.1f m)" % [wading, 30.0 - world.player.global_position.z])
+	# A storm: rain falls, the sky goes grey, and the streets start to flood.
+	world.weather.set_plan({"kind": Weather.Kind.STORM, "start": shop.hour - 1.0, "end": shop.hour + 3.0})
+	world.weather.rain = 1.0
+	await _frames(30)
+	_check(world.weather._heavy_drops.emitting and world.sky.overcast > 0.8, "storm: heavy rain and a grey sky")
+	world.weather.step(0.1, shop.hour, 0.6)
+	_check(world.weather.flood > 0.1, "storm water starts flooding the streets (%.2f m)" % world.weather.flood)
+	world.weather.set_plan({"kind": Weather.Kind.CLEAR})
+	world.weather.stop_sounds()
+	# Saving keeps where you are.
+	world.player.global_position = Vector3(-30, 0.15, 5.5)
+	await _frames(2)
+	_check(world.save_game() and SaveGame.exists(), "the game saves")
+	var saved_money := shop.money
+	var saved_parts := shop.part_count()
+	RunState.workshop = null
+	_check(RunState.load_saved() and RunState.workshop.money == saved_money and RunState.workshop.part_count() == saved_parts, "the save loads back")
+	_check(absf(float(RunState.world_state.player[0]) + 30.0) < 0.1, "the save remembers where you were")
+	RunState.world_state = {}
+	shop = RunState.workshop
+	world.shop = shop
+
 	# Unstuck from inside a wall.
 	world.player.global_position = Town.HOUSE + Vector3(0, 0.02, 3.4)
 	await _frames(2)
@@ -161,13 +245,17 @@ func _init() -> void:
 	_tap(KEY_E)
 	await _frames(3)
 	_check(shop.money == cash + 28 and shop.sack.is_empty(), "sold 2 kg of bakal for PHP 28")
-	var mirror: Dictionary = junk.items.filter(func(i: Dictionary) -> bool: return i.scrap.id == &"jeep_mirrors")[0]
-	await _look_at(world, mirror.pos + Vector3(0, 0.45, 0), facing * 1.8)
+	var cheapest: Dictionary = junk.items[0]
+	for i: Dictionary in junk.items:
+		if i.scrap.price < cheapest.scrap.price:
+			cheapest = i
+	shop.money = maxi(shop.money, cheapest.scrap.price)
+	await _look_at(world, cheapest.pos + Vector3(0, 0.45, 0), facing * 1.8)
 	_check(world.aim.get("kind") == "buy", "aims at an item on the rack")
 	cash = shop.money
 	_tap(KEY_E)
 	await _frames(3)
-	_check(shop.money == cash - 30 and shop.held().scrap.id == &"jeep_mirrors", "bought jeepney mirrors for PHP 30")
+	_check(shop.money == cash - cheapest.scrap.price and shop.held().scrap == cheapest.scrap, "bought %s for PHP %d" % [cheapest.scrap.display_name, cheapest.scrap.price])
 
 	# Flashlight, brownout and the arrow home.
 	_tap(KEY_T)

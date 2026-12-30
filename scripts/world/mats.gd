@@ -155,10 +155,13 @@ static func _asphalt(img: Image, rng: RandomNumberGenerator) -> void:
 
 static func _tiles(img: Image, rng: RandomNumberGenerator, face: Color, mortar: Color, w: int, h: int, offset: bool) -> void:
 	for y in SIZE:
+		@warning_ignore("integer_division")
 		var row := y / h
 		for x in SIZE:
+			@warning_ignore("integer_division")
 			var shifted := x + (w / 2 if offset and row % 2 else 0)
 			var on_line := y % h == 0 or shifted % w == 0
+			@warning_ignore("integer_division")
 			var shade := float(hash(Vector2i(shifted / w, row)) % 7) * 0.012
 			var c := _jitter(face.darkened(shade), rng, 0.025)
 			img.set_pixel(x, y, _jitter(mortar, rng, 0.02) if on_line else c)
@@ -178,6 +181,7 @@ static func _plaster(img: Image, rng: RandomNumberGenerator) -> void:
 
 static func _wood(img: Image, rng: RandomNumberGenerator) -> void:
 	for y in SIZE:
+		@warning_ignore("integer_division")
 		var plank := y / 8
 		var tone := Color(0.56, 0.38, 0.22).darkened(float(hash(plank) % 5) * 0.04)
 		for x in SIZE:
@@ -193,6 +197,7 @@ static func _bamboo(img: Image, rng: RandomNumberGenerator) -> void:
 		var pole := x % 8
 		var edge := pole == 0 or pole == 7
 		for y in SIZE:
+			@warning_ignore("integer_division")
 			var node := (y + (x / 8) * 7) % 22 < 2
 			var c := Color(0.78, 0.68, 0.38)
 			if edge:
@@ -207,6 +212,7 @@ static func _bamboo(img: Image, rng: RandomNumberGenerator) -> void:
 static func _nipa(img: Image, rng: RandomNumberGenerator) -> void:
 	for y in SIZE:
 		for x in SIZE:
+			@warning_ignore("integer_division")
 			var strand := (x + y / 2) % 3 == 0
 			var row_shadow := y % 8 < 2
 			var c := Color(0.64, 0.52, 0.32)
@@ -257,6 +263,7 @@ static func _bark(img: Image, rng: RandomNumberGenerator) -> void:
 static func _stripes_rice(img: Image, rng: RandomNumberGenerator) -> void:
 	for y in SIZE:
 		for x in SIZE:
+			@warning_ignore("integer_division")
 			var row := (y / 4) % 2 == 0
 			var c := Color(0.5, 0.68, 0.25) if row else Color(0.42, 0.6, 0.22)
 			if rng.randf() < 0.15:

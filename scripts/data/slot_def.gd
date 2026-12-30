@@ -2,7 +2,9 @@ class_name SlotDef
 extends Resource
 ## One fixed socket on a chassis. Units are meters and kilograms.
 
-enum Socket { FRONT, ROOF, SIDE_L, SIDE_R, TAIL, DECK }
+## PANEL sockets take a flat wall or roof piece (plywood, yero, karton...)
+## that is drawn to fit the cart, instead of the item's own model.
+enum Socket { FRONT, ROOF, SIDE_L, SIDE_R, TAIL, DECK, PANEL }
 
 @export var id: StringName
 @export var socket: Socket = Socket.DECK
@@ -10,3 +12,5 @@ enum Socket { FRONT, ROOF, SIDE_L, SIDE_R, TAIL, DECK }
 ## A scrap needs at least one of these tags. Empty accepts any scrap.
 @export var accepts_tags := PackedStringArray()
 @export var max_mass := 50.0
+## Parts here are shrunk to this size so they clear the driver's seat.
+@export var fit_scale := 1.0

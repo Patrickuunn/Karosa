@@ -38,9 +38,9 @@ func _slider(box: VBoxContainer, title: String, low: float, high: float, value: 
 	slider.step = 0.05
 	slider.value = value
 	slider.custom_minimum_size.x = 360
-	var show := func(v: float) -> void: label.text = "%s: %d%%" % [title, roundi(v * 100.0)]
-	show.call(value)
+	var show_value := func(v: float) -> void: label.text = "%s: %d%%" % [title, roundi(v * 100.0)]
+	show_value.call(value)
 	slider.value_changed.connect(func(v: float) -> void:
 		on_change.call(v)
-		show.call(v))
+		show_value.call(v))
 	box.add_child(slider)

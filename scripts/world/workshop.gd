@@ -23,14 +23,39 @@ const PRIZE_PER_POINT := 10
 const SACK_CAPACITY := 20.0
 ## Flashlight battery drains this much per real second while on.
 const BATTERY_DRAIN := 0.55
+## The chassis can be widened and lengthened twice (wheels off), and no
+## more, so the cart still fits the streets.
+const MAX_CHASSIS := 2
+const CHASSIS_COST := [80, 150]
+## Right tire pressure for each wheel set: bicycle, tricycle, motorcycle, car.
+const RATED_PSI := [40, 35, 30, 32]
+## Vulcanizing shop prices.
+const PATCH_COST := 40
+const AIR_COST := 5
+## Below this share of the right pressure a tire counts as flat.
+const FLAT_AT := 0.35
+## Order of the four tires.
+const TIRE_NAMES := ["front left", "front right", "rear left", "rear right"]
 
 var grid: SlotGrid
 ## Each item is { "scrap": ScrapDef, "state": SlotGrid.State, "tint": Color }.
 var backpack: Array[Dictionary] = []
+## Index of the item in your hand, or -1 for bare hands.
 var selected := 0
 var wheels_on := true
-## 0 = bicycle wheels, 1 = tricycle wheels.
+## 0 = bicycle, 1 = tricycle, 2 = motorcycle, 3 = car (see Catalog).
 var wheel_level := 0
+## Id of the fitted rims, or "" for the ones the wheels came with.
+var rims: StringName = &""
+## Id of the fitted horn, or "" for none (Space does nothing).
+var horn: StringName = &""
+## Times the chassis was extended (0 to MAX_CHASSIS).
+var chassis_level := 0
+## Air in each tire as a share of the right pressure (1.0 = exactly right).
+var tires: Array[float] = [1.0, 1.0, 1.0, 1.0]
+var punctured: Array[bool] = [false, false, false, false]
+## Old wheels and rims that came off but didn't fit in the backpack.
+var spill: Array[Dictionary] = []
 ## The float body shell encloses the cart like a real festival float.
 var covered := false
 ## Cart condition, 0 to 100. Potholes and crashes wear it down.
@@ -55,7 +80,11 @@ func _init(slot_grid: SlotGrid, days := DEFAULT_DAYS) -> void:
 # --- Backpack ---
 
 func held() -> Dictionary:
-	return backpack[selected] if selected < backpack.size() else {}
+	return backpack[selected] if selected >= 0 and selected < backpack.size() else {}
+
+
+func bare_hands() -> bool:
+	return held().is_empty()
 
 
 func is_full() -> bool:
@@ -78,8 +107,9 @@ func drop_held() -> Dictionary:
 	return item
 
 
+## Index -1 puts the item away (bare hands); it stays in the backpack.
 func select(index: int) -> void:
-	if index >= 0 and index < backpack.size():
+	if index == -1 or (index >= 0 and index < backpack.size()):
 		selected = index
 
 
@@ -101,15 +131,15 @@ func sack_weight() -> float:
 
 
 ## What one recyclable is worth: kilos x price per kilo x condition.
-static func recyclable_value(scrap: ScrapDef, kg: float, condition: float) -> float:
-	return kg * scrap.sell_value * condition
+static func recyclable_value(scrap: ScrapDef, kg: float, quality: float) -> float:
+	return kg * scrap.sell_value * quality
 
 
 ## Puts a recyclable in the sako. Returns false if it would be too heavy.
-func add_to_sack(scrap: ScrapDef, kg: float, condition := 1.0) -> bool:
+func add_to_sack(scrap: ScrapDef, kg: float, quality := 1.0) -> bool:
 	if sack_weight() + kg > SACK_CAPACITY:
 		return false
-	sack.append({"scrap": scrap, "kg": kg, "condition": condition})
+	sack.append({"scrap": scrap, "kg": kg, "condition": quality})
 	return true
 
 
@@ -141,7 +171,8 @@ func sell_recyclables() -> int:
 	var earned := recyclables_value()
 	sack.clear()
 	backpack = backpack.filter(func(item: Dictionary) -> bool: return not is_recyclable(item))
-	selected = maxi(mini(selected, backpack.size() - 1), 0)
+	if selected >= 0:
+		selected = maxi(mini(selected, backpack.size() - 1), 0)
 	money += earned
 	return earned
 
@@ -171,6 +202,10 @@ func use_flashlight(delta: float) -> bool:
 func buy_problem(scrap: ScrapDef) -> String:
 	if scrap == Catalog.SHELL_UPGRADE and (covered or backpack.any(func(item: Dictionary) -> bool: return item.scrap == scrap)):
 		return "You already have a body shell."
+	if (scrap.id == horn or scrap.id == rims) and scrap.id != &"":
+		return "That's already on your cart."
+	if Catalog.wheel_level_of(scrap) == wheel_level:
+		return "Your cart already runs on %s wheels." % Catalog.WHEEL_NAMES[wheel_level]
 	if is_full() and scrap != Catalog.BATTERY:
 		return "Backpack full! Make room first."
 	if money < scrap.price:
@@ -261,6 +296,8 @@ func placement_problem(slot: SlotDef) -> String:
 	if item.scrap.mass > slot.max_mass:
 		return "Too heavy here (%.0f kg, max %.0f kg)." % [item.scrap.mass, slot.max_mass]
 	if not grid.can_place(slot.id, item.scrap):
+		if slot.socket == SlotDef.Socket.PANEL:
+			return "Walls and roofs need a flat piece: plywood, yero, sawali, cardboard, a door or tarpaulin."
 		return "Only light items can go up top."
 	return ""
 
@@ -285,22 +322,194 @@ func detach(slot_id: StringName) -> bool:
 	return true
 
 
-## Fits the held upgrade (tricycle wheels or the body shell).
+## Why the held upgrade can't be fitted, or "" if it can.
+func upgrade_problem(item: Dictionary) -> String:
+	if not is_upgrade(item):
+		return ""
+	var scrap: ScrapDef = item.scrap
+	if scrap == Catalog.SHELL_UPGRADE:
+		return "The body shell is already on." if covered else ""
+	if "horn" in scrap.tags:
+		return "That horn is already fitted." if horn == scrap.id else ""
+	var wheel := Catalog.wheel_level_of(scrap)
+	if wheel >= 0:
+		return "Your cart already runs on %s wheels." % Catalog.WHEEL_NAMES[wheel] if wheel == wheel_level else ""
+	var rim := Catalog.rim_level_of(scrap)
+	if rim >= 0:
+		if rim != wheel_level:
+			return "These rims only fit %s wheels. Fit %s wheels first." % [Catalog.WHEEL_NAMES[rim], Catalog.WHEEL_NAMES[rim]]
+		if not wheels_on:
+			return "Put the wheels back on first."
+		return "Those rims are already fitted." if rims == scrap.id else ""
+	return ""
+
+
+## Fits the held upgrade: wheels, rims, a horn or the body shell. Parts it
+## replaces go back in the backpack (or into `spill` if there's no room).
 func fit_upgrade() -> bool:
 	var item := held()
-	if not is_upgrade(item):
+	if not is_upgrade(item) or upgrade_problem(item) != "":
 		return false
-	if item.scrap == Catalog.SHELL_UPGRADE:
-		if covered:
-			return false
-		covered = true
-	else:
-		if wheel_level > 0:
-			return false
-		wheel_level = 1
-		wheels_on = true
+	var scrap: ScrapDef = item.scrap
 	drop_held()
+	if scrap == Catalog.SHELL_UPGRADE:
+		covered = true
+	elif "horn" in scrap.tags:
+		_give_back(horn)
+		horn = scrap.id
+	elif Catalog.wheel_level_of(scrap) >= 0:
+		_give_back(rims)
+		rims = &""
+		_give_back(_wheel_id(wheel_level))
+		wheel_level = Catalog.wheel_level_of(scrap)
+		wheels_on = true
+		# New tires come at the right pressure.
+		tires = [1.0, 1.0, 1.0, 1.0]
+		punctured = [false, false, false, false]
+	else:
+		_give_back(rims)
+		rims = scrap.id
 	return true
+
+
+static func _wheel_id(level: int) -> StringName:
+	for id: StringName in Catalog.WHEEL_LEVELS:
+		if Catalog.WHEEL_LEVELS[id] == level:
+			return id
+	return &""
+
+
+func _give_back(id: StringName) -> void:
+	var scrap := Catalog.find(id) if id != &"" else null
+	if scrap == null:
+		return
+	if is_full():
+		spill.append({"scrap": scrap, "state": SlotGrid.State.TRIMMED, "tint": Color.WHITE})
+	else:
+		backpack.append({"scrap": scrap, "state": SlotGrid.State.TRIMMED, "tint": Color.WHITE})
+
+
+# --- Chassis size ---
+
+## Why the chassis can't be extended right now, or "" if it can.
+func extend_problem() -> String:
+	if chassis_level >= MAX_CHASSIS:
+		return "The chassis is as big as it goes. Any wider and it won't fit the streets."
+	if wheels_on:
+		return "Take the wheels off (hold %s) to extend the chassis." % Keys.key_name("wheels")
+	if money < chassis_cost():
+		return "Extending the chassis costs PHP %d for wood and bolts. You have PHP %d." % [chassis_cost(), money]
+	return ""
+
+
+func chassis_cost() -> int:
+	return CHASSIS_COST[mini(chassis_level, MAX_CHASSIS - 1)]
+
+
+func extend_chassis() -> bool:
+	if extend_problem() != "":
+		return false
+	money -= chassis_cost()
+	chassis_level += 1
+	return true
+
+
+# --- Tires ---
+
+func rated_psi() -> int:
+	return RATED_PSI[wheel_level]
+
+
+func tire_psi(i: int) -> int:
+	return roundi(tires[i] * rated_psi())
+
+
+func is_flat(i: int) -> bool:
+	return tires[i] < FLAT_AT
+
+
+func punctures() -> int:
+	return punctured.count(true)
+
+
+## Tires that are low but not punctured.
+func low_tires() -> int:
+	var n := 0
+	for i in 4:
+		if not punctured[i] and tires[i] < 0.97:
+			n += 1
+	return n
+
+
+func patch_cost() -> int:
+	return punctures() * PATCH_COST
+
+
+func air_cost() -> int:
+	return low_tires() * AIR_COST
+
+
+## Patches every puncture and fills those tires. Returns pesos spent, or -1
+## if you can't pay.
+func patch_tires() -> int:
+	var cost := patch_cost()
+	if cost <= 0 or money < cost:
+		return -1
+	money -= cost
+	for i in 4:
+		if punctured[i]:
+			punctured[i] = false
+			tires[i] = 1.0
+	return cost
+
+
+## Pumps every low tire to exactly the right pressure, never more: too much
+## air and a tire can burst. Returns pesos spent, or -1 if you can't pay.
+func inflate_tires() -> int:
+	var cost := air_cost()
+	if cost <= 0 or money < cost:
+		return -1
+	money -= cost
+	for i in 4:
+		if not punctured[i]:
+			tires[i] = 1.0
+	return cost
+
+
+func puncture(i: int) -> bool:
+	if punctured[i]:
+		return false
+	punctured[i] = true
+	return true
+
+
+## Air escapes from punctured tires. Returns true if a tire just went flat.
+func leak(delta: float) -> bool:
+	var went_flat := false
+	for i in 4:
+		if punctured[i] and tires[i] > 0.0:
+			var was_flat := is_flat(i)
+			tires[i] = maxf(tires[i] - 0.06 * delta, 0.0)
+			went_flat = went_flat or (is_flat(i) and not was_flat)
+	return went_flat
+
+
+## How well the tires roll: 1.0 when all are at the right pressure.
+func tire_factor() -> float:
+	var total := 0.0
+	for p in tires:
+		total += lerpf(0.45, 1.0, clampf(p, 0.0, 1.0))
+	return total / 4.0
+
+
+## Positive when the left side is softer, so the cart drifts left.
+func tire_pull() -> float:
+	return ((tires[1] + tires[3]) - (tires[0] + tires[2])) / 2.0
+
+
+## Everything the cart model needs besides the grid.
+func cart_look() -> Dictionary:
+	return {"size": chassis_level, "rims": rims, "tires": tires.duplicate(), "horn": horn != &""}
 
 
 func part_count() -> int:
@@ -346,6 +555,11 @@ func advance(delta: float) -> bool:
 func sleep(passed_out := false) -> void:
 	day = mini(day + 1, parade_day)
 	hour = LATE_WAKE_HOUR if passed_out else WAKE_HOUR
+	# Tires lose a little air overnight, like real ones.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([day, seasons, 31])
+	for i in 4:
+		tires[i] = maxf(tires[i] - rng.randf_range(0.03, 0.08), 0.0)
 
 
 func skip_to_parade() -> bool:
@@ -361,3 +575,72 @@ func new_season() -> void:
 	day = 1
 	hour = WAKE_HOUR
 	seasons += 1
+
+
+# --- Saving ---
+
+static func _item_to_dict(item: Dictionary) -> Dictionary:
+	return {"id": String(item.scrap.id), "state": int(item.get("state", 0)), "tint": item.get("tint", Color.WHITE).to_html()}
+
+
+static func _item_from_dict(d: Dictionary) -> Dictionary:
+	var scrap := Catalog.find(StringName(d.get("id", "")))
+	if scrap == null:
+		return {}
+	return {"scrap": scrap, "state": clampi(int(d.get("state", 0)), 0, 2), "tint": Color.html(d.get("tint", "ffffffff"))}
+
+
+func to_dict() -> Dictionary:
+	var placed := {}
+	for slot in grid.chassis.slots:
+		var p := grid.placement(slot.id)
+		if not p.is_empty():
+			placed[String(slot.id)] = _item_to_dict(p)
+	return {
+		"money": money, "parade_day": parade_day, "day": day, "hour": hour, "seasons": seasons, "best_place": best_place,
+		"wheels_on": wheels_on, "wheel_level": wheel_level, "rims": String(rims), "horn": String(horn), "covered": covered,
+		"chassis_level": chassis_level, "condition": condition, "tires": Array(tires), "punctured": Array(punctured),
+		"flashlight_charge": flashlight_charge, "batteries": batteries, "selected": selected,
+		"backpack": backpack.map(_item_to_dict), "placed": placed,
+		"sack": sack.map(func(item: Dictionary) -> Dictionary: return {"id": String(item.scrap.id), "kg": item.kg, "condition": item.condition}),
+	}
+
+
+static func from_dict(d: Dictionary, chassis: ChassisDef) -> Workshop:
+	var shop := Workshop.new(SlotGrid.new(chassis), int(d.get("parade_day", DEFAULT_DAYS)))
+	shop.money = int(d.get("money", START_MONEY))
+	shop.day = clampi(int(d.get("day", 1)), 1, shop.parade_day)
+	shop.hour = clampf(float(d.get("hour", WAKE_HOUR)), WAKE_HOUR, CURFEW_HOUR - 0.05)
+	shop.seasons = int(d.get("seasons", 0))
+	shop.best_place = int(d.get("best_place", 0))
+	shop.wheels_on = bool(d.get("wheels_on", true))
+	shop.wheel_level = clampi(int(d.get("wheel_level", 0)), 0, 3)
+	shop.rims = StringName(d.get("rims", ""))
+	shop.horn = StringName(d.get("horn", ""))
+	shop.covered = bool(d.get("covered", false))
+	shop.chassis_level = clampi(int(d.get("chassis_level", 0)), 0, MAX_CHASSIS)
+	shop.condition = clampf(float(d.get("condition", 100.0)), 0.0, 100.0)
+	var saved_tires: Array = d.get("tires", [])
+	var saved_holes: Array = d.get("punctured", [])
+	for i in 4:
+		if i < saved_tires.size():
+			shop.tires[i] = clampf(float(saved_tires[i]), 0.0, 1.0)
+		if i < saved_holes.size():
+			shop.punctured[i] = bool(saved_holes[i])
+	shop.flashlight_charge = clampf(float(d.get("flashlight_charge", 100.0)), 0.0, 100.0)
+	shop.batteries = maxi(int(d.get("batteries", 1)), 0)
+	for entry: Dictionary in d.get("backpack", []):
+		var item := _item_from_dict(entry)
+		if not item.is_empty() and not shop.is_full():
+			shop.backpack.append(item)
+	shop.selected = clampi(int(d.get("selected", 0)), -1, shop.backpack.size() - 1)
+	var placed: Dictionary = d.get("placed", {})
+	for slot_id: String in placed:
+		var item := _item_from_dict(placed[slot_id])
+		if not item.is_empty():
+			shop.grid.place(StringName(slot_id), item.scrap, item.state, item.tint)
+	for entry: Dictionary in d.get("sack", []):
+		var scrap := Catalog.find(StringName(entry.get("id", "")))
+		if scrap:
+			shop.add_to_sack(scrap, float(entry.get("kg", 0.0)), float(entry.get("condition", 1.0)))
+	return shop

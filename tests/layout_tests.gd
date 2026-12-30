@@ -53,12 +53,14 @@ func _init() -> void:
 	_check(town.recycle_spots.size() >= 250, "lots of places for bottles and cans (%d)" % town.recycle_spots.size())
 	_check(not town.b.is_blocked(Vector2(Town.TANOD_WAKE.x, Town.TANOD_WAKE.z), 0.3), "the tanod outpost wake-up spot is clear")
 	_check(Town.surface_height(Vector2(Town.CART_HOME.x, Town.CART_HOME.z)) > 0.05 and Town.surface_height(Vector2(0, 50)) == 0.0, "ground heights for pads, sidewalks and roads")
-	_check(town.shops.size() == 3, "junk shop, supply store and flower shop")
+	_check(town.shops.size() == 4 and town.shops.any(func(e: Dictionary) -> bool: return e.kind == "wheels"), "junk shop, supply store, flower shop and tire shop")
+	_check(town.shops.all(func(e: Dictionary) -> bool: return e.spots.size() >= Catalog.SHOP_SLOTS[e.kind]), "every shop has room for its daily stock")
+	_check(town.pole_bases.size() > 20, "utility poles recorded for tying up banderitas (%d)" % town.pole_bases.size())
 	for entry: Dictionary in town.shops:
 		var facing := Vector3(-sin(entry.keeper_yaw), 0, -cos(entry.keeper_yaw))
 		var counter: Vector3 = entry.keeper + facing * 2.0
 		_check(not town.b.is_blocked(Vector2(counter.x, counter.z), 0.3), "%s: you can reach the counter" % entry.name)
-		var reachable: bool = entry.items.all(func(i: Dictionary) -> bool:
+		var reachable: bool = entry.spots.all(func(i: Dictionary) -> bool:
 			var p: Vector3 = i.pos + facing * 1.6
 			return not town.b.is_blocked(Vector2(p.x, p.z), 0.2))
 		_check(reachable, "%s: every item can be reached" % entry.name)

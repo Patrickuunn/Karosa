@@ -79,9 +79,10 @@ func _init(grid: SlotGrid, stats: BuildStats, layout: Dictionary, wheel_level :=
 	follow_s = s - FLOAT_LENGTH - 8.0
 	judge_hype.resize(judge_s.size())
 	judge_hype.fill(0.0)
-	tip_limit = clampf(stats.tip_angle_deg * 0.6, 12.0, 40.0) + (4.0 if wheel_level > 0 else 0.0)
+	tip_limit = clampf(stats.tip_angle_deg * 0.6, 12.0, 40.0) + [0.0, 4.0, 5.0, 6.0][clampi(wheel_level, 0, 3)]
 	for slot in grid.chassis.slots:
-		if not grid.placement(slot.id).is_empty():
+		# Walls and the roof are bolted on; only decorations can break off.
+		if not grid.placement(slot.id).is_empty() and slot.socket != SlotDef.Socket.PANEL:
 			_breakable.append(slot)
 	# Highest props break first.
 	_breakable.sort_custom(func(a: SlotDef, b: SlotDef) -> bool: return a.local_pos.y > b.local_pos.y)
@@ -93,7 +94,7 @@ func height_factor() -> float:
 
 
 func max_speed() -> float:
-	return MAX_SPEED + (1.2 if _wheel_level > 0 else 0.0)
+	return MAX_SPEED + [0.0, 1.2, 1.6, 2.0][clampi(_wheel_level, 0, 3)]
 
 
 func gap() -> float:
@@ -191,7 +192,7 @@ func _event(text: String, seconds := 2.0) -> void:
 
 
 func _step_drive(delta: float, throttle: float, steer: float) -> void:
-	var accel := 3.0 * 180.0 / maxf(_stats.total_mass, 180.0) * (1.15 if _wheel_level > 0 else 1.0)
+	var accel: float = 3.0 * 180.0 / maxf(_stats.total_mass, 180.0) * [1.0, 1.15, 1.2, 1.15][clampi(_wheel_level, 0, 3)]
 	if throttle >= 0.0:
 		speed += throttle * accel * delta
 	else:
@@ -264,13 +265,13 @@ func _step_potholes() -> void:
 
 
 func _step_sway(delta: float, steer: float, perform: bool, balance: float) -> void:
-	var height_factor := height_factor()
+	var tall := height_factor()
 	var turning := speed * speed * steer * STEER_RATE
-	var push := -turning * LEAN_GAIN * height_factor
-	push += gust_at(s) * height_factor
+	var push := -turning * LEAN_GAIN * tall
+	push += gust_at(s) * tall
 	push += _stats.com.x * 40.0
 	if perform:
-		push += 22.0 * sin(elapsed * 4.0) * height_factor
+		push += 22.0 * sin(elapsed * 4.0) * tall
 	push += balance * BALANCE_POWER
 	var stiffness := 2.0 + _stats.tip_angle_deg / 20.0 + (1.0 if _wheel_level > 0 else 0.0)
 	var damping := 1.6 + (0.4 if _wheel_level > 0 else 0.0)

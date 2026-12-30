@@ -72,7 +72,7 @@ func _ready() -> void:
 
 func _build_float(grid: SlotGrid) -> void:
 	add_child(rig)
-	var model := MeshKit.cart(grid, true, shop.wheel_level, shop.covered)
+	var model := MeshKit.cart(grid, true, shop.wheel_level, shop.covered, shop.cart_look())
 	rig.add_child(model)
 	body = model.get_node("Deck")
 	for slot in grid.chassis.slots:
@@ -88,7 +88,8 @@ func _build_float(grid: SlotGrid) -> void:
 		crew.marching = true
 		rig.add_child(crew)
 		_crew.append(crew)
-	var banner := MeshKit.box(model.get_node("Deck/Body"), Vector3(1.7, 0.35, 0.05), Mats.obj("fabric", Color(0.98, 0.96, 0.9)), Vector3(0, 0.45, -2.5 if shop.covered else -2.05))
+	var length_scale := MeshKit.chassis_scale(shop.chassis_level).y
+	var banner := MeshKit.box(model.get_node("Deck/Body"), Vector3(1.7, 0.35, 0.05), Mats.obj("fabric", Color(0.98, 0.96, 0.9)), Vector3(0, 0.45, (-2.5 if shop.covered else -2.05) * length_scale))
 	MeshKit.text(banner, "BRGY. KAROSA", Vector3(0, 0, -0.03), 0.003, Color(0.75, 0.1, 0.15), Vector3(0, PI, 0))
 
 
@@ -115,7 +116,7 @@ func _build_convoy() -> void:
 			baton.add_to_group("baton")
 		else:
 			MeshKit.tube(musician, 0.22, 0.22, 0.3, Mats.obj("plain", [Color(0.9, 0.15, 0.2), Color(0.95, 0.95, 0.95)][i % 2]), Vector3(0, 1.0, -0.3), Vector3(PI / 2.0, 0, 0), 12)
-		_band.append({"node": musician, "row": i / 2, "side": -1.0 if i % 2 == 0 else 1.0})
+		_band.append({"node": musician, "row": floori(i / 2.0), "side": -1.0 if i % 2 == 0 else 1.0})
 
 
 func _build_crowd() -> void:
@@ -424,7 +425,7 @@ func _start_music() -> void:
 	_music = AudioStreamPlayer.new()
 	var s: AudioStreamWAV = Sfx.stream("music").duplicate()
 	s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	s.loop_end = s.data.size() / 2
+	s.loop_end = floori(s.data.size() / 2.0)
 	_music.stream = s
 	_music.volume_db = -8.0
 	add_child(_music)
@@ -578,11 +579,12 @@ func _show_results() -> void:
 	lines.append("and repair your cart at the saw bench (condition %d%%)." % roundi(shop.condition))
 	body_text.text = "\n".join(lines)
 	box.add_child(body_text)
+	# The next fiesta starts now, so quitting from this screen keeps the prize.
+	shop.new_season()
+	RunState.save()
 	for entry: Array in [["Next fiesta (keep your karosa and pesos)", func() -> void:
-				shop.new_season()
 				get_tree().change_scene_to_file("res://scenes/world/world.tscn")],
 			["Main menu", func() -> void:
-				shop.new_season()
 				get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn")]]:
 		var button := MainMenu.fiesta_button(entry[0])
 		button.custom_minimum_size.x = 460

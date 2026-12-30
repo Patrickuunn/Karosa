@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"electric_horn"
+display_name = "Electric Horn (busina)"
+tags = PackedStringArray("upgrade", "horn")
+mass = 0.0
+rarity = 0.0
+blurb = "Beep beep! Fit it on your cart, then press Space while riding."
+shop = &"supply"
+price = 120
