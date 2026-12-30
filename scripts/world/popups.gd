@@ -1,31 +1,139 @@
 class_name Popups
 extends CanvasLayer
-## Paper forms: the trisikad permit to sign, and the "are you sure?" list
-## before selling things to Mang Berto.
+## Paper forms: the trisikad permit to sign, the "are you sure?" list
+## before selling things to Mang Berto, the requests board, a flood rescue
+## call and the savings board.
 
 signal signed(signature: String)
 signal sell_confirmed(indices: Array, recyclables: bool)
 signal sack_requested
+signal request_done(index: int)
+signal rescue_answered(accepted: bool)
+signal goal_bought(id: String)
+signal goal_chosen(id: String)
 
 var permit: PanelContainer
 var selling: PanelContainer
+## Any other open form (board, rescue, savings).
+var form: PanelContainer
 var name_field: LineEdit
 var _checks: Array[CheckBox] = []
 var _recycle_check: CheckBox
 
 
 func is_open() -> bool:
-	return permit != null or selling != null
+	return permit != null or selling != null or form != null
 
 
 func close() -> void:
-	for panel: PanelContainer in [permit, selling]:
+	for panel: PanelContainer in [permit, selling, form]:
 		if panel:
 			panel.queue_free()
 	permit = null
 	selling = null
+	form = null
 	_checks.clear()
 	_recycle_check = null
+
+
+## Today's requests. Each row says what's wanted and the reward, with a
+## button that's only active when you have the things.
+func show_board(requests: Array[Dictionary], shop: Workshop) -> void:
+	close()
+	var made := _paper(560.0)
+	form = made[0]
+	form.name = "Board"
+	var box: VBoxContainer = made[1]
+	_ink(box, "BARANGAY KAROSA REQUESTS BOARD", 22, true)
+	_ink(box, "New requests every morning. Bring what they ask for and get paid.", 14, true)
+	for i in requests.size():
+		var req := requests[i]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		box.add_child(row)
+		var done := i in shop.requests_done
+		var label := _ink(row, "%s%s\n%s  -  PHP %d" % ["DONE: " if done else "", req.text, req.who, req.reward], 16)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var give := MainMenu.fiesta_button("Done" if done else "Hand over")
+		give.name = "Give%d" % i
+		give.custom_minimum_size = Vector2(170, 46)
+		give.disabled = done or not Requests.can_do(req, shop)
+		give.pressed.connect(func() -> void:
+			close()
+			request_done.emit(i))
+		row.add_child(give)
+	var back := MainMenu.fiesta_button("Close")
+	back.name = "Close"
+	back.pressed.connect(close)
+	box.add_child(back)
+
+
+## A neighbour is stranded by the flood. You can say no.
+func show_rescue(distance: float, fare: int) -> void:
+	close()
+	var made := _paper(500.0)
+	form = made[0]
+	form.name = "Rescue"
+	var box: VBoxContainer = made[1]
+	_ink(box, "TULONG! FLOOD RESCUE", 24, true)
+	_ink(box, "A neighbour is stranded by the flood %d m away.\nFerry them to the evacuation centre at the barangay hall\nfor PHP %d." % [roundi(distance), fare], 16, true)
+	_ink(box, "Risky: deep water can wreck electrics, and debris can puncture a tire.", 14, true)
+	var yes := MainMenu.fiesta_button("I'll help")
+	yes.name = "Accept"
+	yes.pressed.connect(func() -> void:
+		close()
+		rescue_answered.emit(true))
+	box.add_child(yes)
+	var no := MainMenu.fiesta_button("Decline")
+	no.name = "Decline"
+	no.pressed.connect(func() -> void:
+		close()
+		rescue_answered.emit(false))
+	box.add_child(no)
+
+
+## The savings board at home: what you're saving for, and buying it.
+func show_goals(shop: Workshop) -> void:
+	close()
+	var made := _paper(600.0)
+	form = made[0]
+	form.name = "Goals"
+	var box: VBoxContainer = made[1]
+	_ink(box, "IPON: WHAT ARE YOU SAVING FOR?", 22, true)
+	_ink(box, "You have PHP %d." % shop.money, 18, true)
+	for id: String in Workshop.GOALS:
+		var goal: Dictionary = Workshop.GOALS[id]
+		var owned := shop.owns_goal(id)
+		_ink(box, "%s  -  PHP %d%s" % [goal.name, goal.price, "   (yours!)" if owned else "   (saving for this)" if shop.current_goal() == id else ""], 19)
+		_ink(box, goal.blurb, 14)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(560, 14)
+		bar.show_percentage = false
+		bar.value = 100.0 if owned else 100.0 * clampf(float(shop.money) / goal.price, 0.0, 1.0)
+		box.add_child(bar)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		box.add_child(row)
+		var buy := MainMenu.fiesta_button("Owned" if owned else "Buy it")
+		buy.name = "Buy_" + id
+		buy.custom_minimum_size = Vector2(200, 46)
+		buy.disabled = shop.goal_problem(id) != ""
+		buy.pressed.connect(func() -> void:
+			close()
+			goal_bought.emit(id))
+		row.add_child(buy)
+		if not owned and shop.current_goal() != id:
+			var pick := MainMenu.fiesta_button("Save for this")
+			pick.name = "Pick_" + id
+			pick.custom_minimum_size = Vector2(220, 46)
+			pick.pressed.connect(func() -> void:
+				close()
+				goal_chosen.emit(id))
+			row.add_child(pick)
+	var back := MainMenu.fiesta_button("Close")
+	back.name = "Close"
+	back.pressed.connect(close)
+	box.add_child(back)
 
 
 func _paper(width: float) -> Array:

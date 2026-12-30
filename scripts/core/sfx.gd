@@ -20,6 +20,7 @@ static func setup(root: Node) -> void:
 	_loops.clear()
 	_music_player = null
 	_music_track = ""
+	_holds.clear()
 
 
 static func play(sound: String, volume_db := 0.0, pitch := 1.0) -> void:
@@ -403,6 +404,8 @@ static var music_enabled := true
 static var _music_player: AudioStreamPlayer
 static var _music_track := ""
 static var _rendering := {}
+## Reasons the music is silenced right now ("pause", "fade" ...).
+static var _holds := {}
 
 
 ## Plays a background track on repeat, fading out the old one. The first
@@ -456,13 +459,56 @@ static func _start_music(track: String) -> void:
 	player.process_mode = Node.PROCESS_MODE_ALWAYS
 	_root.add_child(player)
 	player.play()
-	player.create_tween().tween_property(player, "volume_db", music_db(), 2.5)
 	_music_player = player
+	if music_held():
+		player.stream_paused = true
+	else:
+		_fade_music(player, music_db(), 2.5)
 
 
 static func update_music_volume() -> void:
-	if _music_player and is_instance_valid(_music_player):
+	if _music_player and is_instance_valid(_music_player) and not music_held():
 		_music_player.volume_db = music_db()
+
+
+## Silences the background music for a reason (the pause menu, a fade to
+## black) and brings it back once no reason is left.
+static func hold_music(reason: String, on: bool) -> void:
+	var was := music_held()
+	if on:
+		_holds[reason] = true
+	else:
+		_holds.erase(reason)
+	if music_held() == was or _music_player == null or not is_instance_valid(_music_player):
+		return
+	var player := _music_player
+	if music_held():
+		var fade := _fade_music(player, -60.0, 0.35)
+		fade.tween_callback(func() -> void:
+			if is_instance_valid(player) and music_held():
+				player.stream_paused = true)
+	else:
+		player.stream_paused = false
+		_fade_music(player, music_db(), 0.8)
+
+
+static func music_held() -> bool:
+	return not _holds.is_empty()
+
+
+## True while a background track is audible (tests use this).
+static func music_playing() -> bool:
+	return _music_player != null and is_instance_valid(_music_player) and _music_player.playing and not _music_player.stream_paused
+
+
+static func _fade_music(player: AudioStreamPlayer, to_db: float, seconds: float) -> Tween:
+	var old: Variant = player.get_meta("fade", null)
+	if old is Tween and (old as Tween).is_valid():
+		(old as Tween).kill()
+	var tween := player.create_tween()
+	tween.tween_property(player, "volume_db", to_db, seconds)
+	player.set_meta("fade", tween)
+	return tween
 
 
 static func stop_music() -> void:

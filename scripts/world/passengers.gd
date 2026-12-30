@@ -59,7 +59,7 @@ func target() -> Vector3:
 func working() -> bool:
 	var shop: Workshop = world.shop
 	return shop.licensed and not shop.is_parade_day() and shop.wheels_on and world.weather.flood < 0.3 \
-		and shop.hour >= 6.0 and shop.hour < 21.5
+		and shop.hour >= 6.0 and shop.hour < 21.5 and not world.deliveries.active() and not world.rescue.active()
 
 
 func step(delta: float) -> void:
@@ -114,7 +114,8 @@ func board() -> void:
 	if destination == Vector3.INF:
 		destination = Vector3(Town.ROAD_HALF + 1.2, 0.12, 40.0)
 	var metres := _length(street_route(here, destination))
-	fare = snappedi(BASE_FARE + metres * FARE_PER_METRE, 5)
+	# The roofed float chassis gives shade: passengers pay 10% more.
+	fare = snappedi((BASE_FARE + metres * FARE_PER_METRE) * (1.1 if world.shop.float_chassis else 1.0), 5)
 	_route_in = 0.0
 	Sfx.play("pickup", -4.0)
 	world.hud.say("\"Sakay na po!\" Take them to the green beacon, %d m away. Fare: PHP %d. Drive carefully for the full fare." % [roundi(metres), fare], 6.0)

@@ -8,8 +8,10 @@ var _failures := 0
 
 
 func _init() -> void:
-	SaveGame.path = "user://test_world_save.json"
-	SaveGame.erase()
+	SaveGame.base = "user://test_world_save"
+	for n in SaveGame.MAX_SLOTS:
+		SaveGame.erase(n)
+	SaveGame.use_slot(0)
 	Sfx.music_enabled = false
 	RunState.reset()
 	Settings.load_once()
@@ -26,11 +28,16 @@ func _init() -> void:
 	var new_game: Control = current_scene.find_child("NewGame", true, false)
 	_check(new_game.visible, "singleplayer asks for the deadline")
 	new_game.find_child("Days", true, false).value = 3
+	new_game.find_child("Tutorial", true, false).button_pressed = false
 	new_game.find_child("Start", true, false).pressed.emit()
 	await _frames(10)
 	var world := current_scene
 	var shop: Workshop = world.shop
 	_check(world.name == "World" and shop.parade_day == 3, "starts a 3-day fiesta")
+	_check(SaveGame.slot == 0 and SaveGame.exists(0), "the first new game is the default save")
+	_check(world._wake_camera != null and world._wake_camera.current and world._busy, "a new game starts with you waking up in bed")
+	await _frames(400)
+	_check(not world._busy and world.camera.current and world.player.global_position.distance_to(Town.WAKE_SPOT) < 0.5, "then you stand up beside the bed")
 	await _frames(5)
 	_check(world.cart.global_position.y > 0.05, "parked cart sits on the yard pad, not sunk into it (y %.2f)" % world.cart.global_position.y)
 	var litter: Array = world._scrap_root.get_children().filter(func(n: Node) -> bool: return Catalog.is_recyclable(n.get_meta("scrap")))
@@ -336,9 +343,14 @@ func _init() -> void:
 	world.player.global_position = Town.HOUSE + Vector3(0, 0.02, 3.4)
 	await _frames(2)
 	_check(not world.is_clear(world.player.global_position), "player is stuck in the wall")
+	world.cart.global_position = Vector3(0, 0, 30)
 	_tap(KEY_U)
 	await _frames(5)
 	_check(world.is_clear(world.player.global_position), "U unsticks the player")
+	_check(world.cart.global_position.distance_to(world.player.global_position) < 12.0 and world.cart_fits(world.cart.global_position, world.cart.rotation.y),
+		"and brings the far-away karosa to a clear spot beside you")
+	world.cart.global_position = Town.CART_HOME
+	world.cart.rotation = Vector3.ZERO
 
 	# Sell recyclables to Mang Berto, then buy from his rack.
 	var metal: StaticBody3D = world._add_pickup(load("res://data/scraps/bakal.tres"), world.player.global_position + Vector3(1.0, 0, 0), 0.0)
@@ -428,6 +440,8 @@ func _init() -> void:
 	_check(walker.find_children("*", "Label3D", false, false).any(func(l: Label3D) -> bool: return "xcuse" in l.text or "Makikiraan" in l.text), "a blocked walker says \"Excuse me po!\"")
 	walker.queue_free()
 
+	await _new_jobs(world, shop)
+
 	# Flashlight, brownout and the arrow home.
 	_tap(KEY_T)
 	await _frames(30)
@@ -463,6 +477,9 @@ func _init() -> void:
 	_check(shop.day == 2 and shop.backpack.is_empty(), "caught by the tanod: next day, items confiscated")
 	_check(world.player.global_position.distance_to(Town.TANOD_WAKE) < 6.0, "you wake up at the tanod outpost")
 	_check(not world.get_children().any(func(n: Node) -> bool: return n is Person and n != world._tanod_station and n.find_child("Torch", true, false) != null and n.is_inside_tree() and not n.is_queued_for_deletion() and n.get_parent() == world), "the tanod leaves after the scene")
+	# Parade day with a flat tire: it stays flat for the parade.
+	shop.tires[0] = 0.0
+	shop.punctured[0] = true
 	# Passing out on the street with no tanod around: parade day comes.
 	world.force_tanod = 0
 	world.player.global_position = Vector3(-30, 0.15, 5.5)
@@ -474,6 +491,15 @@ func _init() -> void:
 		_done()
 		return
 	var parade := current_scene
+	_check(parade.sim.tires[0] < ParadeSim.FLAT_AT and parade.sim.flats() >= 1 and parade.sim.tire_factor() < 1.0 and parade.sim.punctured[0], "the flat tire comes to the parade and slows you (%s %s)" % [str(parade.sim.tires), str(parade.sim.punctured)])
+	parade._view = 1
+	parade._state = "countdown"
+	parade._clock = 0.0
+	await _frames(3)
+	var seat: Vector3 = parade._driver.get_node("Torso").to_global(Vector3(0, 0.8, 0.02))
+	_check(parade.camera.global_position.distance_to(seat) < 0.05 and parade._driver.visible and not parade._driver.get_node("Torso/Head").visible,
+		"parade first person: the same seat view as riding, with you at the wheel")
+	parade._view = 0
 	var parade_script := load("res://tests/parade_tests.gd")
 	while not parade.sim.finished:
 		var c: Array = parade_script.autopilot(parade.sim, "skilled")
@@ -482,6 +508,7 @@ func _init() -> void:
 	cash = shop.money
 	await _frames(240)
 	_check(parade._results.visible and shop.money > cash, "results pay prize money (PHP %d)" % parade._prize)
+	_check(shop.is_flat(0) and shop.punctured[0], "the flat tire is still flat after the parade")
 	for button: Button in parade.find_children("*", "Button", true, false):
 		if button.text.begins_with("Next fiesta"):
 			button.pressed.emit()
@@ -508,6 +535,9 @@ func _init() -> void:
 	_tap(KEY_E)
 	await _frames(10)
 	_check(shop.backpack.size() == 1 and shop.held().state == SlotGrid.State.PAINTED_LIT and shop.held().tint == Color.RED, "dropped shop parts keep their paint")
+	await _menu_tests()
+	world = current_scene
+	shop = RunState.workshop
 	# Restart asks first, then wipes everything.
 	_tap(KEY_ESCAPE)
 	await _frames(3)
@@ -524,6 +554,274 @@ func _init() -> void:
 	_check(current_scene.name == "World" and fresh.part_count() == 0 and fresh.money == Workshop.START_MONEY and fresh.day == 1, "restart starts over on Day 1")
 	_check(not paused, "game is unpaused after restart")
 	_done()
+
+
+## Out of bounds, unstuck with the cart, music, the new jobs and goals.
+func _new_jobs(world: Node, shop: Workshop) -> void:
+	shop.hour = 10.0
+	world.weather.flood = 0.0
+	world.passengers.clear()
+	world._guide_on = false
+	# The provincial road is part of the map: getting off there keeps you by the cart.
+	var ring: Vector2 = Town.ring_path[40]
+	world.cart.global_position = Vector3(ring.x, 0, ring.y)
+	world.cart.rotation = Vector3.ZERO
+	world.player.global_position = world.cart.global_position + Vector3(0, 0.1, 3.0)
+	await _frames(3)
+	_tap(KEY_G)
+	await _frames(3)
+	_check(world.driving, "ride out on the provincial road")
+	_tap(KEY_G)
+	await _frames(5)
+	_check(not world.driving and world.player.global_position.distance_to(world.cart.global_position) < 6.0 and world.player.global_position.distance_to(Town.PLAYER_START) > 50.0,
+		"getting off on the provincial road leaves you beside the cart, not at home")
+	world.player.global_position = Vector3(Town.OUTER + 25.0, 1.0, 10.0)
+	await _frames(5)
+	_check(world.in_bounds(world.player.global_position, 1.0), "nobody gets past the edge of the map")
+	# Unstuck far from the cart brings it; twice sends you both home.
+	world.player.global_position = Vector3(-30, 0.15, 5.5)
+	world._last_unstuck = -100.0
+	await _frames(3)
+	_tap(KEY_U)
+	await _frames(3)
+	_check(world.cart.global_position.distance_to(world.player.global_position) < 12.0, "unstuck brings your karosa from the provincial road")
+	_tap(KEY_U)
+	await _frames(3)
+	_check(world.player.global_position.distance_to(Town.PLAYER_START) < 1.0 and world.cart.global_position.distance_to(Town.CART_HOME) < 0.5, "unstuck twice: you and your karosa go home")
+	world._last_unstuck = -100.0
+	# The music goes quiet in the pause menu and during fades.
+	_tap(KEY_ESCAPE)
+	await _frames(2)
+	_check(Sfx.music_held(), "music is off while paused")
+	_tap(KEY_ESCAPE)
+	await _frames(2)
+	_check(not Sfx.music_held(), "and back on when you resume")
+	world.hud.fade_through(func() -> void: pass, "", 0.2)
+	await _frames(2)
+	var during := Sfx.music_held()
+	await _frames(150)
+	_check(during and not Sfx.music_held(), "music is off during a fade to black")
+	# The basket and the flower boxes.
+	_check(world._cart_model.find_child("Basket", true, false) != null, "a big basket sits behind the driver's seat")
+	shop.grid.place(&"planter_left_front", load("res://data/scraps/sunflowers.tres"), SlotGrid.State.PAINTED_LIT, Color.WHITE)
+	world.refresh_cart()
+	_check(world.cart_part(&"planter_left_front") != null, "flowers grow in the flower boxes on the sides")
+	shop.grid.remove(&"planter_left_front")
+	world.refresh_cart()
+	# A delivery from Aling Pacing's depot.
+	shop.money = 300
+	world.cart.global_position = Town.DEPOT_KEEPER + Vector3(-6.0, 0, 0)
+	world.cart.rotation = Vector3.ZERO
+	await _look_at(world, Town.DEPOT_KEEPER + Vector3(0, 1.3, 0), Vector3(-2.2, 0, 0))
+	_check(world.aim.get("kind") == "depot", "aims at Aling Pacing at the depot")
+	_tap(KEY_E)
+	await _frames(3)
+	var job: Dictionary = world.deliveries.job
+	var cargo: Node = world._cart_model.find_child("Cargo", true, false)
+	_check(world.deliveries.active() and cargo.get_child_count() == job.count, "she loads %d %s into the basket" % [job.get("count", 0), job.get("kind", "")])
+	var tries := 0
+	while job.fallen == 0 and tries < 60:
+		world.deliveries.jostle(1.0)
+		tries += 1
+	await _frames(2)
+	_check(job.fallen == 1 and job.aboard == job.count - 1, "a big jolt throws one out of the basket")
+	world.cart.global_position = job.pos + Vector3(0, 0, 0)
+	world.cart.global_position = world.find_clear_spot(job.pos, 6.0)
+	world.player.global_position = world.cart.global_position + Vector3(0, 0.1, 2.8)
+	await _frames(2)
+	var had := shop.money
+	_tap(KEY_G)
+	world._cart_speed = 0.0
+	await _frames(5)
+	_check(not world.deliveries.active() and shop.money > had, "delivered to %s for PHP %d (no bonus, one fell)" % [job.store, shop.money - had])
+	_tap(KEY_G)
+	await _frames(3)
+	# The requests board.
+	var board := Requests.today(shop.day, shop.seasons)
+	var req: Dictionary = board[0]
+	match req.kind:
+		"recycle": shop.add_to_sack(Catalog.find(req.id), float(req.kg) + 0.5, 1.0)
+		"find": shop.backpack.clear(); shop.pick_up(Catalog.find(req.id))
+		_: shop.backpack.clear(); shop.pick_up(Catalog.find(&"bilao"), SlotGrid.State.PAINTED_LIT, req.tint)
+	await _look_at(world, Town.REQUESTS_BOARD + Vector3(0, 1.6, 0), Vector3(0, 0, -2.2))
+	_check(world.aim.get("kind") == "board", "aims at the requests board")
+	_tap(KEY_E)
+	await _frames(3)
+	_check(world.popups.form != null and world.popups.form.name == "Board", "the board shows today's requests")
+	had = shop.money
+	var give: Button = world.popups.form.find_child("Give0", true, false)
+	_check(not give.disabled, "you can hand over what %s asked for" % req.who)
+	give.pressed.emit()
+	await _frames(3)
+	_check(shop.money == had + int(req.reward) and 0 in shop.requests_done, "request done: PHP %d" % req.reward)
+	# Flood rescue: you can say no, or help.
+	world.weather.flood = 0.4
+	world.rescue._offer_in = 0.0
+	await _frames(3)
+	_check(world.popups.form != null and world.popups.form.name == "Rescue", "a stranded neighbour asks for help in the flood")
+	world.popups.form.find_child("Decline", true, false).pressed.emit()
+	await _frames(3)
+	_check(not world.rescue.active() and world.rescue._offer_in > 60.0, "declining is fine")
+	world.rescue._offer_in = 0.0
+	await _frames(3)
+	if world.popups.form and world.popups.form.name == "Rescue":
+		world.popups.form.find_child("Accept", true, false).pressed.emit()
+	await _frames(3)
+	_check(world.rescue.waiting != null, "accepted: your neighbour waits for you")
+	if world.rescue.waiting:
+		world.cart.global_position = world.find_clear_spot(world.rescue.waiting.position + Vector3(2.5, 0, 0), 5.0)
+		world.player.global_position = world.cart.global_position + Vector3(0, 0.1, 2.8)
+		await _frames(2)
+		_tap(KEY_G)
+		world._cart_speed = 0.0
+		await _frames(5)
+		_check(world.rescue.riding != null, "they climb onto your karosa")
+		had = shop.money
+		var fare: int = world.rescue.fare
+		world.cart.global_position = Town.EVAC + Vector3(0, -0.12, -3.0)
+		world._cart_speed = 0.0
+		await _frames(5)
+		_check(world.rescue.riding == null and shop.money == had + fare, "safe at the evacuation centre: PHP %d" % fare)
+		_tap(KEY_G)
+		await _frames(3)
+	world.weather.flood = 0.0
+	# Repair side jobs at the stall.
+	shop.hour = 10.0
+	world.repairs.clear()
+	world.repairs._arrive_in = 9999.0
+	world.repairs.left_today = 5
+	for i in 3:
+		world.repairs.arrive()
+	_check(world.repairs.queue.size() == 3, "neighbours line up with broken chairs and fans")
+	await _look_at(world, Town.REPAIR_STALL + Vector3(0, 0.9, 0), Vector3(0, 0, 1.6))
+	_check(world.aim.get("kind") == "stall", "aims at your repair stall")
+	had = shop.money
+	var pay: int = world.repairs.queue[0].pay
+	await _hold(KEY_E, int(Repairs.FIX_TIME * 60) + 15)
+	_check(shop.money == had + pay and world.repairs.queue.size() == 2, "fixed one for PHP %d, the next steps up (got %d, queue %d)" % [pay, shop.money - had, world.repairs.queue.size()])
+	# The night market.
+	world.market.force = 1
+	shop.backpack.clear()
+	shop.pick_up(load("res://data/scraps/paper_flower.tres"), SlotGrid.State.PAINTED_LIT, Color.RED)
+	await _look_at(world, Town.MARKET_TABLE + Vector3(0, 0.9, 0), Vector3(0, 0, 2.2))
+	await _frames(3)
+	_check(world.aim.get("kind") == "market" and world.market.open, "the night market is open on fiesta nights")
+	had = shop.money
+	_tap(KEY_E)
+	await _frames(3)
+	_check(shop.money > had and shop.backpack.is_empty(), "sold your painted flowers for PHP %d" % (shop.money - had))
+	world.market.force = -1
+	await _frames(2)
+	# Savings: the bigger garage.
+	shop.money = 1600
+	await _look_at(world, Town.SAVINGS_BOARD + Vector3(0, 1.5, 0), Vector3(0, 0, -2.0))
+	_check(world.aim.get("kind") == "savings", "aims at the savings board")
+	_tap(KEY_E)
+	await _frames(3)
+	_check(world.popups.form != null and world.popups.form.name == "Goals", "the savings board shows your goals")
+	world.popups.form.find_child("Buy_garage", true, false).pressed.emit()
+	await _frames(3)
+	_check(shop.garage and world._garage != null and world.tool_speed() < 1.0, "bought the bigger garage")
+	# Gears from the tire shop.
+	shop.money = 500
+	shop.backpack.clear()
+	var wheels: Dictionary = world.town.shops.filter(func(e: Dictionary) -> bool: return e.kind == "wheels")[0]
+	var spot: Dictionary = wheels.gear_spots[0]
+	await _look_at(world, spot.pos + Vector3(0, 0.3, 0), Vector3(-1.3, 0, 0))
+	_check(world.aim.get("kind") == "buy" and world.aim.node.get_meta("scrap").id == &"gear_36", "aims at the gear rack")
+	_tap(KEY_E)
+	await _frames(3)
+	_check(shop.held().get("scrap") == Catalog.find(&"gear_36"), "bought 36T x 18T gears")
+	world.cart.global_position = Vector3(54, 0, 1.5)
+	world.cart.rotation = Vector3.ZERO
+	await _look_at(world, world.cart.to_global(Vector3(0, 1.0, 0)), Vector3(-2.8, 0, 0), world.cart.global_position)
+	await _hold(KEY_E, int(world.WHEEL_TIME * 1.5 * world.tool_speed() * 60) + 20)
+	_check(shop.gear == 1, "gears fitted on the cart")
+	world.cart.global_position = Town.CART_HOME
+	world.cart.rotation = Vector3.ZERO
+	shop.backpack.clear()
+
+
+## Main menu: the derby unlock, codes, a second save with the tutorial,
+## deleting it, a derby race, then back to the default save.
+func _menu_tests() -> void:
+	var world := current_scene
+	world.hud.pause.find_child("Main", true, false).pressed.emit()
+	await _frames(10)
+	var menu := current_scene
+	_check(menu.name != "World" and not Sfx.music_held(), "back at the main menu")
+	var derby: Button = menu.find_child("Derby", true, false)
+	_check(derby != null and not derby.disabled, "the Soapbox Derby opens: the default save has a parade-ready karosa")
+	# Codes.
+	menu.find_child("Codes", true, false).pressed.emit()
+	await _frames(3)
+	var field: LineEdit = menu.find_child("CodeField", true, false)
+	var result: Label = menu.find_child("CodeResult", true, false)
+	field.text = "abc123"
+	menu.find_child("Redeem", true, false).pressed.emit()
+	_check(result.text.begins_with("Wrong code"), "a random code: wrong code")
+	var before := int(SaveGame.read(0).shop.money)
+	field.text = "KarosaSaDavao"
+	menu.find_child("Redeem", true, false).pressed.emit()
+	_check(result.text.begins_with("Code accepted") and int(SaveGame.read(0).shop.money) == before + 500, "KarosaSaDavao gives PHP 500")
+	field.text = "KarosaSaDavao"
+	menu.find_child("Redeem", true, false).pressed.emit()
+	_check("already used" in result.text, "and only once")
+	menu.find_child("CodesBack", true, false).pressed.emit()
+	await _frames(2)
+	# A second save, with the tutorial.
+	menu.find_child("Singleplayer", true, false).pressed.emit()
+	await _frames(3)
+	var delete_default: Button = menu.find_child("Delete0", true, false)
+	_check(menu.find_child("Continue", true, false) != null and delete_default.disabled, "the default save is listed and can't be deleted")
+	menu.find_child("Tutorial", true, false).button_pressed = true
+	menu.find_child("Start", true, false).pressed.emit()
+	await _frames(10)
+	world = current_scene
+	_check(world.name == "World" and SaveGame.slot == 1 and SaveGame.exists(0) and SaveGame.exists(1), "a new game goes in a second save, the default stays")
+	await _frames(400)
+	_check(world.tutorial != null and world.tutorial.index == 0, "the tutorial starts after waking up")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	Input.parse_input_event(click)
+	await _frames(2)
+	_check(world.tutorial != null and world.tutorial.index == 1, "left-click: next card")
+	_tap(KEY_BACKSPACE)
+	await _frames(3)
+	_check(world.tutorial == null and not world._busy and world.camera.current, "Backspace skips the rest of the tutorial")
+	world.hud.pause.find_child("Main", true, false).pressed.emit()
+	await _frames(10)
+	menu = current_scene
+	menu.find_child("Singleplayer", true, false).pressed.emit()
+	await _frames(3)
+	menu.find_child("Delete1", true, false).pressed.emit()
+	await _frames(2)
+	menu.find_child("ConfirmDelete", true, false).pressed.emit()
+	await _frames(3)
+	_check(not SaveGame.exists(1) and SaveGame.exists(0) and menu.find_child("Delete1", true, false) == null, "the extra save is deleted")
+	menu.find_child("Back", true, false).pressed.emit()
+	await _frames(2)
+	# A derby race with the default save's karosa.
+	menu.find_child("Derby", true, false).pressed.emit()
+	await _frames(10)
+	var race := current_scene
+	_check(race.name == "DerbyRun" and race.shop.part_count() >= Workshop.MIN_PARTS, "the derby uses the default save's karosa")
+	var guard := 0
+	while not race.sim.finished and guard < 20000:
+		var c: Array = DerbySim.autopilot(race.sim)
+		race.race(1.0 / 60.0, c[0], c[1], c[2])
+		guard += 1
+	await _frames(200)
+	_check(race._results.visible and Settings.derby_best > 0.0, "derby results with your time (%.1f s)" % race.sim.total_time())
+	race.find_child("Main", true, false).pressed.emit()
+	await _frames(10)
+	menu = current_scene
+	menu.find_child("Singleplayer", true, false).pressed.emit()
+	await _frames(3)
+	menu.find_child("Continue", true, false).pressed.emit()
+	await _frames(10)
+	_check(current_scene.name == "World" and SaveGame.slot == 0 and RunState.workshop.money >= 500, "continue the default save, with the code money")
 
 
 func _done() -> void:

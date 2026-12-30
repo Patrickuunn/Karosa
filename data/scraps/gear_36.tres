@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"gear_36"
+display_name = "Fixie Gears 36T x 18T"
+tags = PackedStringArray("upgrade", "gear")
+mass = 0.0
+rarity = 0.0
+blurb = "A bigger chainring and a smaller sprocket. Faster top speed, a little slower off the line."
+shop = &"wheels"
+price = 150

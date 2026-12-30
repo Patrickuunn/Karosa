@@ -101,6 +101,14 @@ const SHOPS := {
 		preload("res://data/scraps/chrome_mirror.tres"),
 	],
 }
+## Gear sets on the tire shop's gear rack. They're always in stock (one of
+## each), on their own rack, apart from the daily mix.
+const GEAR_RACK: Array[ScrapDef] = [
+	preload("res://data/scraps/gear_36.tres"),
+	preload("res://data/scraps/gear_44.tres"),
+	preload("res://data/scraps/gear_48.tres"),
+]
+const GEAR_LEVELS := {&"gear_36": 1, &"gear_44": 2, &"gear_48": 3}
 ## How many items each shop puts out per day.
 const SHOP_SLOTS := {"junk": 6, "supply": 8, "flowers": 6, "wheels": 8}
 ## Junk shop scrap pile: pesos per kilo, and how much Mang Berto's sack holds.
@@ -200,6 +208,8 @@ static func stock(kind: String, day_seed: int) -> Array[ScrapDef]:
 static func stock_count(kind: String, scrap: ScrapDef, day_seed: int) -> int:
 	if scrap == BATTERY:
 		return 6
+	if "gear" in scrap.tags:
+		return 1
 	if scrap == SHELL_UPGRADE or "steering" in scrap.tags or "motor" in scrap.tags:
 		return 1
 	var rng := RandomNumberGenerator.new()
@@ -222,6 +232,7 @@ static func find(id: StringName) -> ScrapDef:
 		all.append_array(RECYCLABLES)
 		for kind: String in SHOPS:
 			all.append_array(SHOPS[kind])
+		all.append_array(GEAR_RACK)
 		all.append_array([WHEEL_UPGRADE, SHELL_UPGRADE, BATTERY])
 		for scrap in all:
 			_by_id[scrap.id] = scrap
@@ -230,6 +241,10 @@ static func find(id: StringName) -> ScrapDef:
 
 static func wheel_level_of(scrap: ScrapDef) -> int:
 	return WHEEL_LEVELS.get(scrap.id, -1)
+
+
+static func gear_level_of(scrap: ScrapDef) -> int:
+	return GEAR_LEVELS.get(scrap.id, -1)
 
 
 static func rim_level_of(scrap: ScrapDef) -> int:

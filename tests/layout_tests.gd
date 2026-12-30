@@ -64,6 +64,18 @@ func _init() -> void:
 			var p: Vector3 = i.pos + facing * 1.6
 			return not town.b.is_blocked(Vector2(p.x, p.z), 0.2))
 		_check(reachable, "%s: every item can be reached" % entry.name)
+	# The new places: somewhere to stand in front of each.
+	for spot: Array in [[Town.DEPOT_KEEPER + Vector3(-2.2, 0, 0), "in front of Aling Pacing's counter"], [Town.DEPOT_KEEPER + Vector3(-6.0, 0, 0), "cart parking at the depot"],
+			[Town.MARKET_TABLE + Vector3(0, 0, 2.2), "your night market table"], [Town.REPAIR_STALL + Vector3(0, 0, 1.6), "behind your repair stall"],
+			[Town.REPAIR_QUEUE, "the front of the repair queue"], [Town.SAVINGS_BOARD + Vector3(0, 0, -2.0), "the savings board"],
+			[Town.REQUESTS_BOARD + Vector3(0, 0, -2.2), "the requests board"], [Town.EVAC, "the evacuation centre drop-off"]]:
+		_check(not town.b.is_blocked(Vector2(spot[0].x, spot[0].z), 0.3), "%s is walkable" % spot[1])
+	var wheels: Dictionary = town.shops.filter(func(e: Dictionary) -> bool: return e.kind == "wheels")[0]
+	_check(wheels.gear_spots.size() == Catalog.GEAR_RACK.size() and wheels.gear_spots.all(func(i: Dictionary) -> bool:
+		var p: Vector3 = i.pos + Vector3(-1.3, 0, 0)
+		return not town.b.is_blocked(Vector2(p.x, p.z), 0.2)), "the gear rack can be reached")
+	_check(town.stores.filter(func(st: Dictionary) -> bool: return absf(st.pos.x) < Town.EXTENT and absf(st.pos.z) < Town.EXTENT).size() >= 4, "stores and eateries to deliver to (%d)" % town.stores.size())
+	_check(town.stores.all(func(st: Dictionary) -> bool: return not town.b.is_blocked(Vector2(st.pos.x, st.pos.z), 0.3)), "every delivery drop-off is clear")
 	var potholes := town.bumps.filter(func(bump: Dictionary) -> bool: return bump.kind == "pothole").size()
 	_check(potholes >= 15 and town.bumps.size() > potholes, "potholes, manholes and rough patches on the roads")
 	print("FAILED: %d" % _failures if _failures else "ALL TESTS PASSED")

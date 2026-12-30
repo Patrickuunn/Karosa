@@ -1,6 +1,8 @@
 class_name Settings
 extends RefCounted
-## Player preferences, saved to user://settings.cfg.
+## Player preferences, saved to user://settings.cfg. Also remembers which
+## save slot you played last, codes redeemed before you had a save, and
+## your best Soapbox Derby time.
 
 const PATH := "user://settings.cfg"
 
@@ -9,6 +11,12 @@ static var mouse_scale := 1.0
 static var music_volume := 0.6
 ## Night-time scares (kapre, white lady...). Can be turned off.
 static var scares := true
+## The save slot played last, so codes go to it by default.
+static var last_slot := 0
+## Codes redeemed while there was no save: { CODE: pesos }.
+static var pending_codes := {}
+## Best Soapbox Derby time in seconds (0 = never finished).
+static var derby_best := 0.0
 static var _loaded := false
 
 
@@ -24,6 +32,10 @@ static func load_once() -> void:
 	mouse_scale = clampf(cfg.get_value("input", "mouse_scale", 1.0), 0.3, 3.0)
 	music_volume = clampf(cfg.get_value("audio", "music_volume", 0.6), 0.0, 1.0)
 	scares = bool(cfg.get_value("game", "scares", true))
+	last_slot = clampi(int(cfg.get_value("game", "last_slot", 0)), 0, SaveGame.MAX_SLOTS - 1)
+	var pending: Variant = cfg.get_value("game", "pending_codes", {})
+	pending_codes = pending if pending is Dictionary else {}
+	derby_best = maxf(float(cfg.get_value("derby", "best", 0.0)), 0.0)
 	for row: Array in Keys.ACTIONS:
 		Keys.bindings[row[0]] = int(cfg.get_value("keys", row[0], row[2]))
 
@@ -34,6 +46,24 @@ static func save() -> void:
 	cfg.set_value("input", "mouse_scale", mouse_scale)
 	cfg.set_value("audio", "music_volume", music_volume)
 	cfg.set_value("game", "scares", scares)
+	cfg.set_value("game", "last_slot", last_slot)
+	cfg.set_value("game", "pending_codes", pending_codes)
+	cfg.set_value("derby", "best", derby_best)
 	for action: String in Keys.bindings:
 		cfg.set_value("keys", action, Keys.bindings[action])
 	cfg.save(PATH)
+
+
+static func remember_slot(n: int) -> void:
+	if n != last_slot:
+		last_slot = n
+		save()
+
+
+## Hands over codes redeemed before the first save, once.
+static func take_pending_codes() -> Dictionary:
+	var out := pending_codes.duplicate()
+	if not pending_codes.is_empty():
+		pending_codes.clear()
+		save()
+	return out

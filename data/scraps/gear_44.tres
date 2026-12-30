@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"gear_44"
+display_name = "Fixie Gears 44T x 17T"
+tags = PackedStringArray("upgrade", "gear")
+mass = 0.0
+rarity = 0.0
+blurb = "Messenger-bike gearing. Even faster on the straights, heavier to push off."
+shop = &"wheels"
+price = 280

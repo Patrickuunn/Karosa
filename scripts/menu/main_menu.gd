@@ -100,33 +100,57 @@ func _build_ui() -> void:
 	column.add_child(subtitle)
 	column.add_child(Control.new())
 	var new_game := _build_new_game(ui)
-	# Singleplayer always opens the deadline screen, which also offers to
-	# continue a saved game.
+	# Singleplayer always opens the saves screen: continue a saved game,
+	# delete an extra one, or start a new fiesta.
 	var single := fiesta_button("Singleplayer")
+	single.name = "Singleplayer"
 	single.pressed.connect(func() -> void:
 		Sfx.play("click")
 		column.visible = false
+		_fill_saves(new_game)
 		new_game.visible = true)
 	column.add_child(single)
 	single.grab_focus.call_deferred()
 	column.add_child(fiesta_button("Multiplayer   (locked: coming soon)", true))
-	column.add_child(fiesta_button("Soapbox Derby   (locked: coming soon)", true))
+	# The derby opens once the default save has a parade-ready karosa.
+	var derby_open := SaveGame.derby_ready()
+	var derby := fiesta_button("Soapbox Derby" if derby_open else "Soapbox Derby   (locked)", not derby_open)
+	derby.name = "Derby"
+	derby.tooltip_text = "Race your default save's karosa downhill." if derby_open else \
+		"Unlocks when your default save has a karosa ready for the parade: wheels on and at least %d parts." % Workshop.MIN_PARTS
+	derby.pressed.connect(func() -> void:
+		Sfx.play("click")
+		get_tree().change_scene_to_file("res://scenes/derby/derby_run.tscn"))
+	column.add_child(derby)
+	if not derby_open:
+		var why := Hud.outlined(Label.new(), 14)
+		why.text = "Soapbox Derby unlocks when your default save has a parade-ready karosa\n(wheels on and at least %d parts)." % Workshop.MIN_PARTS
+		why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		why.modulate = Color(1, 1, 1, 0.8)
+		column.add_child(why)
 	var controls := ControlsMenu.new()
 	var settings_panel := SettingsPanel.new()
-	for entry: Array in [["Controls", controls], ["Settings", settings_panel]]:
+	var codes := _build_codes(ui)
+	for entry: Array in [["Controls", controls], ["Settings", settings_panel], ["Codes", codes]]:
 		var panel: Control = entry[1]
 		panel.visible = false
-		ui.add_child(_centered(panel))
-		panel.closed.connect(func() -> void: column.visible = true)
+		if panel.get_parent() == null:
+			ui.add_child(_centered(panel))
+		if panel.has_signal("closed"):
+			panel.closed.connect(func() -> void: column.visible = true)
 		var button := fiesta_button(entry[0])
+		button.name = entry[0]
 		button.pressed.connect(func() -> void:
 			column.visible = false
+			if panel == codes:
+				_fill_code_slots(codes)
 			panel.visible = true)
 		column.add_child(button)
 	var quit := fiesta_button("Quit")
 	quit.pressed.connect(func() -> void: get_tree().quit())
 	column.add_child(quit)
 	new_game.set_meta("menu", column)
+	codes.set_meta("menu", column)
 	var footer := Hud.outlined(Label.new(), 14)
 	footer.text = "Prototype build. Placeholder art and sound made in code."
 	footer.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -137,7 +161,8 @@ func _build_ui() -> void:
 	ui.add_child(footer)
 
 
-## Choose how many days you get before the parade.
+## The saves screen: every saved game with Continue (and Delete for the
+## extra ones), then a new fiesta with the deadline and the tutorial.
 func _build_new_game(ui: Control) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.name = "NewGame"
@@ -145,23 +170,54 @@ func _build_new_game(ui: Control) -> PanelContainer:
 	panel.visible = false
 	ui.add_child(_centered(panel))
 	var box := VBoxContainer.new()
+	box.name = "Box"
 	box.add_theme_constant_override("separation", 10)
 	panel.add_child(box)
+	_fill_saves(panel)
+	return panel
+
+
+func _fill_saves(panel: PanelContainer) -> void:
+	var box: VBoxContainer = panel.get_node("Box")
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
 	box.add_child(Hud.title_label("Singleplayer", 40))
-	var saved := SaveGame.summary()
-	if saved != "":
-		var resume := fiesta_button("Continue saved game   (%s)" % saved)
-		resume.name = "Continue"
-		resume.custom_minimum_size.x = 460
-		resume.pressed.connect(func() -> void:
-			Sfx.play("click")
-			if RunState.load_saved():
-				get_tree().change_scene_to_file("res://scenes/world/world.tscn"))
-		box.add_child(resume)
-		var or_label := Hud.outlined(Label.new(), 16)
-		or_label.text = "or start a new fiesta:"
-		or_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		box.add_child(or_label)
+	var saved := SaveGame.slots()
+	if not saved.is_empty():
+		var list_label := Hud.outlined(Label.new(), 16)
+		list_label.text = "Your saved games:"
+		list_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(list_label)
+		var scroll := ScrollContainer.new()
+		scroll.custom_minimum_size = Vector2(620, mini(saved.size(), 4) * 58)
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		box.add_child(scroll)
+		var rows := VBoxContainer.new()
+		rows.add_theme_constant_override("separation", 6)
+		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(rows)
+		for n in saved:
+			var save_row := HBoxContainer.new()
+			save_row.add_theme_constant_override("separation", 8)
+			rows.add_child(save_row)
+			var resume := fiesta_button("Continue %s   (%s)" % [SaveGame.slot_name(n), SaveGame.summary(n)])
+			resume.name = "Continue" if n == 0 else "Continue%d" % n
+			resume.custom_minimum_size = Vector2(470, 50)
+			resume.add_theme_font_size_override("font_size", 17)
+			resume.pressed.connect(func() -> void:
+				Sfx.play("click")
+				if RunState.load_saved(n):
+					get_tree().change_scene_to_file("res://scenes/world/world.tscn"))
+			save_row.add_child(resume)
+			var erase := fiesta_button("Delete" if n > 0 else "Default", n == 0)
+			erase.name = "Delete%d" % n
+			erase.custom_minimum_size = Vector2(130, 50)
+			erase.add_theme_font_size_override("font_size", 17)
+			erase.tooltip_text = "The default save can't be deleted (the Soapbox Derby uses its karosa). Restart it from the pause menu instead." if n == 0 else "Delete this save"
+			erase.pressed.connect(_confirm_delete.bind(panel, n))
+			save_row.add_child(erase)
+	var free := SaveGame.free_slot()
 	var label := Hud.outlined(Label.new(), 18)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(label)
@@ -173,30 +229,153 @@ func _build_new_game(ui: Control) -> PanelContainer:
 	slider.value = Workshop.DEFAULT_DAYS
 	slider.custom_minimum_size.x = 420
 	box.add_child(slider)
-	var overwrite := "\nStarting a new game replaces your saved game." if saved != "" else ""
+	var where := ""
+	if free == 0:
+		where = "\nThis will be your default save. It can't be deleted, and the Soapbox Derby uses its karosa."
+	elif free > 0:
+		where = "\nThis new game goes in %s (your default save stays as it is)." % SaveGame.slot_name(free)
+	else:
+		where = "\nAll %d save slots are used. Delete one to start a new game." % SaveGame.MAX_SLOTS
 	var describe := func(v: float) -> void:
 		var days := int(v)
 		var probe := Workshop.new(null, days)
 		var mood := "Rush! Lots of scrap and rarer finds every day." if days <= 2 else "Recommended: time to explore and shop." if days <= 4 else "Relaxed: less scrap per day, more time to build."
-		label.text = "Days until the parade: %d\n%d scraps a day.  %s%s" % [days, probe.scraps_per_day(), mood, overwrite]
+		label.text = "New fiesta. Days until the parade: %d\n%d scraps a day.  %s%s" % [days, probe.scraps_per_day(), mood, where]
 	describe.call(slider.value)
 	slider.value_changed.connect(describe)
+	var tutorial := CheckBox.new()
+	tutorial.name = "Tutorial"
+	tutorial.text = "Play the first-day tutorial (a tour of every shop; you can skip it)"
+	tutorial.button_pressed = saved.is_empty()
+	tutorial.add_theme_font_size_override("font_size", 16)
+	box.add_child(tutorial)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	box.add_child(row)
-	var start := fiesta_button("Start new game")
+	var start := fiesta_button("Start new game", free < 0)
 	start.name = "Start"
 	start.custom_minimum_size = Vector2(260, 50)
 	start.pressed.connect(func() -> void:
-		RunState.new_game(int(slider.value))
+		var slot := SaveGame.free_slot()
+		if slot < 0:
+			return
+		SaveGame.use_slot(slot)
+		RunState.new_game(int(slider.value), tutorial.button_pressed)
 		RunState.save()
 		get_tree().change_scene_to_file("res://scenes/world/world.tscn"))
 	row.add_child(start)
 	var back := fiesta_button("Back")
+	back.name = "Back"
 	back.custom_minimum_size = Vector2(160, 50)
 	back.pressed.connect(func() -> void:
 		panel.visible = false
 		panel.get_meta("menu").visible = true)
 	row.add_child(back)
+
+
+## "Delete Save 3? This can't be undone." Yes rebuilds the list.
+func _confirm_delete(panel: PanelContainer, n: int) -> void:
+	var box: VBoxContainer = panel.get_node("Box")
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+	box.add_child(Hud.title_label("Delete %s?" % SaveGame.slot_name(n), 34))
+	var warn := Hud.outlined(Label.new(), 18)
+	warn.text = "%s\nIts karosa, money and days will be gone. This can't be undone." % SaveGame.summary(n)
+	warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(warn)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	var yes := fiesta_button("Yes, delete it")
+	yes.name = "ConfirmDelete"
+	yes.custom_minimum_size = Vector2(240, 50)
+	yes.pressed.connect(func() -> void:
+		SaveGame.delete_slot(n)
+		Sfx.play("thud", -6.0)
+		_fill_saves(panel))
+	row.add_child(yes)
+	var no := fiesta_button("Cancel")
+	no.name = "CancelDelete"
+	no.custom_minimum_size = Vector2(160, 50)
+	no.pressed.connect(_fill_saves.bind(panel))
+	row.add_child(no)
+
+
+## Main menu > Codes: type a gift code and pick which save gets it.
+func _build_codes(ui: Control) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.name = "CodesPanel"
+	panel.add_theme_stylebox_override("panel", Hud.panel_style(Color(0.07, 0.06, 0.12, 0.94), 16))
+	ui.add_child(_centered(panel))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	panel.add_child(box)
+	box.add_child(Hud.title_label("Codes", 40))
+	var hint := Hud.outlined(Label.new(), 16)
+	hint.text = "Got a code? Type it here. Each code works once per save."
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(hint)
+	var field := LineEdit.new()
+	field.name = "CodeField"
+	field.placeholder_text = "Type a code"
+	field.max_length = 32
+	field.custom_minimum_size = Vector2(420, 44)
+	field.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	field.add_theme_font_size_override("font_size", 22)
+	box.add_child(field)
+	var target := OptionButton.new()
+	target.name = "CodeSlot"
+	target.custom_minimum_size = Vector2(420, 40)
+	box.add_child(target)
+	var result := Hud.outlined(Label.new(), 18)
+	result.name = "CodeResult"
+	result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(result)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	var redeem := fiesta_button("Redeem")
+	redeem.name = "Redeem"
+	redeem.custom_minimum_size = Vector2(200, 50)
+	var submit := func() -> void:
+		var n := target.get_item_id(target.selected) if target.item_count > 0 else -1
+		var answer := Codes.redeem(field.text, n)
+		result.text = answer.text
+		result.add_theme_color_override("font_color", Color(0.55, 1.0, 0.55) if answer.ok else Color(1.0, 0.55, 0.45))
+		Sfx.play("cash" if answer.ok else "error")
+		if answer.ok:
+			field.text = ""
+			_fill_code_slots(panel)
+	redeem.pressed.connect(submit)
+	field.text_submitted.connect(func(_text: String) -> void: submit.call())
+	row.add_child(redeem)
+	var back := fiesta_button("Back")
+	back.name = "CodesBack"
+	back.custom_minimum_size = Vector2(160, 50)
+	back.pressed.connect(func() -> void:
+		panel.visible = false
+		result.text = ""
+		panel.get_meta("menu").visible = true)
+	row.add_child(back)
 	return panel
+
+
+## Lists the saves a code can go to, the one played last first.
+func _fill_code_slots(panel: PanelContainer) -> void:
+	var target: OptionButton = panel.find_child("CodeSlot", true, false)
+	var keep := target.get_item_id(target.selected) if target.item_count > 0 and target.selected >= 0 else Settings.last_slot
+	target.clear()
+	var saved := SaveGame.slots()
+	if saved.is_empty():
+		target.add_item("No save yet: it goes to your next new game", -1)
+		target.disabled = true
+		return
+	target.disabled = false
+	for n in saved:
+		target.add_item("Give it to %s (%s)" % [SaveGame.slot_name(n), SaveGame.summary(n)], n)
+	var index := target.get_item_index(keep)
+	target.select(index if index >= 0 else 0)

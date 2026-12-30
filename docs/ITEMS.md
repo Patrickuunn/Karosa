@@ -112,3 +112,30 @@ Generated from `data/scraps/`. Shops put out a random selection every morning, w
 | Wooden Ship Wheel | Steering wheel (upgrade) | steering | PHP 220 |
 | Chrome Chain Wheel | Steering wheel (upgrade) | steering | PHP 300 |
 | Chrome Side Mirror | Side mirror | mirror, metal, light | PHP 60 |
+
+### Gear rack (always one of each, fitted in order)
+
+| Item | Type | Tags | Price |
+|---|---|---|---|
+| Fixie Gears 36T x 18T | Gears (upgrade) | gear | PHP 150 |
+| Fixie Gears 44T x 17T | Gears (upgrade) | gear | PHP 280 |
+| Track Gears 48T x 15T | Gears (upgrade) | gear | PHP 450 |
+
+The cart starts with 28T x 20T. Top speed +12%, +25% and +40%; push-off 7%, 14% and 22% weaker.
+
+## Services and goals
+
+| What | Where | Cost or pay |
+|---|---|---|
+| Trisikad permit | Barangay hall permit window | Filing fee PHP 100 to 200 (changes by day) |
+| Deliveries: blocks of ice (3-6), water jugs (2-5), sacks of rice (2-3) | Bigasan at Yelo ni Aling Pacing, south road | About PHP 110 to 220, +50% if nothing falls off. Ice drops to half pay if you take too long |
+| Requests board | Beside the barangay hall | PHP 60 to 300 each, three a day |
+| Flood rescue | Anywhere in a storm flood (not neck-deep) | PHP 150 to 260 |
+| Repair stall: monobloc chair / electric fan | Your yard fence, 8 AM to 6 PM | PHP 25-45 / 40-75 |
+| Night market table | East road, fiesta nights from 6 PM | Things you found and painted: PHP 30 + 5 per hype point. Shop goods: half their price. 6 a night |
+| Bigger garage | Savings board at home | PHP 1500 |
+| Roofed float chassis | Savings board at home | PHP 3000 |
+
+## Cart spots
+
+19 decoration spots (including 4 roof corners for light things), 7 wall and roof panels, 2 mirror mounts and 4 flower boxes on the sides (flowers only). The big basket behind the driver's seat is fixed and only holds deliveries.

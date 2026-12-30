@@ -27,6 +27,11 @@ Status as of the barangay overhaul.
 - Curfew: pass out on the street and lose your things, or get caught by a tanod and wake at the outpost.
 - Brownouts, a flashlight with batteries, and an arrow pointing home.
 - Solid people who stop for you, fall over with an "aww" when hit, and soft murmuring nearby.
+- Save slots (default save plus up to 7 deletable ones), gift codes, a first-day tutorial.
+- Side jobs: deliveries, a daily requests board, flood rescue, a repair stall, a night market. Savings goals: a bigger garage and a roofed float chassis.
+- Fixie gear upgrades, flower boxes and roof corner spots, a delivery basket.
+- The parade keeps the cart's condition, flats and gears.
+- Soapbox Derby, first version: a downhill time trial with the default save's karosa.
 - Tests: `run_tests`, `parade_tests`, `layout_tests` and `world_tests`.
 
 ## Not built yet
@@ -39,11 +44,10 @@ Status as of the barangay overhaul.
 | Ultra-realistic cart damage | Flat tyres, bent axles and misaligned wheels that pull the steering, and tipping over only when something breaks |
 | Real art | Replace `MeshKit` models with Blender or Blockbench `.glb` files and `Mats` textures with painted ones |
 | Real audio | Replace `Sfx` sounds with Audacity exports |
-| Soapbox derby | A downhill track that reuses the float's mass, height and centre of mass |
+| Soapbox derby | More courses, a two-player race, ramps |
 | Judges' roast and photo mode | Async showcase from the brief |
 | Local multiplayer | Split-screen or pass-and-play after single-player feels good. No restart option there |
 | Accounts | Sign up and log in, after multiplayer works. Needs a hosted backend |
-| Save files | Keep the float, money and day between sessions |
 | itch.io build | Web export (the renderer is already GL Compatibility) |
 
 ## Suggested order
