@@ -23,7 +23,7 @@ static func calculate(grid: SlotGrid, synergies: Array[SynergyDef] = []) -> Buil
 		scraps.append(scrap)
 		weighted += pos * scrap.mass
 		stats.total_mass += scrap.mass
-		stats.height = maxf(stats.height, pos.y + scrap.height_add)
+		stats.height = maxf(stats.height, slot.local_pos.y + scrap.height_add)
 		stats.integrity += scrap.integrity
 		hype += scrap.hype * HYPE_MULTIPLIER[placed["state"]]
 

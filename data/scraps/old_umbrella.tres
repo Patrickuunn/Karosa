@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_5cu3t"]
+
+[resource]
+script = ExtResource("1_5cu3t")
+id = &"old_umbrella"
+display_name = "Old Umbrella"
+tags = PackedStringArray("cloth", "light")
+mass = 3.0
+height_add = 1.0
+com_offset = Vector3(0, 0.4, 0)
+hype = 9
+integrity = 3
+rarity = 0.8
+blurb = "Two broken spokes. Nobody will notice."

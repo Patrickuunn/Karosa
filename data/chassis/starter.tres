@@ -7,23 +7,23 @@
 script = ExtResource("2_hm6g2")
 id = &"front"
 socket = 0
-local_pos = Vector3(0, 1, -1.8)
+local_pos = Vector3(0, 0.9, -2.1)
 accepts_tags = PackedStringArray()
 max_mass = 20.0
 
 [sub_resource type="Resource" id="Resource_5lmnd"]
 script = ExtResource("2_hm6g2")
-id = &"roof"
-socket = 1
-local_pos = Vector3(0, 2.2, 0)
+id = &"tail"
+socket = 4
+local_pos = Vector3(0, 0.9, 2.1)
 accepts_tags = PackedStringArray()
-max_mass = 12.0
+max_mass = 20.0
 
 [sub_resource type="Resource" id="Resource_ngiye"]
 script = ExtResource("2_hm6g2")
 id = &"side_left"
 socket = 2
-local_pos = Vector3(-0.9, 1, 0)
+local_pos = Vector3(-1.05, 1, 0)
 accepts_tags = PackedStringArray()
 max_mass = 20.0
 
@@ -31,43 +31,73 @@ max_mass = 20.0
 script = ExtResource("2_hm6g2")
 id = &"side_right"
 socket = 3
-local_pos = Vector3(0.9, 1, 0)
+local_pos = Vector3(1.05, 1, 0)
 accepts_tags = PackedStringArray()
 max_mass = 20.0
 
 [sub_resource type="Resource" id="Resource_uerlf"]
 script = ExtResource("2_hm6g2")
-id = &"deck_front"
-local_pos = Vector3(0, 0.9, -0.9)
+id = &"deck_front_left"
+local_pos = Vector3(-0.5, 0.75, -1.25)
 accepts_tags = PackedStringArray()
 max_mass = 40.0
 
 [sub_resource type="Resource" id="Resource_ef6tc"]
 script = ExtResource("2_hm6g2")
-id = &"deck_middle"
-local_pos = Vector3(0, 0.9, 0)
+id = &"deck_front_right"
+local_pos = Vector3(0.5, 0.75, -1.25)
 accepts_tags = PackedStringArray()
 max_mass = 40.0
 
 [sub_resource type="Resource" id="Resource_vegmy"]
 script = ExtResource("2_hm6g2")
-id = &"deck_rear"
-local_pos = Vector3(0, 0.9, 0.9)
+id = &"deck_mid_left"
+local_pos = Vector3(-0.5, 0.75, 0)
 accepts_tags = PackedStringArray()
 max_mass = 40.0
 
 [sub_resource type="Resource" id="Resource_nyk2x"]
 script = ExtResource("2_hm6g2")
-id = &"tail"
-socket = 4
-local_pos = Vector3(0, 1, 1.8)
+id = &"deck_mid_right"
+local_pos = Vector3(0.5, 0.75, 0)
 accepts_tags = PackedStringArray()
-max_mass = 20.0
+max_mass = 40.0
+
+[sub_resource type="Resource" id="Resource_f24mo"]
+script = ExtResource("2_hm6g2")
+id = &"deck_rear_left"
+local_pos = Vector3(-0.5, 0.75, 1.25)
+accepts_tags = PackedStringArray()
+max_mass = 40.0
+
+[sub_resource type="Resource" id="Resource_ehhwt"]
+script = ExtResource("2_hm6g2")
+id = &"deck_rear_right"
+local_pos = Vector3(0.5, 0.75, 1.25)
+accepts_tags = PackedStringArray()
+max_mass = 40.0
+
+[sub_resource type="Resource" id="Resource_12bsk"]
+script = ExtResource("2_hm6g2")
+id = &"roof_front"
+socket = 1
+local_pos = Vector3(0, 2.3, -0.8)
+accepts_tags = PackedStringArray("light")
+max_mass = 12.0
+
+[sub_resource type="Resource" id="Resource_0q3x1"]
+script = ExtResource("2_hm6g2")
+id = &"roof_rear"
+socket = 1
+local_pos = Vector3(0, 2.3, 0.8)
+accepts_tags = PackedStringArray("light")
+max_mass = 12.0
 
 [resource]
 script = ExtResource("1_yc70a")
 id = &"starter"
-display_name = "Starter Cart"
-slots = Array[ExtResource("2_hm6g2")]([SubResource("Resource_14biv"), SubResource("Resource_5lmnd"), SubResource("Resource_ngiye"), SubResource("Resource_6541e"), SubResource("Resource_uerlf"), SubResource("Resource_ef6tc"), SubResource("Resource_vegmy"), SubResource("Resource_nyk2x")])
+display_name = "Bicycle-Wheel Kariton"
+slots = Array[ExtResource("2_hm6g2")]([SubResource("Resource_14biv"), SubResource("Resource_5lmnd"), SubResource("Resource_ngiye"), SubResource("Resource_6541e"), SubResource("Resource_uerlf"), SubResource("Resource_ef6tc"), SubResource("Resource_vegmy"), SubResource("Resource_nyk2x"), SubResource("Resource_f24mo"), SubResource("Resource_ehhwt"), SubResource("Resource_12bsk"), SubResource("Resource_0q3x1")])
 base_mass = 120.0
 base_com = Vector3(0, 0.5, 0)
+max_height = 3.2

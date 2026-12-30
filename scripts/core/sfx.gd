@@ -1,0 +1,169 @@
+class_name Sfx
+extends Node
+## Sound effects and music synthesised in code, so the prototype needs no
+## audio files. Replace any entry with an Audacity export later:
+## `_streams["saw"] = load("res://assets/audio/saw.wav")`.
+
+const RATE := 22050
+
+static var _streams := {}
+static var _player_pool: Array[AudioStreamPlayer] = []
+static var _loops := {}
+static var _root: Node
+
+
+static func setup(root: Node) -> void:
+	_root = root
+	_player_pool.clear()
+	_loops.clear()
+
+
+static func play(name: String, volume_db := 0.0, pitch := 1.0) -> void:
+	if _root == null or not is_instance_valid(_root):
+		return
+	var player: AudioStreamPlayer = null
+	for p in _player_pool:
+		if is_instance_valid(p) and not p.playing:
+			player = p
+			break
+	if player == null:
+		if _player_pool.size() >= 12:
+			return
+		player = AudioStreamPlayer.new()
+		_root.add_child(player)
+		_player_pool.append(player)
+	player.stream = stream(name)
+	player.volume_db = volume_db
+	player.pitch_scale = pitch
+	player.play()
+
+
+## Starts or stops a looping sound, such as the saw while E is held.
+static func loop(name: String, on: bool, volume_db := 0.0) -> void:
+	if _root == null or not is_instance_valid(_root):
+		return
+	if on and not _loops.has(name):
+		var player := AudioStreamPlayer.new()
+		var s: AudioStreamWAV = stream(name).duplicate()
+		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		s.loop_end = s.data.size() / 2
+		player.stream = s
+		player.volume_db = volume_db
+		_root.add_child(player)
+		player.play()
+		_loops[name] = player
+	elif not on and _loops.has(name):
+		if is_instance_valid(_loops[name]):
+			_loops[name].queue_free()
+		_loops.erase(name)
+
+
+static func set_loop_volume(name: String, volume_db: float) -> void:
+	if _loops.has(name) and is_instance_valid(_loops[name]):
+		_loops[name].volume_db = volume_db
+
+
+static func stream(name: String) -> AudioStreamWAV:
+	if not _streams.has(name):
+		_streams[name] = _make(name)
+	return _streams[name]
+
+
+static func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
+	var bytes := PackedByteArray()
+	bytes.resize(samples.size() * 2)
+	for i in samples.size():
+		bytes.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 30000.0))
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = RATE
+	s.data = bytes
+	return s
+
+
+static func _make(name: String) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(name)
+	var out := PackedFloat32Array()
+	var length: float = {"pickup": 0.18, "error": 0.35, "saw": 0.5, "drill": 0.6, "brush": 0.6, "thud": 0.35,
+		"screw": 0.12, "horn": 0.7, "cheer": 2.5, "crickets": 2.0, "step": 0.08, "wipeout": 1.0,
+		"fanfare": 2.4, "drum": 0.2, "music": 16.0, "click": 0.05}.get(name, 0.2)
+	out.resize(int(RATE * length))
+	var smooth := 0.0
+	for i in out.size():
+		var t := float(i) / RATE
+		var u := t / length
+		var v := 0.0
+		match name:
+			"pickup":
+				v = sin(TAU * (600.0 + 900.0 * u) * t) * (1.0 - u) * 0.5
+			"click":
+				v = sin(TAU * 1200.0 * t) * (1.0 - u) * 0.4
+			"error":
+				v = (1.0 if sin(TAU * 140.0 * t) > 0.0 else -1.0) * 0.25 * (1.0 if fmod(t, 0.17) < 0.12 else 0.0)
+			"saw":
+				var stroke := absf(sin(TAU * 2.0 * t))
+				smooth = lerpf(smooth, rng.randf_range(-1, 1), 0.35)
+				v = smooth * stroke * 0.6 + sin(TAU * 1800.0 * t) * stroke * 0.05
+			"drill":
+				v = (sin(TAU * 420.0 * t) + 0.5 * sin(TAU * 840.0 * t + sin(TAU * 31.0 * t))) * 0.22 + rng.randf_range(-0.05, 0.05)
+			"brush":
+				smooth = lerpf(smooth, rng.randf_range(-1, 1), 0.12)
+				v = smooth * (0.5 + 0.5 * sin(TAU * 3.0 * t)) * 0.5
+			"thud":
+				v = sin(TAU * (90.0 - 50.0 * u) * t) * exp(-u * 6.0) * 0.9 + rng.randf_range(-0.2, 0.2) * exp(-u * 20.0)
+			"screw":
+				v = rng.randf_range(-1, 1) * exp(-u * 12.0) * 0.5 + sin(TAU * 2400.0 * t) * exp(-u * 30.0) * 0.3
+			"horn":
+				v = ((1.0 if sin(TAU * 370.0 * t) > 0.0 else -1.0) + (1.0 if sin(TAU * 466.0 * t) > 0.0 else -1.0)) * 0.12 * minf(1.0, (1.0 - u) * 6.0)
+			"cheer":
+				smooth = lerpf(smooth, rng.randf_range(-1, 1), 0.25)
+				var swell := sin(PI * u)
+				v = (smooth + sin(TAU * (500.0 + 120.0 * sin(t * 9.0)) * t) * 0.08) * swell * 0.55
+			"crickets":
+				var chirp := 1.0 if fmod(t, 0.5) < 0.15 and fmod(t * 30.0, 1.0) < 0.5 else 0.0
+				v = sin(TAU * 4200.0 * t) * chirp * 0.12
+			"step":
+				smooth = lerpf(smooth, rng.randf_range(-1, 1), 0.2)
+				v = smooth * (1.0 - u) * 0.4
+			"wipeout":
+				v = rng.randf_range(-1, 1) * exp(-u * 3.0) * 0.6 + sin(TAU * (200.0 - 150.0 * u) * t) * 0.4 * (1.0 - u)
+			"drum":
+				v = sin(TAU * (120.0 - 60.0 * u) * t) * exp(-u * 5.0) * 0.8
+			"fanfare":
+				var notes := [523.25, 659.25, 783.99, 1046.5]
+				var n := mini(int(u * 6.0), 3)
+				var env: float = exp(-fmod(u * 6.0, 1.0) * 1.5) if n < 3 else (1.0 - u) * 2.0
+				v = (sin(TAU * notes[n] * t) + 0.3 * sin(TAU * notes[n] * 2.0 * t)) * 0.3 * env
+			"music":
+				v = _music_sample(t, rng)
+		out[i] = v
+	return _wav(out)
+
+
+## A marching-band style fiesta loop: bass drum, snare, bells on a
+## pentatonic tune (in the spirit of kulintang gongs) and a lyre line.
+static func _music_sample(t: float, rng: RandomNumberGenerator) -> float:
+	var beat := 60.0 / 118.0
+	var b := fmod(t, beat) / beat
+	var bar := int(t / (beat * 4.0)) % 4
+	var beat_in_bar := int(t / beat) % 4
+	var v := 0.0
+	# Bass drum on 1 and 3, snare on 2 and 4.
+	if beat_in_bar % 2 == 0:
+		v += sin(TAU * (80.0 - 40.0 * b) * b * beat) * exp(-b * 8.0) * 0.55
+	else:
+		v += rng.randf_range(-1, 1) * exp(-b * 10.0) * 0.22
+	# Gong melody on eighth notes.
+	var tune := [0, 2, 4, 2, 5, 4, 2, 0, 0, 2, 4, 5, 7, 5, 4, 2, 4, 5, 7, 9, 7, 5, 4, 2, 0, 2, 4, 2, 0, -3, 0, 0]
+	var eighth := int(t / (beat / 2.0)) % tune.size()
+	var e := fmod(t, beat / 2.0) / (beat / 2.0)
+	var semis := [0, 2, 4, 7, 9]
+	var step: int = tune[eighth]
+	var octave := floori(step / 5.0)
+	var freq := 392.0 * pow(2.0, (semis[posmod(step, 5)] + 12 * octave) / 12.0)
+	v += (sin(TAU * freq * t) + 0.4 * sin(TAU * freq * 2.76 * t) * exp(-e * 6.0)) * exp(-e * 3.0) * 0.18
+	# Bass line.
+	var roots := [196.0, 220.0, 174.61, 196.0]
+	v += sin(TAU * roots[bar] / 2.0 * t) * 0.12 * (1.0 - b * 0.5)
+	return v

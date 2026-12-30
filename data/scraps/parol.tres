@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_8q42s"]
+
+[resource]
+script = ExtResource("1_8q42s")
+id = &"parol"
+display_name = "Parol Star"
+tags = PackedStringArray("lamp", "light", "paper")
+mass = 3.0
+height_add = 0.9
+com_offset = Vector3(0, 0.36, 0)
+hype = 14
+integrity = 3
+rarity = 0.5
+blurb = "A Christmas star lantern nobody took down in January."

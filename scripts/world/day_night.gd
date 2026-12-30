@@ -1,0 +1,109 @@
+class_name DayNight
+extends Node3D
+## Sun, sky, fog and street lights for any hour of the day.
+
+const LIT_LAMPS := 14
+
+var hour := 9.0
+## Street lights near this node are switched on at night.
+var focus: Node3D
+var lamps: Array[OmniLight3D] = []
+var sun := DirectionalLight3D.new()
+var moon := DirectionalLight3D.new()
+var env := Environment.new()
+var sky_mat := ProceduralSkyMaterial.new()
+var _lamp_timer := 0.0
+var _night := 0.0
+
+
+func _ready() -> void:
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 70.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.shadow_blur = 1.5
+	add_child(sun)
+	moon.light_color = Color(0.55, 0.65, 1.0)
+	moon.rotation_degrees = Vector3(-60, -140, 0)
+	add_child(moon)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.05
+	env.glow_enabled = true
+	env.glow_intensity = 0.6
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 0.9
+	env.fog_enabled = true
+	env.fog_density = 0.004
+	env.fog_sky_affect = 0.25
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.12
+	var world_env := WorldEnvironment.new()
+	world_env.environment = env
+	add_child(world_env)
+	apply(hour)
+
+
+func _process(delta: float) -> void:
+	_lamp_timer -= delta
+	if _lamp_timer <= 0.0:
+		_lamp_timer = 0.5
+		_update_lamps()
+
+
+## Daylight from 0 (night) to 1 (full day).
+static func daylight(h: float) -> float:
+	return clampf(minf(h - 5.5, 19.0 - h) / 1.5, 0.0, 1.0)
+
+
+func apply(h: float) -> void:
+	hour = h
+	var day := daylight(h)
+	var dusk := clampf(1.0 - absf(h - 18.3) / 1.2, 0.0, 1.0) + clampf(1.0 - absf(h - 6.0) / 1.0, 0.0, 1.0)
+	_night = 1.0 - day
+	# The sun rises in the east (+x) and sets in the west.
+	var arc := clampf((h - 6.0) / 12.5, -0.1, 1.1) * PI
+	sun.rotation = Vector3(-sin(arc) * 1.2 - 0.12, PI / 2.0 + 0.35, 0)
+	sun.light_energy = 1.25 * day
+	sun.light_color = Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.6, 0.35), clampf(dusk, 0, 1))
+	sun.visible = day > 0.01
+	moon.light_energy = 0.22 * _night
+	moon.visible = _night > 0.01
+	var top_day := Color(0.28, 0.55, 0.92)
+	var top_night := Color(0.02, 0.03, 0.09)
+	var horizon_day := Color(0.72, 0.84, 0.95)
+	var horizon_dusk := Color(1.0, 0.55, 0.3)
+	var horizon_night := Color(0.06, 0.07, 0.16)
+	sky_mat.sky_top_color = top_night.lerp(top_day, day)
+	var horizon := horizon_night.lerp(horizon_day, day).lerp(horizon_dusk, clampf(dusk, 0, 1) * 0.8)
+	sky_mat.sky_horizon_color = horizon
+	sky_mat.ground_horizon_color = horizon.darkened(0.2)
+	sky_mat.ground_bottom_color = Color(0.1, 0.12, 0.1).lerp(Color(0.3, 0.35, 0.28), day)
+	sky_mat.sun_angle_max = 20.0
+	env.ambient_light_energy = 0.35 + 0.65 * day
+	env.ambient_light_sky_contribution = 0.85
+	env.fog_light_color = horizon
+	env.fog_density = 0.003 + 0.004 * _night
+	if Mats.window_glow:
+		Mats.window_glow.emission_energy_multiplier = 1.6 * clampf(_night * 1.4 - 0.2, 0.0, 1.0)
+		Mats.bulb.emission_energy_multiplier = 0.3 + 4.0 * _night
+	_update_lamps()
+
+
+func is_night() -> bool:
+	return _night > 0.5
+
+
+func _update_lamps() -> void:
+	if lamps.is_empty():
+		return
+	var on := _night > 0.35
+	var centre := focus.global_position if focus and focus.is_inside_tree() else Vector3.ZERO
+	var order := lamps.duplicate()
+	order.sort_custom(func(a: OmniLight3D, c: OmniLight3D) -> bool:
+		return a.position.distance_squared_to(centre) < c.position.distance_squared_to(centre))
+	for i in order.size():
+		order[i].visible = on and i < LIT_LAMPS

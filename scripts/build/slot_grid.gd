@@ -5,7 +5,7 @@ extends RefCounted
 enum State { RAW, TRIMMED, PAINTED_LIT }
 
 var chassis: ChassisDef
-var _placed := {}  # slot id -> { "scrap": ScrapDef, "state": State }
+var _placed := {}  # slot id -> { "scrap": ScrapDef, "state": State, "tint": Color }
 
 
 func _init(chassis_def: ChassisDef) -> void:
@@ -21,7 +21,7 @@ func find_slot(slot_id: StringName) -> SlotDef:
 
 func can_place(slot_id: StringName, scrap: ScrapDef) -> bool:
 	var slot := find_slot(slot_id)
-	if slot == null or scrap == null or scrap.mass > slot.max_mass:
+	if slot == null or scrap == null or scrap.mass > slot.max_mass or "upgrade" in scrap.tags:
 		return false
 	if slot.accepts_tags.is_empty():
 		return true
@@ -31,10 +31,10 @@ func can_place(slot_id: StringName, scrap: ScrapDef) -> bool:
 	return false
 
 
-func place(slot_id: StringName, scrap: ScrapDef, state := State.RAW) -> bool:
+func place(slot_id: StringName, scrap: ScrapDef, state := State.RAW, tint := Color.WHITE) -> bool:
 	if not can_place(slot_id, scrap):
 		return false
-	_placed[slot_id] = {"scrap": scrap, "state": state}
+	_placed[slot_id] = {"scrap": scrap, "state": state, "tint": tint}
 	return true
 
 

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_oxehd"]
+
+[resource]
+script = ExtResource("1_oxehd")
+id = &"banderitas"
+display_name = "Banderitas"
+tags = PackedStringArray("paper", "light")
+mass = 1.0
+height_add = 0.6
+com_offset = Vector3(0, 0.24, 0)
+hype = 8
+integrity = 2
+blurb = "A string of little fiesta flags."

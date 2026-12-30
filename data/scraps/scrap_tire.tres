@@ -5,9 +5,11 @@
 [resource]
 script = ExtResource("1_gugen")
 id = &"scrap_tire"
-display_name = "Scrap Tire"
+display_name = "Old Tire"
 tags = PackedStringArray("rubber", "heavy")
 mass = 30.0
-height_add = 0.2
+height_add = 0.25
+com_offset = Vector3(0, 0.1, 0)
 hype = 2
 integrity = 20
+blurb = "From the vulcanizing shop. Heavy but tough."

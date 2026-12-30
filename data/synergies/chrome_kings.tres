@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="SynergyDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/synergy_def.gd" id="1_rpyn3"]
+
+[resource]
+script = ExtResource("1_rpyn3")
+id = &"chrome_kings"
+display_name = "Chrome Kings"
+required_tags = PackedStringArray("metal")
+min_count = 3
+hype_bonus = 15

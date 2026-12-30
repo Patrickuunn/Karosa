@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_xah8a"]
+
+[resource]
+script = ExtResource("1_xah8a")
+id = &"bilao"
+display_name = "Bilao Tray"
+tags = PackedStringArray("wood", "light")
+mass = 2.0
+height_add = 0.15
+com_offset = Vector3(0, 0.06, 0)
+hype = 6
+integrity = 4
+blurb = "A woven winnowing tray. Makes a great sun."
