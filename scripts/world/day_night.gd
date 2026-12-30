@@ -14,6 +14,8 @@ var env := Environment.new()
 var sky_mat := ProceduralSkyMaterial.new()
 var _lamp_timer := 0.0
 var _night := 0.0
+## During a brownout the street lamps and windows go dark.
+var brownout := false
 
 
 func _ready() -> void:
@@ -72,7 +74,7 @@ func apply(h: float) -> void:
 	sun.light_energy = 1.25 * day
 	sun.light_color = Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.6, 0.35), clampf(dusk, 0, 1))
 	sun.visible = day > 0.01
-	moon.light_energy = 0.22 * _night
+	moon.light_energy = (0.07 if brownout else 0.22) * _night
 	moon.visible = _night > 0.01
 	var top_day := Color(0.28, 0.55, 0.92)
 	var top_night := Color(0.02, 0.03, 0.09)
@@ -85,13 +87,13 @@ func apply(h: float) -> void:
 	sky_mat.ground_horizon_color = horizon.darkened(0.2)
 	sky_mat.ground_bottom_color = Color(0.1, 0.12, 0.1).lerp(Color(0.3, 0.35, 0.28), day)
 	sky_mat.sun_angle_max = 20.0
-	env.ambient_light_energy = 0.35 + 0.65 * day
+	env.ambient_light_energy = (0.12 if brownout and _night > 0.5 else 0.35) + 0.65 * day
 	env.ambient_light_sky_contribution = 0.85
 	env.fog_light_color = horizon
 	env.fog_density = 0.003 + 0.004 * _night
 	if Mats.window_glow:
-		Mats.window_glow.emission_energy_multiplier = 1.6 * clampf(_night * 1.4 - 0.2, 0.0, 1.0)
-		Mats.bulb.emission_energy_multiplier = 0.3 + 4.0 * _night
+		Mats.window_glow.emission_energy_multiplier = 0.0 if brownout else 1.6 * clampf(_night * 1.4 - 0.2, 0.0, 1.0)
+		Mats.bulb.emission_energy_multiplier = 0.0 if brownout else 0.3 + 4.0 * _night
 	_update_lamps()
 
 
@@ -102,7 +104,7 @@ func is_night() -> bool:
 func _update_lamps() -> void:
 	if lamps.is_empty():
 		return
-	var on := _night > 0.35
+	var on := _night > 0.35 and not brownout
 	var centre := focus.global_position if focus and focus.is_inside_tree() else Vector3.ZERO
 	var order := lamps.duplicate()
 	order.sort_custom(func(a: OmniLight3D, c: OmniLight3D) -> bool:

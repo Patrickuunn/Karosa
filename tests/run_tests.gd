@@ -56,8 +56,9 @@ func _init() -> void:
 	_check(shop.fit_upgrade() and shop.wheel_level == 1, "tricycle wheel upgrade")
 	_check(JudgeScore.rate(shop.grid).Craftsmanship == 10, "fully finished parts max craftsmanship")
 
-	var bote: ScrapDef = load("res://data/scraps/bote.tres")
+	var bote: ScrapDef = load("res://data/scraps/plastik.tres")
 	var bakal: ScrapDef = load("res://data/scraps/bakal.tres")
+	var karton: ScrapDef = load("res://data/scraps/karton.tres")
 	var orchids: ScrapDef = load("res://data/scraps/orchids.tres")
 	var shell: ScrapDef = load("res://data/scraps/float_shell.tres")
 	var money := Workshop.new(SlotGrid.new(chassis))
@@ -67,21 +68,57 @@ func _init() -> void:
 	money.select(0)
 	_check(money.placement_problem(chassis.slots[4]).begins_with("Sell"), "recyclables can't go on the cart")
 	_check(not money.trim(), "recyclables can't be sawn")
-	_check(money.sell_recyclables() == 20 and money.money == Workshop.START_MONEY + 20 and money.backpack.size() == 1, "selling bote and bakal pays PHP 20")
+	money.backpack.clear()
+	money.pick_up(flower)
+	_check(money.add_to_sack(bakal, 2.0, 1.0) and money.add_to_sack(karton, 1.0, 0.5), "recyclables go in the sako")
+	_check(is_equal_approx(money.sack_weight(), 3.0), "sako tracks weight")
+	_check(money.recyclables_value() == 32, "priced by kilo and condition (2 kg bakal P28 + worn karton P4)")
+	_check(not money.add_to_sack(bakal, Workshop.SACK_CAPACITY, 1.0), "the sako has a weight limit")
+	_check(money.sell_recyclables() == 32 and money.money == Workshop.START_MONEY + 32 and money.sack.is_empty() and money.backpack.size() == 1, "selling the sako pays and empties it")
+	for i in 30:
+		money.add_to_sack(bote, 0.06, 1.0)
+	_check(money.recyclables_value() >= 50 and money.recyclables_value() <= 60, "30 plastic bottles pay about PHP 54")
+	money.lose_items()
+	_check(money.sack.is_empty() and money.backpack.is_empty(), "losing items empties backpack and sako")
+	money.pick_up(flower)
+	var batteries := money.batteries
+	money.money = Workshop.START_MONEY + 32
 	_check(money.buy_problem(orchids).begins_with("Not enough"), "can't buy without money")
 	money.money = 500
 	_check(money.buy(orchids) and money.money == 380 and money.held().state == SlotGrid.State.PAINTED_LIT, "bought flowers are ready to use")
 	money.buy(shell)
 	_check(money.fit_upgrade() and money.covered, "body shell encloses the cart")
 	_check(money.buy_problem(shell) != "", "only one body shell")
+	money.covered = false
+	money.money = 1000
+	money.buy(shell)
+	_check(money.buy_problem(shell) != "", "can't buy a second shell while one is in the backpack")
+	money.covered = true
 	_check(Workshop.prize(1, 30) > Workshop.prize(3, 30), "1st place pays more than 3rd")
+	money.money = 100
+	_check(money.buy(Catalog.BATTERY) and money.batteries == batteries + 1 and money.money == 75, "batteries go to the flashlight, not the backpack")
+	money.flashlight_charge = 0.1
+	money.batteries = 1
+	_check(money.use_flashlight(1.0) and money.batteries == 0 and money.flashlight_charge > 99.0, "a spare battery swaps in when one runs out")
+	money.flashlight_charge = 0.1
+	_check(not money.use_flashlight(1.0), "no light without batteries")
+	var rng2 := RandomNumberGenerator.new()
+	var recycled := 0
+	for i in 200:
+		if Catalog.is_recyclable(Catalog.random_scrap(rng2, 1.0)):
+			recycled += 1
+	_check(recycled == 0, "decorations and recyclables spawn separately")
 	_check(Workshop.new(null, 2).scraps_per_day() > Workshop.new(null, 7).scraps_per_day(), "short deadlines spawn more scrap")
 	_check(Workshop.new(null, 2).luck() > Workshop.new(null, 7).luck(), "short deadlines find rarer scrap")
 	_check(Workshop.new(null, 1).parade_day == 2 and Workshop.new(null, 99).parade_day == 7, "deadline is 2 to 7 days")
 	money.damage(30.0)
 	_check(money.repair_needed() and is_equal_approx(money.condition, 70.0), "cart condition wears down")
+	money.money = 100
+	_check(money.repair() == 15 and money.money == 85 and not money.repair_needed(), "repairing 30% damage costs PHP 15")
+	money.damage(50.0)
+	money.money = 10
 	money.repair()
-	_check(not money.repair_needed(), "repair restores condition")
+	_check(is_equal_approx(money.condition, 70.0) and money.money == 0, "with little money you repair what you can afford")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
 	var shop_only := 0

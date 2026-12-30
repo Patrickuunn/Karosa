@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_7811m"]
+
+[resource]
+script = ExtResource("1_7811m")
+id = &"bike_frame"
+display_name = "Bent Bicycle Frame"
+tags = PackedStringArray("metal")
+mass = 7.0
+height_add = 0.8
+com_offset = Vector3(0, 0.32, 0)
+hype = 8
+integrity = 8
+rarity = 0.6
+blurb = "No wheels, bent fork. Still looks cool."

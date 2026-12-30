@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_4f57m"]
+
+[resource]
+script = ExtResource("1_4f57m")
+id = &"lata"
+display_name = "Tin Can"
+tags = PackedStringArray("recyclable")
+mass = 0.12
+height_add = 0.2
+rarity = 1.6
+blurb = "A sardinas or corned beef can. P25 a kilo."
+sell_value = 25
+weight_range = Vector2(0.06, 0.12)

@@ -21,13 +21,24 @@ const STREET: Array[ScrapDef] = [
 	preload("res://data/scraps/plywood.tres"),
 	preload("res://data/scraps/banderitas.tres"),
 	preload("res://data/scraps/electric_fan.tres"),
+	preload("res://data/scraps/rusty_yero.tres"),
+	preload("res://data/scraps/torn_cardboard.tres"),
+	preload("res://data/scraps/monobloc.tres"),
+	preload("res://data/scraps/old_door.tres"),
+	preload("res://data/scraps/bike_frame.tres"),
+	preload("res://data/scraps/window_frame.tres"),
+	preload("res://data/scraps/jerrycan.tres"),
 ]
-## Bote, bakal and plastik: sell them to the junk shop.
+## Sold by the kilo at the junk shop. They go in your sako, not the backpack.
 const RECYCLABLES: Array[ScrapDef] = [
-	preload("res://data/scraps/bote.tres"),
-	preload("res://data/scraps/bakal.tres"),
 	preload("res://data/scraps/plastik.tres"),
+	preload("res://data/scraps/bote.tres"),
+	preload("res://data/scraps/lata.tres"),
+	preload("res://data/scraps/alum.tres"),
+	preload("res://data/scraps/bakal.tres"),
+	preload("res://data/scraps/karton.tres"),
 ]
+const BATTERY: ScrapDef = preload("res://data/scraps/battery.tres")
 ## Stock of each shop, in display order.
 const SHOPS := {
 	"junk": [
@@ -44,6 +55,7 @@ const SHOPS := {
 		preload("res://data/scraps/solar_panel.tres"),
 		preload("res://data/scraps/disco_ball.tres"),
 		preload("res://data/scraps/float_shell.tres"),
+		preload("res://data/scraps/battery.tres"),
 	],
 	"flowers": [
 		preload("res://data/scraps/sampaguita.tres"),
@@ -78,12 +90,13 @@ const PAINTS := {
 }
 
 
-## A random street find. luck > 1 makes rare items (low rarity) more likely,
-## and recycle_share is the chance of bote, bakal or plastik instead.
-static func random_scrap(rng: RandomNumberGenerator, luck := 1.0, recycle_share := 0.3) -> ScrapDef:
-	if rng.randf() < recycle_share:
-		return _weighted(RECYCLABLES, rng, 1.0)
+## A random street decoration. luck > 1 makes rare items more likely.
+static func random_scrap(rng: RandomNumberGenerator, luck := 1.0) -> ScrapDef:
 	return _weighted(STREET, rng, luck)
+
+
+static func random_recyclable(rng: RandomNumberGenerator) -> ScrapDef:
+	return _weighted(RECYCLABLES, rng, 1.0)
 
 
 static func _weighted(pool: Array[ScrapDef], rng: RandomNumberGenerator, luck: float) -> ScrapDef:

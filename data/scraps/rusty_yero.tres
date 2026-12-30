@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_d3ssv"]
+
+[resource]
+script = ExtResource("1_d3ssv")
+id = &"rusty_yero"
+display_name = "Rusty Yero Sheet"
+tags = PackedStringArray("metal")
+mass = 9.0
+height_add = 1.2
+com_offset = Vector3(0, 0.48, 0)
+hype = 7
+integrity = 9
+rarity = 0.9
+blurb = "A corrugated roof sheet, rusty and full of holes."

@@ -5,11 +5,11 @@
 [resource]
 script = ExtResource("1_xajp0")
 id = &"bote"
-display_name = "Empty Bottles (bote)"
+display_name = "Glass Bottle"
 tags = PackedStringArray("recyclable")
-mass = 2.0
-height_add = 0.3
-com_offset = Vector3(0, 0.12, 0)
-rarity = 1.6
-blurb = "Sell these to the junk shop."
+mass = 0.45
+height_add = 0.2
+rarity = 1.8
+blurb = "A beer or ketchup bottle. P6 a kilo."
 sell_value = 6
+weight_range = Vector2(0.3, 0.45)

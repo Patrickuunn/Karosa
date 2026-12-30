@@ -19,9 +19,8 @@ func scare(from: Vector3) -> void:
 	_flee = 1.6
 	var away := global_position - from
 	away.y = 0.0
-	_goal = global_position + away.normalized() * 6.0
+	_goal = global_position + away.normalized() * 3.5
 	_wait = 0.0
-	home = _goal
 
 
 static func create(rng: RandomNumberGenerator, dog: bool) -> Critter:
@@ -63,6 +62,9 @@ func _process(delta: float) -> void:
 			position += run.normalized() * 5.0 * delta
 			rotation.y = atan2(-run.x, -run.z)
 		position.y = absf(sin(_t * 20.0)) * 0.35
+		if _flee <= 0.0:
+			position.y = 0.0
+			_goal = home
 		return
 	if is_dog:
 		_head.rotation.x = sin(_t * 0.7) * 0.1

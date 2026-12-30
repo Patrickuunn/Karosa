@@ -106,7 +106,7 @@ static func _make_image(tex: String) -> Image:
 		"grass": _speckle(img, rng, Color(0.36, 0.56, 0.24), 0.07, [Color(0.45, 0.66, 0.28), Color(0.27, 0.45, 0.18)], 0.25)
 		"rice": _stripes_rice(img, rng)
 		"asphalt": _asphalt(img, rng)
-		"sidewalk": _tiles(img, rng, Color(0.7, 0.68, 0.64), Color(0.52, 0.5, 0.47), 32, 32, false)
+		"sidewalk": _tiles(img, rng, Color(0.66, 0.63, 0.58), Color(0.48, 0.46, 0.43), 32, 32, false)
 		"dirt": _speckle(img, rng, Color(0.52, 0.4, 0.27), 0.06, [Color(0.62, 0.52, 0.4), Color(0.4, 0.3, 0.2)], 0.12)
 		"concrete": _speckle(img, rng, Color(0.66, 0.65, 0.62), 0.04, [Color(0.56, 0.55, 0.52)], 0.08)
 		"hollow_block": _tiles(img, rng, Color(0.64, 0.63, 0.6), Color(0.48, 0.47, 0.45), 32, 16, true)

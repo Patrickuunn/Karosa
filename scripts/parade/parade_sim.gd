@@ -277,7 +277,7 @@ func _step_sway(delta: float, steer: float, perform: bool, balance: float) -> vo
 	lean_speed += (push - stiffness * lean - damping * lean_speed) * delta
 	lean = clampf(lean + lean_speed * delta, -tip_limit * 1.3, tip_limit * 1.3)
 	if gust_at(s) != 0.0:
-		_event("Crosswind! Lean into it (Q/E)", 1.0)
+		_event("Crosswind! Lean into it (%s/%s)" % [Keys.key_name("lean_left"), Keys.key_name("lean_right")], 1.0)
 
 
 func _step_damage(delta: float) -> void:

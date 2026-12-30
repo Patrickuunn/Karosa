@@ -20,6 +20,8 @@ const ACTIONS := [
 	["binds", "Show key binds", KEY_O],
 	["skip", "Skip to parade day", KEY_P],
 	["unstuck", "Unstuck", KEY_U],
+	["flashlight", "Flashlight on / off", KEY_T],
+	["guide", "Arrow pointing home", KEY_H],
 	["lean_left", "Parade: crew leans left", KEY_Z],
 	["lean_right", "Parade: crew leans right", KEY_X],
 	["perform", "Parade: perform for judges", KEY_SPACE],

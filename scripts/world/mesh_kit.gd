@@ -62,6 +62,19 @@ static func prism(parent: Node3D, size: Vector3, mat: Material, pos: Vector3, ro
 	return _mesh(parent, mesh, mat, pos, rot)
 
 
+## A cylinder from a to b, for frames, rails and push bars.
+static func rod(parent: Node3D, a: Vector3, b: Vector3, radius: float, mat: Material, sides := 8) -> MeshInstance3D:
+	var length := a.distance_to(b)
+	var node := tube(parent, radius, radius, length, mat, (a + b) / 2.0, Vector3.ZERO, sides)
+	var dir := (b - a) / maxf(length, 0.0001)
+	var axis := Vector3.UP.cross(dir)
+	if axis.length() > 0.0001:
+		node.basis = Basis(axis.normalized(), Vector3.UP.angle_to(dir))
+	elif dir.y < 0.0:
+		node.basis = Basis(Vector3.RIGHT, PI)
+	return node
+
+
 static func text(parent: Node3D, words: String, pos: Vector3, size := 0.004, color := Color.WHITE, rot := Vector3.ZERO) -> Label3D:
 	var label := Label3D.new()
 	label.text = words
@@ -70,6 +83,7 @@ static func text(parent: Node3D, words: String, pos: Vector3, size := 0.004, col
 	label.outline_size = 12
 	label.modulate = color
 	label.font = Fonts.display()
+	label.double_sided = false
 	label.position = pos
 	label.rotation = rot
 	parent.add_child(label)
@@ -172,8 +186,8 @@ static func scrap(data: ScrapDef, state: int = SlotGrid.State.RAW, tint := Color
 			box(root, Vector3(0.94, 0.08, 0.02), m.call("fabric", Color(0.2, 0.45, 0.9)), Vector3(0, 1.17, 0))
 			box(root, Vector3(0.94, 0.08, 0.02), m.call("fabric", Color(0.95, 0.3, 0.6)), Vector3(0, 0.67, 0))
 			for z: float in [-0.012, 0.012]:
-				var label := text(root, "HAPPY 7th BDAY\nJUN-JUN!", Vector3(0, 0.92, z), 0.0028, Color(0.9, 0.15, 0.35))
-				if z > 0.0:
+				var label := text(root, "HAPPY 7th BDAY\nJUN-JUN!", Vector3(0, 0.92, z), 0.0013, Color(0.9, 0.15, 0.35))
+				if z < 0.0:
 					label.rotation.y = PI
 		"chrome_horse":
 			var chrome: StandardMaterial3D = m.call("metal", Color(0.92, 0.94, 0.98))
@@ -227,21 +241,83 @@ static func scrap(data: ScrapDef, state: int = SlotGrid.State.RAW, tint := Color
 				tube(root, 0.28, 0.28, 0.08, Mats.obj("metal", Color(0.85, 0.85, 0.2)), Vector3(x, 0.42, 0), Vector3(0, 0, PI / 2.0))
 			tube(root, 0.04, 0.04, 0.5, Mats.obj("metal", Color(0.6, 0.6, 0.6)), Vector3(0, 0.42, 0), Vector3(0, 0, PI / 2.0))
 		"bote":
-			box(root, Vector3(0.55, 0.22, 0.4), m.call("wood", Color(0.75, 0.6, 0.4)), Vector3(0, 0.11, 0))
-			for i in 6:
-				var c: Color = [Color(0.3, 0.6, 0.3), Color(0.5, 0.35, 0.15), Color(0.8, 0.9, 0.85)][i % 3]
-				var bottle := tube(root, 0.05, 0.04, 0.3, Mats.obj("plain", c, 0.1), Vector3(-0.18 + (i % 3) * 0.18, 0.3, -0.08 + (i / 3) * 0.16))
-				tube(bottle, 0.02, 0.02, 0.1, Mats.obj("plain", c), Vector3(0, 0.19, 0))
-		"bakal":
-			var rust: StandardMaterial3D = m.call("rust", Color(0.8, 0.8, 0.8))
-			box(root, Vector3(0.6, 0.04, 0.45), rust, Vector3(0, 0.02, 0), Vector3(0, 0.3, 0))
-			for i in 4:
-				tube(root, 0.025, 0.025, 0.8, rust, Vector3(-0.15 + i * 0.1, 0.08 + i * 0.03, 0), Vector3(PI / 2.0, 0.4 * i, 0))
-			box(root, Vector3(0.25, 0.25, 0.08), rust, Vector3(0.15, 0.15, 0.1), Vector3(0.2, 0, 0.5))
+			var glass := Mats.obj("plain", [Color(0.3, 0.55, 0.3), Color(0.45, 0.3, 0.12)][hash(root.get_instance_id()) % 2], 0.15)
+			tube(root, 0.04, 0.04, 0.16, glass, Vector3(0, 0.04, 0), Vector3(0, 0, PI / 2.0))
+			tube(root, 0.04, 0.015, 0.06, glass, Vector3(0.1, 0.04, 0), Vector3(0, 0, -PI / 2.0))
+			tube(root, 0.014, 0.014, 0.05, glass, Vector3(0.15, 0.04, 0), Vector3(0, 0, PI / 2.0))
 		"plastik":
+			var pet := Mats.obj("plain", Color(0.75, 0.9, 0.95), 0.1)
+			tube(root, 0.035, 0.035, 0.18, pet, Vector3(0, 0.035, 0), Vector3(0, 0, PI / 2.0))
+			tube(root, 0.035, 0.012, 0.05, pet, Vector3(0.11, 0.035, 0), Vector3(0, 0, -PI / 2.0))
+			tube(root, 0.014, 0.014, 0.03, Mats.obj("plain", [Color(0.9, 0.15, 0.15), Color(0.15, 0.5, 0.9), Color(0.95, 0.8, 0.1)][hash(root.get_instance_id()) % 3]), Vector3(0.15, 0.035, 0), Vector3(0, 0, PI / 2.0))
+			box(root, Vector3(0.08, 0.072, 0.072), Mats.obj("plain", Color(0.9, 0.2, 0.2)), Vector3(-0.02, 0.035, 0))
+		"lata":
+			tube(root, 0.04, 0.04, 0.1, Mats.obj("metal", Color(0.75, 0.75, 0.78)), Vector3(0, 0.05, 0))
+			tube(root, 0.041, 0.041, 0.06, Mats.obj("plain", [Color(0.85, 0.15, 0.1), Color(0.95, 0.85, 0.2), Color(0.2, 0.5, 0.25)][hash(root.get_instance_id()) % 3]), Vector3(0, 0.05, 0))
+		"alum":
+			var can := box(root, Vector3(0.13, 0.035, 0.07), Mats.obj("metal", [Color(0.85, 0.1, 0.1), Color(0.15, 0.3, 0.8), Color(0.2, 0.7, 0.3)][hash(root.get_instance_id()) % 3]), Vector3(0, 0.02, 0))
+			can.rotation.y = 0.6
+		"bakal":
+			var rust: StandardMaterial3D = Mats.obj("rust", Color(0.85, 0.8, 0.78))
+			box(root, Vector3(0.6, 0.04, 0.4), rust, Vector3(0, 0.02, 0), Vector3(0, 0.3, 0.05))
 			for i in 3:
-				tube(root, 0.16 - i * 0.015, 0.2 - i * 0.015, 0.25, Mats.obj("plain", [Color(0.2, 0.5, 0.9), Color(0.95, 0.3, 0.3), Color(0.95, 0.85, 0.2)][i]), Vector3(0, 0.125 + i * 0.1, 0))
-			box(root, Vector3(0.15, 0.25, 0.12), Mats.obj("plain", Color(0.9, 0.9, 0.85)), Vector3(0.3, 0.125, 0.05))
+				tube(root, 0.02, 0.02, 0.8, rust, Vector3(-0.1 + i * 0.1, 0.07 + i * 0.03, 0), Vector3(PI / 2.0, 0.5 * i, 0))
+			box(root, Vector3(0.25, 0.2, 0.06), rust, Vector3(0.15, 0.12, 0.08), Vector3(0.2, 0, 0.6))
+		"karton":
+			var card := Mats.obj("fabric", Color(0.72, 0.55, 0.35))
+			for i in 3:
+				box(root, Vector3(0.7 - i * 0.05, 0.025, 0.5 - i * 0.04), card, Vector3(0, 0.013 + i * 0.026, 0), Vector3(0, i * 0.15, 0))
+			box(root, Vector3(0.02, 0.09, 0.52), Mats.obj("plain", Color(0.85, 0.85, 0.8)), Vector3(0.1, 0.04, 0))
+		"rusty_yero":
+			var sheet: StandardMaterial3D = m.call("rust", Color(0.95, 0.9, 0.88))
+			var panel := box(root, Vector3(1.0, 1.3, 0.03), sheet, Vector3(0, 0.66, 0), Vector3(0.08, 0, 0.03))
+			for i in 6:
+				box(panel, Vector3(0.03, 1.3, 0.05), sheet, Vector3(-0.42 + i * 0.17, 0, 0))
+			for hole: Vector3 in [Vector3(0.2, 0.3, 0), Vector3(-0.25, -0.2, 0), Vector3(0.05, -0.45, 0)]:
+				box(panel, Vector3(0.12, 0.1, 0.06), Mats.obj("plain", Color(0.08, 0.06, 0.05)), hole)
+		"torn_cardboard":
+			var cardboard: StandardMaterial3D = m.call("fabric", Color(0.75, 0.58, 0.38))
+			box(root, Vector3(0.9, 1.0, 0.02), cardboard, Vector3(0, 0.55, 0), Vector3(0.05, 0, 0))
+			prism(root, Vector3(0.3, 0.25, 0.02), cardboard, Vector3(0.3, 1.15, 0), Vector3(0, 0, 0.4))
+			box(root, Vector3(0.35, 0.3, 0.025), Mats.obj("plain", Color(0.15, 0.1, 0.06)), Vector3(-0.2, 0.25, -0.005))
+			text(root, "FRAGILE", Vector3(0.1, 0.7, -0.02), 0.0025, Color(0.5, 0.1, 0.05), Vector3(0, PI, 0))
+		"monobloc":
+			var plastic: StandardMaterial3D = m.call("plain", Color(0.95, 0.95, 0.93))
+			box(root, Vector3(0.45, 0.04, 0.45), plastic, Vector3(0, 0.45, 0))
+			box(root, Vector3(0.45, 0.45, 0.04), plastic, Vector3(0, 0.7, 0.22), Vector3(-0.15, 0, 0))
+			for x: float in [-0.2, 0.2]:
+				for z: float in [-0.2, 0.2]:
+					box(root, Vector3(0.05, 0.45, 0.05), plastic, Vector3(x, 0.22, z), Vector3(z * 0.4, 0, -x * 0.4))
+			box(root, Vector3(0.01, 0.3, 0.05), Mats.obj("plain", Color(0.3, 0.3, 0.3)), Vector3(0.05, 0.72, 0.2))
+		"old_door":
+			box(root, Vector3(0.8, 1.4, 0.05), m.call("wood", Color(0.55, 0.62, 0.7)), Vector3(0, 0.72, 0), Vector3(0.1, 0, 0))
+			for y: float in [0.4, 1.0]:
+				box(root, Vector3(0.6, 0.45, 0.06), m.call("wood", Color(0.5, 0.38, 0.25)), Vector3(0, y, 0.0), Vector3(0.1, 0, 0))
+			ball(root, 0.03, Mats.obj("rust", Color(0.8, 0.7, 0.5)), Vector3(0.32, 0.72, -0.08))
+		"bike_frame":
+			var steel: StandardMaterial3D = m.call("metal", Color(0.8, 0.2, 0.15))
+			for seg: Array in [[Vector3(-0.3, 0.3, 0), Vector3(0.1, 0.7, 0)], [Vector3(0.1, 0.7, 0), Vector3(0.4, 0.65, 0)], [Vector3(-0.3, 0.3, 0), Vector3(0.35, 0.3, 0)],
+					[Vector3(0.35, 0.3, 0), Vector3(0.4, 0.65, 0)], [Vector3(0.4, 0.65, 0), Vector3(0.55, 0.15, 0.05)], [Vector3(-0.3, 0.3, 0), Vector3(-0.6, 0.15, 0)]]:
+				rod(root, seg[0], seg[1], 0.025, steel)
+			rod(root, Vector3(0.4, 0.65, 0), Vector3(0.38, 0.85, 0), 0.02, steel)
+			box(root, Vector3(0.05, 0.03, 0.45), m.call("metal", Color(0.3, 0.3, 0.3)), Vector3(0.38, 0.86, 0))
+		"window_frame":
+			var frame: StandardMaterial3D = m.call("wood", Color(0.9, 0.88, 0.8))
+			box(root, Vector3(0.8, 0.06, 0.06), frame, Vector3(0, 0.03, 0))
+			box(root, Vector3(0.8, 0.06, 0.06), frame, Vector3(0, 0.97, 0))
+			for x: float in [-0.37, 0.37]:
+				box(root, Vector3(0.06, 1.0, 0.06), frame, Vector3(x, 0.5, 0))
+			for i in 7:
+				if i % 3 != 1:
+					box(root, Vector3(0.68, 0.1, 0.01), Mats.obj("plain", Color(0.7, 0.85, 0.9), 0.2), Vector3(0, 0.15 + i * 0.12, 0), Vector3(0.5, 0, 0))
+		"jerrycan":
+			box(root, Vector3(0.3, 0.4, 0.18), m.call("plain", Color(0.35, 0.55, 0.8)), Vector3(0, 0.2, 0))
+			box(root, Vector3(0.18, 0.06, 0.05), m.call("plain", Color(0.35, 0.55, 0.8)), Vector3(0, 0.43, 0))
+			tube(root, 0.04, 0.04, 0.06, m.call("plain", Color(0.85, 0.8, 0.2)), Vector3(0.1, 0.43, 0))
+		"battery":
+			for i in 2:
+				tube(root, 0.035, 0.035, 0.12, Mats.obj("metal", Color(0.15, 0.15, 0.15)), Vector3(i * 0.08 - 0.04, 0.06, 0))
+				tube(root, 0.036, 0.036, 0.04, Mats.obj("metal", Color(0.9, 0.7, 0.1)), Vector3(i * 0.08 - 0.04, 0.1, 0))
 		"brass_bell":
 			var wood: StandardMaterial3D = m.call("wood", Color(0.55, 0.38, 0.22))
 			for x: float in [-0.3, 0.3]:
@@ -410,10 +486,21 @@ static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0, covered := f
 		tube(body, 0.06, 0.06, 4.0, bamboo, Vector3(x, 0.64 + drop, 0), Vector3(PI / 2.0, 0, 0))
 	for z: float in [-1.85, 0.0, 1.85]:
 		tube(body, 0.05, 0.05, 1.9, bamboo, Vector3(0, 0.62 + drop, z), Vector3(0, 0, PI / 2.0))
-	# Push bar at the back.
-	for x: float in [-0.6, 0.6]:
-		tube(body, 0.035, 0.035, 0.75, bamboo, Vector3(x, 1.05 + drop, 2.2), Vector3(-0.45, 0, 0))
-	tube(body, 0.04, 0.04, 1.4, bamboo, Vector3(0, 1.38 + drop, 2.36), Vector3(0, 0, PI / 2.0))
+	# Push bar: two rails bolted to the rear corners of the deck, rising to a
+	# handle, with braces back to the deck so it all reads as one frame.
+	# With the shell on, the bar is bolted to the shell's back panel instead.
+	var deck_top := 0.75 + drop
+	var foot_z := 2.47 if covered else 1.7
+	var foot_y := deck_top - (0.25 if covered else 0.04)
+	var grip_z := foot_z + 0.55
+	for x: float in [-0.62, 0.62]:
+		var foot := Vector3(x, foot_y, foot_z)
+		var grip := Vector3(x, foot_y + 0.62, grip_z)
+		rod(body, foot, grip, 0.035, bamboo)
+		rod(body, Vector3(x, foot_y, foot_z - (0.0 if covered else 0.5)), foot.lerp(grip, 0.5), 0.025, bamboo)
+		box(body, Vector3(0.12, 0.08, 0.12), Mats.obj("metal", Color(0.35, 0.35, 0.38)), foot)
+		ball(body, 0.045, bamboo, grip)
+	rod(body, Vector3(-0.66, foot_y + 0.62, grip_z), Vector3(0.66, foot_y + 0.62, grip_z), 0.04, bamboo)
 	var plate := box(body, Vector3(0.7, 0.18, 0.03), Mats.obj("plain", Color(0.95, 0.85, 0.2)), Vector3(0, 0.55 + drop, -1.97))
 	text(plate, "KAROSA", Vector3(0, 0, -0.02), 0.0025, Color(0.1, 0.15, 0.5), Vector3(0, PI, 0))
 	if wheels_on:
@@ -507,7 +594,7 @@ static func rival_float(theme: int, banner: String, seed_value: int) -> Node3D:
 	box(body, Vector3(2.5, 0.1, 5.1), Mats.obj("wood", Color(0.75, 0.55, 0.35)), Vector3(0, 0.85, 0))
 	for x: float in [-1.1, 1.1]:
 		for z: float in [-1.8, 1.8]:
-			wheel(root, Vector3(x, 0.45, z), 1)
+			wheel(root, Vector3(x, wheel_radius(1), z), 1)
 	# Flower trim along the edge.
 	for i in 18:
 		var z := -2.4 + i * 0.28

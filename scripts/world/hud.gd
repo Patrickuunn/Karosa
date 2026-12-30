@@ -7,6 +7,8 @@ signal resumed
 signal quit_to_menu
 signal unstuck_pressed
 signal restart_confirmed
+## Esc, which must work even while the game is paused.
+signal escape_pressed
 
 var prompt := Label.new()
 var message := Label.new()
@@ -30,6 +32,12 @@ var confirm := PanelContainer.new()
 var controls: ControlsMenu
 var settings: SettingsPanel
 var minimap: TownMap
+var compass := Control.new()
+var compass_label := Label.new()
+var carry := Label.new()
+## Home arrow state, set by the world every frame.
+var home_angle := 0.0
+var home_distance := 0.0
 var map: TownMap
 var _message_time := 0.0
 var _prompt_flash := 0.0
@@ -92,6 +100,8 @@ func _ready() -> void:
 	column.add_child(outlined(money, 20))
 	money.add_theme_color_override("font_color", Color(0.55, 1.0, 0.55))
 	column.add_child(outlined(objective, 16))
+	column.add_child(outlined(carry, 15))
+	carry.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0))
 	objective.add_theme_color_override("font_color", Color(1, 0.88, 0.45))
 
 	var right := VBoxContainer.new()
@@ -123,6 +133,27 @@ func _ready() -> void:
 		crosshair.draw_circle(Vector2.ZERO, 4.0, Color(0, 0, 0, 0.6))
 		crosshair.draw_circle(Vector2.ZERO, 2.5, Color(1, 1, 1, 0.95)))
 	root.add_child(crosshair)
+
+	# Arrow at the top of the screen pointing to your house.
+	compass.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	compass.offset_top = 46
+	compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	compass.visible = false
+	compass.draw.connect(func() -> void:
+		var r := 26.0
+		compass.draw_circle(Vector2.ZERO, r + 6.0, Color(0.05, 0.06, 0.1, 0.7))
+		var dir := Vector2(sin(home_angle), -cos(home_angle))
+		var tip := dir * r
+		compass.draw_colored_polygon(PackedVector2Array([tip, -dir * 8.0 + dir.orthogonal() * 12.0, -dir * 2.0, -dir * 8.0 - dir.orthogonal() * 12.0]), Color(1, 0.85, 0.3))
+		compass.draw_arc(Vector2.ZERO, r + 6.0, 0.0, TAU, 32, Color(1, 0.85, 0.3, 0.9), 2.0))
+	root.add_child(compass)
+	outlined(compass_label, 16)
+	compass_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	compass_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	compass_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	compass_label.offset_top = 82
+	compass_label.visible = false
+	root.add_child(compass_label)
 
 	for label: Label in [prompt, message]:
 		outlined(label, 20)
@@ -271,12 +302,18 @@ func refresh_binds() -> void:
 	binds_text.text = "\n".join(lines)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		escape_pressed.emit()
+
+
 func _process(delta: float) -> void:
 	_message_time -= delta
 	message.modulate.a = clampf(_message_time, 0.0, 1.0)
 	_prompt_flash = maxf(_prompt_flash - delta, 0.0)
 	_shake = maxf(_shake - delta * 3.0, 0.0)
-	hotbar.position.x += sin(Time.get_ticks_msec() * 0.06) * _shake * 6.0
+	hotbar.modulate = Color(1, 1.0 - _shake * 0.6, 1.0 - _shake * 0.6)
 	hurt.color.a = maxf(hurt.color.a - delta * 0.8, 0.0)
 	if _prompt_flash > 0.0:
 		prompt.modulate = Color(1, 0.35, 0.3) if fmod(_prompt_flash, 0.3) > 0.15 else Color(1, 0.8, 0.8)
@@ -314,6 +351,16 @@ func set_condition(value: float) -> void:
 	fill.bg_color = Color(0.4, 0.85, 0.4) if value > 60.0 else Color(1.0, 0.75, 0.2) if value > 30.0 else Color(0.95, 0.25, 0.2)
 
 
+func set_home_arrow(on: bool, angle: float, distance: float) -> void:
+	compass.visible = on
+	compass_label.visible = on
+	if on:
+		home_angle = angle
+		home_distance = distance
+		compass_label.text = "Home  %d m" % roundi(distance) if distance > 6.0 else "You're home!"
+		compass.queue_redraw()
+
+
 func set_progress(value: float) -> void:
 	progress.visible = value > 0.0
 	progress.value = value * 100.0
@@ -347,7 +394,6 @@ func update_hotbar(shop: Workshop) -> void:
 			label.modulate = Color(1, 1, 1, 0.5)
 		slot.add_child(label)
 		hotbar.add_child(slot)
-	hotbar.position.x = 0.0
 
 
 ## Fades to black, calls the action, then fades back with an optional title.
@@ -374,12 +420,13 @@ func show_pause(on: bool) -> void:
 
 
 ## The barangay map. The minimap follows the player; the big map shows
-## everything. Both update every frame.
+## everything, with coordinates. Both update every frame.
 class TownMap extends Control:
 	var player_pos := Vector3.ZERO
 	var player_yaw := 0.0
 	var cart_pos := Vector3.ZERO
 	var scraps: PackedVector3Array = []
+	## [position, label, colour, label offset]
 	var places: Array = []
 	var mini := false
 	var _scale := 2.4
@@ -392,17 +439,29 @@ class TownMap extends Control:
 			custom_minimum_size = Vector2(200, 200)
 			_scale = 1.3
 		else:
-			custom_minimum_size = Vector2(640, 640)
-			position = Vector2(-320, -320)
-			_scale = 640.0 / 250.0
+			custom_minimum_size = Vector2(660, 660)
+			position = Vector2(-330, -330)
+			_scale = 660.0 / (Town.OUTER * 2.0 + 10.0)
 
 	func _to_map(p: Vector3) -> Vector2:
 		var centre := Vector2(player_pos.x, player_pos.z) if mini else Vector2.ZERO
 		return size / 2.0 + (Vector2(p.x, p.z) - centre) * _scale
 
+	func _v(p: Vector2) -> Vector3:
+		return Vector3(p.x, 0, p.y)
+
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.22, 0.38, 0.2, 0.9))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.22, 0.38, 0.2, 0.92))
 		var road := Color(0.32, 0.32, 0.34)
+		var width := maxf(Town.ROAD_HALF * 2.0 * _scale, 3.0)
+		if Town.ring_path.size() > 1:
+			var line := PackedVector2Array()
+			for q in Town.ring_path:
+				line.append(_to_map(_v(q)))
+			line.append(line[0])
+			draw_polyline(line, road, width)
+		for c_line in Town.connectors:
+			draw_line(_to_map(_v(c_line[0])), _to_map(_v(c_line[1])), road, width)
 		for c: float in Town.STREETS:
 			draw_rect(Rect2(_to_map(Vector3(c - Town.ROAD_HALF, 0, -Town.EXTENT)), Vector2(Town.ROAD_HALF * 2, Town.EXTENT * 2) * _scale), road)
 			draw_rect(Rect2(_to_map(Vector3(-Town.EXTENT, 0, c - Town.ROAD_HALF)), Vector2(Town.EXTENT * 2, Town.ROAD_HALF * 2) * _scale), road)
@@ -411,11 +470,20 @@ class TownMap extends Control:
 		for place: Array in places:
 			var p := _to_map(place[0])
 			draw_circle(p, 6 if not mini else 4, place[2])
-			if not mini or Vector2(place[0].x - player_pos.x, place[0].z - player_pos.z).length() < 60.0:
-				draw_string(font, p + Vector2(8, 5), place[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if not mini else 11, Color.WHITE)
-		for s in scraps:
-			draw_circle(_to_map(s), 2.5 if not mini else 2.0, Color(1, 1, 0.6, 0.75))
+			var near: bool = Vector2(place[0].x - player_pos.x, place[0].z - player_pos.z).length() < 45.0
+			if not mini or near:
+				var offset: Vector2 = place[3] if place.size() > 3 else Vector2(8, 5)
+				draw_string(font, p + offset * (1.0 if not mini else 0.8), place[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13 if not mini else 11, Color.WHITE)
+		for s2 in scraps:
+			draw_circle(_to_map(s2), 1.8 if not mini else 2.0, Color(1, 1, 0.6, 0.75))
 		draw_rect(Rect2(_to_map(cart_pos) - Vector2(4, 4), Vector2(8, 8)), Color(0.95, 0.5, 0.2))
+		var home := _to_map(Town.HOUSE)
+		if mini and not Rect2(Vector2.ZERO, size).grow(-8).has_point(home):
+			# Home is off the minimap: show an arrow on the edge.
+			var dir := (home - size / 2.0).normalized()
+			var edge := size / 2.0 + dir * (size.x / 2.0 - 12.0)
+			draw_colored_polygon(PackedVector2Array([edge + dir * 9.0, edge + dir.orthogonal() * 7.0, edge - dir.orthogonal() * 7.0]), Color(1, 0.85, 0.3))
+			draw_string(font, edge - dir * 18.0 - Vector2(14, -4), "Home", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 0.85, 0.3))
 		var p := _to_map(player_pos)
 		var f := Vector2(-sin(player_yaw), -cos(player_yaw))
 		draw_colored_polygon(PackedVector2Array([p + f * 11, p + f.rotated(2.5) * 7, p + f.rotated(-2.5) * 7]), Color(0.3, 0.85, 1.0))
@@ -424,4 +492,5 @@ class TownMap extends Control:
 			draw_string(font, Vector2(6, size.y - 8), "N ^   %s: big map" % Keys.hint("map"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 		else:
 			draw_string(Fonts.display(), Vector2(14, 32), "Barangay Karosa", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.86, 0.3))
-			draw_string(font, Vector2(14, size.y - 14), "You (blue)   Cart (orange)   Scrap (yellow)     %s to close" % Keys.hint("map"), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+			draw_string(font, Vector2(14, 54), "You are at (%d, %d)    Home is at (%d, %d)" % [player_pos.x, player_pos.z, Town.HOUSE.x, Town.HOUSE.z], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+			draw_string(font, Vector2(14, size.y - 14), "You (blue)  Cart (orange)  Scrap (yellow)    %s arrow home    %s close" % [Keys.hint("guide"), Keys.hint("map")], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
