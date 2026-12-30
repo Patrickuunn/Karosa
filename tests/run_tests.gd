@@ -374,6 +374,7 @@ func _init() -> void:
 	_check(path.size() >= 4 and Passengers._length(path) < 190.0, "routes follow the streets (%d m)" % roundi(Passengers._length(path)))
 
 	_new_feature_tests(chassis)
+	_batch_three_tests(chassis)
 	print("FAILED: %d" % _failures if _failures else "ALL TESTS PASSED")
 	quit(1 if _failures else 0)
 
@@ -504,6 +505,104 @@ func _new_feature_tests(chassis: ChassisDef) -> void:
 	_check(flat.integrity < 100.0, "a flat tire wears the float down as it thumps")
 	var gears := ParadeSim.new(grid, stats, layout, 0, 100.0, false, {"tires": [1.0, 1.0, 1.0, 1.0], "gear_top": 1.25})
 	_check(gears.max_speed() > good.max_speed(), "faster gears help in the parade too")
+
+
+func _batch_three_tests(chassis: ChassisDef) -> void:
+	var flower := flower_for_tests()
+	# Tanod: a warning, then fines that grow to a cap.
+	var night := Workshop.new(SlotGrid.new(chassis))
+	night.money = 2000
+	var fines: Array[int] = []
+	for i in 8:
+		fines.append(int(night.tanod_penalty().paid))
+	_check(fines == [0, 50, 100, 150, 200, 250, 250, 250], "tanod: a warning, then PHP 50 more each time, up to 250 (%s)" % str(fines))
+	night.new_season()
+	_check(night.tanod_strikes == 0, "a new fiesta starts with a clean record")
+	var broke := Workshop.new(SlotGrid.new(chassis))
+	broke.tanod_strikes = 3
+	broke.money = 30
+	broke.pick_up(Catalog.find(&"chrome_horse"))
+	broke.pick_up(flower)
+	var fine := broke.tanod_penalty()
+	_check(fine.paid == 30 and broke.money == 0 and fine.kept == "Chrome Horse" and broke.backpack.size() == 1, "can't pay the full fine: they keep your most valuable thing")
+	# Street theft: everything, or only the most valuable.
+	var sleeper := Workshop.new(SlotGrid.new(chassis))
+	sleeper.pick_up(flower)
+	sleeper.pick_up(Catalog.find(&"chrome_horse"))
+	var some := sleeper.street_theft(0.9)
+	_check(not some.all and some.what == "Chrome Horse" and sleeper.backpack.size() == 1 and sleeper.backpack[0].scrap == flower, "sometimes a thief takes only the most valuable thing")
+	var all := sleeper.street_theft(0.1)
+	_check(all.all and sleeper.backpack.is_empty(), "other times everything")
+	# The shelf at home.
+	var home := Workshop.new(SlotGrid.new(chassis))
+	for i in 5:
+		home.pick_up(flower)
+	_check(home.store(0) and home.storage.size() == 1 and home.backpack.size() == 4, "put a part on the shelf")
+	for i in 3:
+		home.store(0)
+	home.pick_up(flower)
+	home.pick_up(flower)
+	home.pick_up(flower)
+	_check(home.storage.size() == 4 and home.backpack.size() == 4, "4 on the shelf")
+	home.store(0)
+	home.store(0)
+	_check(home.storage_full() and not home.store(0), "the shelf holds %d" % Workshop.STORAGE_SLOTS[0])
+	home.money = 150
+	_check(home.upgrade_storage() and home.storage_slots() == 10 and home.money == 0 and home.store(0), "a bigger shelf: 10 slots for PHP 150")
+	_check(home.take(0) and home.storage.size() == 6, "take a part back")
+	var kept := Workshop.from_dict(home.to_dict(), chassis)
+	_check(kept.storage.size() == 6 and kept.storage_level == 1, "the shelf is saved")
+	# Horns.
+	var honker := Workshop.new(SlotGrid.new(chassis))
+	honker.money = 500
+	honker.buy(Catalog.find(&"torotot"))
+	_check(honker.fit_upgrade() and honker.horn == &"torotot" and honker.horn_problem() == "", "a torotot works without a battery")
+	honker.buy(Catalog.find(&"electric_horn"))
+	honker.fit_upgrade()
+	_check(honker.horn == &"electric_horn" and honker.horn_problem().begins_with("Your Electric Horn"), "an electric horn needs a battery")
+	honker.buy(Catalog.find(&"cart_battery"))
+	_check(honker.fit_upgrade() and honker.cart_battery and honker.horn_problem() == "", "with a karosa battery it sounds")
+	_check(honker.buy_problem(Catalog.find(&"cart_battery")) != "", "one battery is enough")
+	_check(Catalog.stock("supply", 3).has(Catalog.find(&"torotot")), "Fiesta Supply always has torotots")
+	# Parade twists.
+	var a := ParadeRun_twist(4, 3)
+	_check(a == ParadeRun_twist(4, 3), "the same fiesta always gets the same route, time and weather")
+	var seen := {}
+	for season in 40:
+		var t := ParadeRun_twist(season, 3)
+		seen[t.route] = true
+		seen[t.weather] = true
+		seen[t.time_name] = true
+	_check(seen.has(0) and seen.has(1) and seen.has(2) and seen.has("rain") and seen.has("flood") and seen.has("Night"), "routes, weather and times all come up")
+	var grid := SlotGrid.new(chassis)
+	var stats := StatCalculator.calculate(grid, Catalog.SYNERGIES)
+	for v in Town.ROUTES.size():
+		var flood := ParadeSim.new(grid, stats, Town.parade_layout(v), 0, 100.0, false, {"weather": "flood", "seed": 11, "motor": true})
+		var dry := ParadeSim.new(grid, stats, Town.parade_layout(v), 0, 100.0, false, {"weather": "clear"})
+		flood.breakdown_s = Town.PARADE_START_S + 40.0
+		var parade_script := load("res://tests/parade_tests.gd")
+		var stalled_seen := false
+		while not flood.finished:
+			var c: Array = parade_script.autopilot(flood, "skilled")
+			flood.step(1.0 / 30.0, c[0], c[1], c[2], c[3])
+			stalled_seen = stalled_seen or flood.parked
+		while not dry.finished:
+			var c: Array = parade_script.autopilot(dry, "skilled")
+			dry.step(1.0 / 30.0, c[0], c[1], c[2], c[3])
+		var name: String = Town.ROUTES[v].name
+		_check(stalled_seen and not flood.wiped_out and flood.s >= flood.finish_s, "%s in a flood: a float stalls, you get past it and finish (%.0f s)" % [name, flood.elapsed])
+		_check(flood.elapsed > dry.elapsed and flood.max_speed() < dry.max_speed(), "%s: the flood slows everyone (%.0f s vs %.0f s)" % [name, flood.elapsed, dry.elapsed])
+		_check(flood.motor_drowned, "%s: a motor that isn't waterproof drowns" % name)
+		_check(not dry.wiped_out and dry.elapsed > 55.0 and dry.elapsed < 115.0, "%s: a normal parade takes about a minute and a half (%.0f s)" % [name, dry.elapsed])
+	var proud := MeshKit.rival_float(1, "TEST", 3, 3)
+	var plain := MeshKit.rival_float(1, "TEST", 3, 0)
+	_check(proud.find_children("*", "MeshInstance3D", true, false).size() > plain.find_children("*", "MeshInstance3D", true, false).size() + 20, "rivals build bigger floats after you win")
+	proud.free()
+	plain.free()
+
+
+static func ParadeRun_twist(season: int, days: int) -> Dictionary:
+	return load("res://scripts/parade/parade_run.gd").pick_twist(season, days)
 
 
 func flower_for_tests() -> ScrapDef:

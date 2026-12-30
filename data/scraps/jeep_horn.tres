@@ -9,6 +9,6 @@ display_name = "Old Jeepney Horn"
 tags = PackedStringArray("upgrade", "horn")
 mass = 0.0
 rarity = 0.0
-blurb = "A loud air horn off a retired jeepney. Fit it on your cart and honk with Space."
+blurb = "A loud air horn off a retired jeepney. Its compressor needs a Karosa Battery."
 shop = &"junk"
 price = 70

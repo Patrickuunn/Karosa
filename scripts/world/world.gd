@@ -137,6 +137,8 @@ var _garage: Node3D
 ## The camera for waking up in bed on a new game.
 var _wake_camera: Camera3D
 var _wake_tween: Tween
+## Small models of what's on the storage shelf.
+var _shelf_root := Node3D.new()
 var _popup_was_open := false
 var _soaked := false
 var _deep_warned := false
@@ -192,6 +194,8 @@ func _ready() -> void:
 	_marker("stall", Town.REPAIR_STALL + Vector3(0, 0.9, 0), Vector3(1.9, 1.2, 0.8))
 	_marker("market", Town.MARKET_TABLE + Vector3(0, 0.7, 0), Vector3(3.3, 1.0, 1.0))
 	_marker("savings", Town.SAVINGS_BOARD + Vector3(0, 1.5, 0), Vector3(1.6, 1.3, 0.4))
+	_marker("storage", Town.STORAGE + Vector3(0, 1.0, 0), Vector3(0.6, 2.0, 2.2))
+	add_child(_shelf_root)
 	hud = Hud.new()
 	add_child(hud)
 	add_child(popups)
@@ -210,6 +214,20 @@ func _ready() -> void:
 		system.set("world", self)
 		add_child(system)
 	popups.rescue_answered.connect(rescue.answer)
+	popups.storage_store.connect(func(i: int) -> void:
+		if shop.store(i):
+			Sfx.play("thud", -10.0, 1.3)
+		_after_storage())
+	popups.storage_take.connect(func(i: int) -> void:
+		if shop.take(i):
+			Sfx.play("pickup", -6.0)
+		_after_storage())
+	popups.storage_upgrade.connect(func() -> void:
+		var cost := shop.storage_upgrade_cost()
+		if shop.upgrade_storage():
+			Sfx.play("cash")
+			hud.say("A bigger shelf for PHP %d: %d slots now." % [cost, shop.storage_slots()], 4.0)
+		_after_storage())
 	hud.resumed.connect(_set_paused.bind(false))
 	hud.quit_to_menu.connect(func() -> void:
 		save_game()
@@ -258,6 +276,7 @@ func _ready() -> void:
 	_restock()
 	repairs.new_day(shop.day, shop.seasons)
 	_build_garage()
+	_refresh_shelf()
 	# Scrap is placed once the physics world is ready, so it can sit on the ground.
 	_spawn_when_ready.call_deferred()
 	if shop.is_parade_day():
@@ -787,6 +806,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			"cargo": deliveries.pick_up(aim.node)
 			"board": popups.show_board(Requests.today(shop.day, shop.seasons), shop)
 			"savings": popups.show_goals(shop)
+			"storage": popups.show_storage(shop)
 			"market": market.sell()
 	elif Keys.is_event(event, "ride"):
 		toggle_drive()
@@ -804,6 +824,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		unstuck()
 	elif Keys.is_event(event, "flashlight"):
 		toggle_flashlight()
+	elif Keys.is_event(event, "panels"):
+		hud.set_compact(not hud.is_compact())
+		Settings.save()
+		Sfx.play("click", -8.0)
 	elif Keys.is_event(event, "guide"):
 		_guide_on = not _guide_on
 		hud.say("Arrow home %s." % ("on" if _guide_on else "off"), 2.0)
@@ -873,16 +897,23 @@ func _cycle(step: int) -> void:
 
 
 ## Space while riding. Only works once you've fitted a horn.
+## Electric horns need a karosa battery; the torotot doesn't.
 func honk() -> void:
+	var problem := shop.horn_problem()
+	if problem != "":
+		if shop.horn != &"":
+			Sfx.play("click", -6.0, 0.5)
+		if not _horn_hint_shown or shop.horn != &"":
+			_horn_hint_shown = true
+			hud.say(problem, 4.0)
+		return
 	match shop.horn:
 		&"electric_horn":
 			Sfx.play("horn", -4.0)
 		&"jeep_horn":
 			Sfx.play("horn_old", -2.0)
-		_:
-			if not _horn_hint_shown:
-				_horn_hint_shown = true
-				hud.say("No horn on this cart. Buy one at Fiesta Supply, or look for an old jeepney horn at the junk shop.", 4.0)
+		&"torotot":
+			Sfx.play("torotot", -3.0, randf_range(0.95, 1.08))
 
 
 func _look(yaw: float, pitch: float) -> void:
@@ -997,6 +1028,8 @@ func context() -> Dictionary:
 			return repairs.context()
 		"market":
 			return market.context()
+		"storage":
+			return {"text": "%s Storage shelf: %d / %d slots used. Put spare parts away or take them out." % [use, shop.storage.size(), shop.storage_slots()]}
 		"savings":
 			var goal := shop.current_goal()
 			if goal == "":
@@ -1304,6 +1337,30 @@ func _on_goal_bought(id: String) -> void:
 		refresh_cart()
 		hud.say("Your karosa now has a roofed float chassis! Roof spots sit on the canopy, judges love it, and passengers pay more.", 7.0)
 	save_game()
+
+
+func _after_storage() -> void:
+	hud.update_hotbar(shop)
+	_refresh_shelf()
+	popups.show_storage(shop)
+
+
+## Puts a small model of each stored thing on the shelf boards.
+func _refresh_shelf() -> void:
+	for child in _shelf_root.get_children():
+		child.queue_free()
+	var per_board := 5
+	for i in shop.storage.size():
+		var item: Dictionary = shop.storage[i]
+		var model := MeshKit.scrap(item.scrap, item.state, item.tint)
+		var size := MeshKit.bounds(model)
+		var biggest := maxf(size.size.y, maxf(size.size.x, size.size.z))
+		model.scale = Vector3.ONE * minf(0.38 / maxf(biggest, 0.05), 1.0)
+		var board := floori(float(i) / per_board)
+		var along := -0.84 + (i % per_board) * 0.42
+		model.position = Town.STORAGE + Vector3(0, 0.14 + board * 0.5, along)
+		model.rotation.y = -PI / 2.0
+		_shelf_root.add_child(model)
 
 
 ## True when the cart is parked under the garage roof.
@@ -1650,6 +1707,10 @@ func _finish_upgrade() -> void:
 	var text := "%s fitted!" % scrap.display_name
 	if "horn" in scrap.tags:
 		text += " Press %s while riding to honk." % Keys.key_name("jump")
+		if scrap.id in Workshop.ELECTRIC_HORNS and not shop.cart_battery:
+			text += "\nIt needs a Karosa Battery (Fiesta Supply) before it will sound."
+	elif "cart_battery" in scrap.tags:
+		text = "Karosa Battery fitted under your seat.%s" % (" Your horn works now!" if shop.horn in Workshop.ELECTRIC_HORNS else " Electric horns will work.")
 	elif Catalog.wheel_level_of(scrap) >= 0:
 		text += " New %s tires at %d psi." % [Catalog.WHEEL_NAMES[shop.wheel_level], shop.rated_psi()]
 	if "motor" in scrap.tags:
@@ -2031,9 +2092,21 @@ func go_to_sleep(passed_out := false, how := "bed") -> void:
 	Sfx.loop("saw", false)
 	var where := player.global_position
 	shop.sleep(passed_out, cart_in_garage())
-	var lost := how != "bed" and (not shop.backpack.is_empty() or not shop.sack.is_empty())
-	if how != "bed":
-		shop.lose_items()
+	var lost_line := ""
+	match how:
+		"street":
+			var theft := shop.street_theft(randf())
+			if theft.what != "":
+				lost_line = " Someone took %s." % theft.what if theft.all else " Someone took %s, but left the rest." % theft.what
+		"tanod":
+			var fine := shop.tanod_penalty()
+			if fine.fine == 0:
+				lost_line = " A warning this time. Next time it's a PHP %d fine." % shop.next_tanod_fine()
+			else:
+				lost_line = " Fine: PHP %d (caught %d times this fiesta)." % [fine.paid, fine.strike]
+				if fine.kept != "":
+					lost_line += " You couldn't pay it all, so they kept %s." % fine.kept
+				lost_line += " Next time: PHP %d." % shop.next_tanod_fine()
 	_torch_on = false
 	if shop.is_parade_day():
 		_parade_day()
@@ -2042,10 +2115,10 @@ func go_to_sleep(passed_out := false, how := "bed") -> void:
 	var wake := Town.WAKE_SPOT
 	match how:
 		"street":
-			card = "You passed out on the street...\n" + card + "\n(It's 9:00.%s)" % (" Someone took everything you were carrying." if lost else "")
+			card = "You passed out on the street...\n" + card + "\n(It's 9:00.%s)" % lost_line
 			wake = _nearest_sidewalk(where)
 		"tanod":
-			card = "The tanod took you to the outpost.\n" + card + "\n(It's 9:00.%s)" % (" Your things were confiscated." if lost else "")
+			card = "The tanod took you to the outpost.\n" + card + "\n(It's 9:00.%s)" % lost_line
 			wake = Town.TANOD_WAKE
 	hud.fade_through(func() -> void:
 		_stand_at(wake if is_clear(wake) else find_clear_spot(wake, 10.0), PI / 2.0)
@@ -2202,7 +2275,8 @@ func _update_clock(delta: float) -> void:
 	sky.apply(shop.hour)
 	if shop.hour >= Workshop.WARNING_HOUR and not _warned_late and not shop.no_curfew():
 		_warned_late = true
-		hud.say("It's 9 PM! Curfew is at 10. Get home to bed, or you'll pass out on the street.\nIf the tanod catches you, your things will be confiscated!", 8.0)
+		var fine := shop.next_tanod_fine()
+		hud.say("It's 9 PM! Curfew is at 10. Get home to bed, or you'll pass out on the street and could be robbed.\nIf the tanod catches you: %s" % ("a warning the first time." if fine == 0 else "a PHP %d fine." % fine), 8.0)
 		Sfx.play("whistle", -10.0)
 	var night := sky.is_night()
 	if night != _cricket_on:

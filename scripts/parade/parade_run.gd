@@ -5,6 +5,8 @@ extends Node3D
 const RIVALS := [["BRGY. SAN ROQUE", 0], ["BRGY. MALIGAYA", 1], ["BRGY. BAGONG SILANG", 2], ["BRGY. STO. NINO", 3]]
 const INTRO_TIME := 7.0
 const VIEWS := ["Chase", "First person", "High", "Side", "Front"]
+## Times of day a parade can run at: [hour, name].
+const TIMES := [[9.5, "Morning"], [14.5, "Afternoon"], [17.6, "Sunset"], [19.8, "Night"]]
 
 var sim: ParadeSim
 var shop: Workshop
@@ -48,6 +50,11 @@ var _last_hits := 0
 var _last_count := 4
 var _steer_input := 0.0
 var _pause_panel := PanelContainer.new()
+## This fiesta's twists: { route, route_name, hour, time_name, weather }.
+var twist := {}
+var weather: Weather
+## How much better the rival floats are (one step per parade you've won).
+var rival_level := 0
 ## Front-wheel angle, smoothed like the free-roam cart (positive is left).
 var _steer := 0.0
 var _rear_angle := 0.0
@@ -64,16 +71,23 @@ func _ready() -> void:
 	shop = RunState.ensure()
 	var grid := shop.grid
 	_stats = StatCalculator.calculate(grid, Catalog.SYNERGIES)
-	town = Town.build(self, false)
+	twist = pick_twist(shop.seasons, shop.parade_day)
+	rival_level = mini(shop.parade_wins, 6)
+	town = Town.build(self, false, twist.route)
 	sky = DayNight.new()
 	sky.lamps = town.lamps
-	sky.hour = 16.6
+	sky.hour = twist.hour
 	add_child(sky)
 	sky.focus = rig
-	sim = ParadeSim.new(grid, _stats, Town.parade_layout(), shop.wheel_level, shop.condition, shop.covered, {
+	var waterproof := shop.motor != &"" and ("waterproof" in Catalog.find(shop.motor).tags or shop.sealed)
+	sim = ParadeSim.new(grid, _stats, Town.parade_layout(twist.route), shop.wheel_level, shop.condition, shop.covered, {
 		"tires": shop.tires, "punctured": shop.punctured, "gear_top": shop.gear_top(), "gear_pull": shop.gear_pull(),
-		"motor": shop.motor_power(), "float": shop.float_chassis})
-	sim.dice.randomize()
+		"motor": shop.motor_power(), "float": shop.float_chassis, "weather": twist.weather, "motor_waterproof": waterproof,
+		"seed": randi()})
+	# The stands may have shifted to where there was room.
+	for i in mini(town.judges.size(), sim.judge_s.size()):
+		sim.judge_s[i] = town.judges[i].s
+	_build_weather()
 	add_child(camera)
 	camera.current = true
 	camera.far = 600.0
@@ -86,6 +100,32 @@ func _ready() -> void:
 	get_tree().paused = false
 	_place_convoy(0.0)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## Each fiesta gets a route, a time of day and weather. The same fiesta
+## always gets the same ones (so reloading doesn't reroll them).
+static func pick_twist(seasons: int, parade_day: int) -> Dictionary:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([seasons, parade_day, "twist"])
+	var route := rng.randi() % Town.ROUTES.size()
+	var time: Array = TIMES[rng.randi() % TIMES.size()]
+	var roll := rng.randf()
+	var what := "flood" if roll < 0.15 else "rain" if roll < 0.45 else "clear"
+	return {"route": route, "route_name": Town.ROUTES[route].name, "hour": time[0], "time_name": time[1], "weather": what}
+
+
+## Rain and flood water for wet parades.
+func _build_weather() -> void:
+	if twist.weather == "clear":
+		return
+	weather = Weather.new()
+	weather.sky = sky
+	weather.focus = rig
+	add_child(weather)
+	var flood: bool = twist.weather == "flood"
+	weather.set_plan({"kind": Weather.Kind.STORM if flood else Weather.Kind.RAIN, "start": 0.0, "end": 24.0, "depth": 0.35})
+	weather.rain = 1.0 if flood else 0.55
+	weather.flood = 0.35 if flood else 0.0
 
 
 func _build_float(grid: SlotGrid) -> void:
@@ -124,7 +164,7 @@ func _build_convoy() -> void:
 	rng.seed = 7
 	var offsets := [13.0, 26.0, -13.0, -26.0]
 	for i in RIVALS.size():
-		var node := MeshKit.rival_float(RIVALS[i][1], RIVALS[i][0], 50 + i)
+		var node := MeshKit.rival_float(RIVALS[i][1], RIVALS[i][0], 50 + i, rival_level)
 		add_child(node)
 		for k in 2:
 			var dancer := Person.create(rng, Person.Mood.CHEER if k == 0 else Person.Mood.WAVE)
@@ -143,6 +183,14 @@ func _build_convoy() -> void:
 		else:
 			MeshKit.tube(musician, 0.22, 0.22, 0.3, Mats.obj("plain", [Color(0.9, 0.15, 0.2), Color(0.95, 0.95, 0.95)][i % 2]), Vector3(0, 1.0, -0.3), Vector3(PI / 2.0, 0, 0), 12)
 		_band.append({"node": musician, "row": floori(i / 2.0), "side": -1.0 if i % 2 == 0 else 1.0})
+
+
+## The side of the street (-1 or 1) with a judges' stand near s, or 0.
+func _judge_side_near(at: float) -> float:
+	for i in mini(town.judges.size(), sim.judge_s.size()):
+		if absf(at - sim.judge_s[i]) < 5.5:
+			return float(town.judges[i].side)
+	return 0.0
 
 
 func _build_crowd() -> void:
@@ -166,7 +214,7 @@ func _build_crowd() -> void:
 		if skip:
 			continue
 		for side: float in [-1.0, 1.0]:
-			if side < 0.0 and sim.judge_s.any(func(js: float) -> bool: return absf(at - js) < 5.5):
+			if _judge_side_near(at) == side:
 				continue
 			for row in (2 if rng.randf() < 0.45 else 1):
 				var offset := Town.ROAD_HALF + 0.7 + row * 0.75 + rng.randf_range(0.0, 0.4)
@@ -174,6 +222,7 @@ func _build_crowd() -> void:
 				p.y = 0.12
 				var to_road: Vector3 = -sample.right * side
 				crowd.add_member(p, atan2(-to_road.x, -to_road.z) + rng.randf_range(-0.3, 0.3), rng)
+	crowd.umbrellas = twist.weather != "clear"
 	add_child(crowd)
 	crowd.finalize()
 
@@ -183,12 +232,13 @@ func _build_judges() -> void:
 	rng.seed = 31
 	for i in sim.judge_s.size():
 		var sample := sim.route.sample(sim.judge_s[i])
-		var base: Vector3 = sample.pos - sample.right * (Town.LOT_EDGE + 1.6)
+		var judge_side: float = town.judges[i].side if i < town.judges.size() else -1.0
+		var base: Vector3 = sample.pos + sample.right * judge_side * (Town.LOT_EDGE + 1.6)
 		var cards: Array[Label3D] = []
 		for k in 3:
 			var judge := Person.create(rng, Person.Mood.SIT)
 			var along: Vector3 = sample.forward * (k - 1) * 1.8
-			judge.place(base + along + sample.right * 0.2 + Vector3(0, 0.6, 0), atan2(-sample.right.x, -sample.right.z))
+			judge.place(base + along - sample.right * judge_side * 0.2 + Vector3(0, 0.6, 0), atan2(judge_side * sample.right.x, judge_side * sample.right.z))
 			add_child(judge)
 			var card := Label3D.new()
 			card.text = ""
@@ -359,6 +409,9 @@ func _capture_mouse(on: bool) -> void:
 
 func _physics_process(delta: float) -> void:
 	_clock += delta
+	if weather:
+		weather.step(delta, sky.hour, 0.0)
+		sky.apply(sky.hour)
 	match _state:
 		"intro":
 			_intro()
@@ -441,22 +494,44 @@ func _place_convoy(delta: float) -> void:
 	for crew in _crew:
 		crew.marching = sim.speed > 0.3
 		crew.excitement = 1.0 if sim.performing else 0.5
+	var shift := 13.0 if sim.parked else 0.0
 	for rival: Dictionary in _rivals:
 		var at_s: float = (sim.lead_s if rival.offset > 0 else sim.follow_s) + (rival.offset - signf(rival.offset) * 13.0)
+		var x := 0.0
+		var stalled: bool = sim.parked and rival.offset == 13.0
+		if stalled:
+			# Pulled over at the curb, see-through so you can pass it.
+			at_s = sim.parked_s
+			x = 2.4
+		elif rival.offset > 0:
+			at_s -= shift
 		var sample := sim.route.sample(at_s)
-		rival.node.position = sample.pos
+		rival.node.position = sample.pos + sample.right * x
 		rival.node.rotation.y = sample.yaw
+		if stalled != rival.get("ghost", false):
+			rival.ghost = stalled
+			_ghost(rival.node, 0.65 if stalled else 0.0)
 		rival.node.get_node("Body").rotation.z = sin(sim.elapsed * 1.3 + rival.offset) * 0.015
-	var band_front := sim.lead_s + 26.0 + 9.0
+	var band_front := sim.lead_s + 26.0 + 9.0 - shift
 	for member: Dictionary in _band:
 		var sample := sim.route.sample(band_front - member.row * 1.6)
 		member.node.position = sample.pos + sample.right * member.side * 1.0
 		member.node.rotation.y = sample.yaw
+	for fan in get_tree().get_nodes_in_group("spin"):
+		fan.rotation.z += delta * 8.0
 	for baton in get_tree().get_nodes_in_group("baton"):
 		baton.rotation.x += delta * 9.0
 	crowd.focus = rig.position
 	crowd.camera_pos = camera.global_position
 	crowd.hype_level = clampf(sim.hype / 150.0, 0.2, 1.0)
+
+
+## Makes a float see-through (0 = solid).
+func _ghost(node: Node, amount: float) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).transparency = amount
+	for child in node.get_children():
+		_ghost(child, amount)
 
 
 func _drop_prop(prop: Node3D) -> void:
@@ -508,7 +583,8 @@ func _intro() -> void:
 	camera.global_position = p
 	var look := sim.route.point(sim.finish_s).lerp(rig.global_position + Vector3(0, 1.5, 0), smoothstep(0.0, 1.0, t))
 	camera.look_at(look)
-	_big.text = "Fiesta ng Barangay Karosa" if t < 0.45 else "Parada ng mga Karosa!"
+	_big.text = "Fiesta ng Barangay Karosa" if t < 0.3 else "Parada ng mga Karosa!" if t < 0.6 else "%s\n%s, %s" % [twist.route_name, twist.time_name,
+		{"clear": "clear skies", "rain": "rain", "flood": "flooded streets!"}[twist.weather]]
 	_big.add_theme_font_size_override("font_size", 52)
 	_cam_pos = camera.global_position
 
@@ -641,7 +717,7 @@ func _show_results() -> void:
 	rng.seed = 5150 + shop.seasons
 	var board: Array = []
 	for rival in RIVALS:
-		board.append([rival[0], rng.randi_range(420, 980) + shop.seasons * 90])
+		board.append([rival[0], rng.randi_range(420, 980) + shop.seasons * 60 + rival_level * 220])
 	board.append(["BRGY. KAROSA (you)", total])
 	board.sort_custom(func(a: Array, c: Array) -> bool: return a[1] > c[1])
 	_place = 1 + board.find(board.filter(func(row: Array) -> bool: return row[0].ends_with("(you)"))[0])
@@ -653,6 +729,9 @@ func _show_results() -> void:
 		shop.tires[i] = sim.tires[i]
 		shop.punctured[i] = sim.punctured[i]
 	shop.best_place = _place if shop.best_place == 0 else mini(shop.best_place, _place)
+	if _place == 1 and not sim.wiped_out:
+		# The other barangays go home and build bigger floats.
+		shop.parade_wins += 1
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 6)
 	box.theme = Fonts.theme()
@@ -675,6 +754,9 @@ func _show_results() -> void:
 	lines.append("Prize: PHP %d   (you now have PHP %d)" % [_prize, shop.money])
 	lines.append("Spend it at the junk shop, Fiesta Supply and the Dangwa Flower Shop,")
 	lines.append("and repair your cart at the saw bench (condition %d%%)." % roundi(shop.condition))
+	lines.append("Route: %s   %s   %s" % [twist.route_name, twist.time_name, {"clear": "Clear", "rain": "Rain", "flood": "Flood"}[twist.weather]])
+	if _place == 1 and not sim.wiped_out:
+		lines.append("The other barangays are going home to build bigger floats. Next fiesta will be tougher!")
 	if shop.punctures() > 0:
 		lines.append("You have %d punctured tire%s: Mang Dado at the vulcanizing shop can patch them." % [shop.punctures(), "" if shop.punctures() == 1 else "s"])
 	body_text.text = "\n".join(lines)

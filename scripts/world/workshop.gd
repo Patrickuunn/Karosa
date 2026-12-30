@@ -39,6 +39,15 @@ const GOALS := {
 }
 ## Most painted things the night market buys from you in one night.
 const MARKET_LIMIT := 6
+## The shelf at home: how many things it holds at each size, and what the
+## next size costs.
+const STORAGE_SLOTS := [6, 10, 15, 20]
+const STORAGE_COST := [150, 300, 500]
+## Tanod fines by how many times you've been caught this fiesta. The
+## first time is a warning; after that it goes up to a cap.
+const TANOD_FINES := [0, 50, 100, 150, 200, 250]
+## Horns that run on electricity and need a karosa battery.
+const ELECTRIC_HORNS: Array[StringName] = [&"electric_horn", &"jeep_horn"]
 ## Chance a flooded motor or solar panel breaks: bare, or with the seal kit.
 const WATER_BREAK := 0.7
 const SEALED_BREAK := 0.25
@@ -120,6 +129,15 @@ var requests_done: Array[int] = []
 var market_sold := 0
 ## Gift codes already used in this save.
 var redeemed: Array[String] = []
+## Things kept on the shelf at home, and its size (index into STORAGE_SLOTS).
+var storage: Array[Dictionary] = []
+var storage_level := 0
+## Times the tanod caught you after curfew this fiesta.
+var tanod_strikes := 0
+## A 12-volt battery on the karosa, for electric horns.
+var cart_battery := false
+## Parades won (1st place). Rival barangays build bigger floats after each.
+var parade_wins := 0
 ## The first-day tour still has to play (new games only).
 var tutorial_pending := false
 ## Set by RunState.new_game: the world wakes you up in bed.
@@ -246,11 +264,132 @@ func sell_recyclables() -> int:
 	return earned
 
 
-## The tanod confiscates (or a thief takes) everything you carry.
+## Everything you carry is taken.
 func lose_items() -> void:
 	backpack.clear()
 	sack.clear()
 	selected = 0
+
+
+## What one carried thing is worth, for working out the most valuable.
+static func item_value(item: Dictionary) -> int:
+	var scrap: ScrapDef = item.scrap
+	if Catalog.is_recyclable(scrap):
+		return roundi(recyclable_value(scrap, scrap.weight_range.x, 1.0))
+	return maxi(scrap.price, resale_value(scrap))
+
+
+## Takes only the most valuable thing you carry (one backpack item, or the
+## whole sako if that's worth more). Returns its name, or "" if you had nothing.
+func lose_most_valuable() -> String:
+	var best := -1
+	var best_value := -1
+	for i in backpack.size():
+		var value := item_value(backpack[i])
+		if value > best_value:
+			best_value = value
+			best = i
+	var sack_value := 0
+	for item in sack:
+		sack_value += roundi(recyclable_value(item.scrap, item.kg, item.condition))
+	if not sack.is_empty() and sack_value > best_value:
+		sack.clear()
+		return "your sako of recyclables"
+	if best < 0:
+		return ""
+	var gone: String = backpack[best].scrap.display_name
+	backpack.remove_at(best)
+	selected = clampi(selected, -1, backpack.size() - 1)
+	if selected < 0 and not backpack.is_empty():
+		selected = 0
+	return gone
+
+
+## Passing out on the street: some nights everything is stolen, other
+## nights only the most valuable thing. `roll` < 0.5 means everything.
+## Returns { all, what } where what names the lost thing (or "").
+func street_theft(roll: float) -> Dictionary:
+	if backpack.is_empty() and sack.is_empty():
+		return {"all": false, "what": ""}
+	if roll < 0.5:
+		lose_items()
+		return {"all": true, "what": "everything you were carrying"}
+	return {"all": false, "what": lose_most_valuable()}
+
+
+## Caught by the tanod after curfew. The first time is a warning; then a
+## growing fine (up to PHP 250). If you can't pay it all, they keep your
+## most valuable thing instead of the rest. Returns { strike, fine, paid, kept }.
+func tanod_penalty() -> Dictionary:
+	tanod_strikes += 1
+	var fine: int = TANOD_FINES[mini(tanod_strikes - 1, TANOD_FINES.size() - 1)]
+	var paid := mini(fine, money)
+	money -= paid
+	var kept := ""
+	if paid < fine:
+		kept = lose_most_valuable()
+	return {"strike": tanod_strikes, "fine": fine, "paid": paid, "kept": kept}
+
+
+func next_tanod_fine() -> int:
+	return TANOD_FINES[mini(tanod_strikes, TANOD_FINES.size() - 1)]
+
+
+# --- Shelf at home ---
+
+func storage_slots() -> int:
+	return STORAGE_SLOTS[clampi(storage_level, 0, STORAGE_SLOTS.size() - 1)]
+
+
+func storage_full() -> bool:
+	return storage.size() >= storage_slots()
+
+
+## Puts backpack item `i` on the shelf.
+func store(i: int) -> bool:
+	if i < 0 or i >= backpack.size() or storage_full() or is_recyclable(backpack[i]):
+		return false
+	storage.append(backpack[i])
+	backpack.remove_at(i)
+	selected = clampi(selected, -1, backpack.size() - 1)
+	if selected < 0 and not backpack.is_empty():
+		selected = 0
+	return true
+
+
+## Takes shelf item `i` back into the backpack.
+func take(i: int) -> bool:
+	if i < 0 or i >= storage.size() or is_full():
+		return false
+	backpack.append(storage[i])
+	storage.remove_at(i)
+	selected = backpack.size() - 1
+	return true
+
+
+## What the next shelf size costs, or -1 at the biggest.
+func storage_upgrade_cost() -> int:
+	return STORAGE_COST[storage_level] if storage_level < STORAGE_COST.size() else -1
+
+
+func upgrade_storage() -> bool:
+	var cost := storage_upgrade_cost()
+	if cost < 0 or money < cost:
+		return false
+	money -= cost
+	storage_level += 1
+	return true
+
+
+# --- Horn ---
+
+## Why the horn won't sound, or "" if it will.
+func horn_problem() -> String:
+	if horn == &"":
+		return "No horn on this cart. Buy a torotot or an electric horn at Fiesta Supply, or look for an old jeepney horn at the junk shop."
+	if horn in ELECTRIC_HORNS and not cart_battery:
+		return "Your %s needs power. Fit a Karosa Battery from Fiesta Supply, or use a torotot (no battery needed)." % Catalog.find(horn).display_name
+	return ""
 
 
 ## Drains the flashlight. Swaps in a spare battery when it runs out.
@@ -273,6 +412,8 @@ func buy_problem(scrap: ScrapDef) -> String:
 		return "You already have a body shell."
 	if (scrap.id == horn or scrap.id == rims) and scrap.id != &"":
 		return "That's already on your cart."
+	if "cart_battery" in scrap.tags and cart_battery:
+		return "Your karosa already has a battery."
 	if Catalog.wheel_level_of(scrap) == wheel_level:
 		return "Your cart already runs on %s wheels." % Catalog.WHEEL_NAMES[wheel_level]
 	var gear_problem := _gear_problem(scrap)
@@ -411,6 +552,8 @@ func upgrade_problem(item: Dictionary) -> String:
 		return "The body shell is already on." if covered else ""
 	if "horn" in scrap.tags:
 		return "That horn is already fitted." if horn == scrap.id else ""
+	if "cart_battery" in scrap.tags:
+		return "Your karosa already has a battery." if cart_battery else ""
 	var wheel := Catalog.wheel_level_of(scrap)
 	if wheel >= 0:
 		return "Your cart already runs on %s wheels." % Catalog.WHEEL_NAMES[wheel] if wheel == wheel_level else ""
@@ -462,6 +605,8 @@ func fit_upgrade() -> bool:
 	elif "horn" in scrap.tags:
 		_give_back(horn)
 		horn = scrap.id
+	elif "cart_battery" in scrap.tags:
+		cart_battery = true
 	elif Catalog.wheel_level_of(scrap) >= 0:
 		_give_back(rims)
 		rims = &""
@@ -660,7 +805,8 @@ func tire_pull() -> float:
 ## Everything the cart model needs besides the grid.
 func cart_look() -> Dictionary:
 	return {"size": chassis_level, "rims": rims, "tires": tires.duplicate(), "horn": horn != &"",
-		"steering": steering, "motor": motor, "sofa": licensed, "plate": plate, "float": float_chassis, "gear": gear}
+		"steering": steering, "motor": motor, "sofa": licensed, "plate": plate, "float": float_chassis, "gear": gear,
+		"battery": cart_battery, "horn_id": horn}
 
 
 # --- Gears ---
@@ -974,6 +1120,7 @@ func new_season() -> void:
 	seasons += 1
 	requests_done.clear()
 	market_sold = 0
+	tanod_strikes = 0
 
 
 # --- Saving ---
@@ -1004,6 +1151,8 @@ func to_dict() -> Dictionary:
 		"permit_wait": permit_wait, "licensed": licensed, "plate": plate, "driver_name": driver_name, "dizzy": dizzy,
 		"gear": gear, "garage": garage, "float_chassis": float_chassis, "goal": goal, "requests_done": Array(requests_done),
 		"market_sold": market_sold, "redeemed": Array(redeemed), "tutorial_pending": tutorial_pending,
+		"storage": storage.map(_item_to_dict), "storage_level": storage_level, "tanod_strikes": tanod_strikes,
+		"cart_battery": cart_battery, "parade_wins": parade_wins,
 		"backpack": backpack.map(_item_to_dict), "placed": placed,
 		"sack": sack.map(func(item: Dictionary) -> Dictionary: return {"id": String(item.scrap.id), "kg": item.kg, "condition": item.condition}),
 	}
@@ -1055,6 +1204,14 @@ static func from_dict(d: Dictionary, chassis: ChassisDef) -> Workshop:
 	for code in d.get("redeemed", []):
 		shop.redeemed.append(str(code))
 	shop.tutorial_pending = bool(d.get("tutorial_pending", false))
+	shop.storage_level = clampi(int(d.get("storage_level", 0)), 0, STORAGE_SLOTS.size() - 1)
+	for entry: Dictionary in d.get("storage", []):
+		var stored := _item_from_dict(entry)
+		if not stored.is_empty() and not shop.storage_full():
+			shop.storage.append(stored)
+	shop.tanod_strikes = maxi(int(d.get("tanod_strikes", 0)), 0)
+	shop.cart_battery = bool(d.get("cart_battery", false))
+	shop.parade_wins = maxi(int(d.get("parade_wins", 0)), 0)
 	for entry: Dictionary in d.get("backpack", []):
 		var item := _item_from_dict(entry)
 		if not item.is_empty() and not shop.is_full():

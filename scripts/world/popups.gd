@@ -11,6 +11,9 @@ signal request_done(index: int)
 signal rescue_answered(accepted: bool)
 signal goal_bought(id: String)
 signal goal_chosen(id: String)
+signal storage_store(index: int)
+signal storage_take(index: int)
+signal storage_upgrade
 
 var permit: PanelContainer
 var selling: PanelContainer
@@ -90,6 +93,63 @@ func show_rescue(distance: float, fare: int) -> void:
 		close()
 		rescue_answered.emit(false))
 	box.add_child(no)
+
+
+## The shelf at home: put backpack things on it, take them back, or buy
+## a bigger shelf. The form reopens after each action (see World).
+func show_storage(shop: Workshop) -> void:
+	close()
+	var made := _paper(640.0)
+	form = made[0]
+	form.name = "Storage"
+	var box: VBoxContainer = made[1]
+	_ink(box, "ESTANTE: YOUR STORAGE SHELF", 22, true)
+	_ink(box, "%d / %d slots used. Keep spare parts here instead of on the floor." % [shop.storage.size(), shop.storage_slots()], 15, true)
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 18)
+	box.add_child(columns)
+	for side in 2:
+		var col := VBoxContainer.new()
+		col.custom_minimum_size.x = 300
+		col.add_theme_constant_override("separation", 4)
+		columns.add_child(col)
+		_ink(col, "Backpack (%d/%d)" % [shop.backpack.size(), Workshop.BACKPACK_SIZE] if side == 0 else "On the shelf", 17)
+		var list := shop.backpack if side == 0 else shop.storage
+		if list.is_empty():
+			_ink(col, "(empty)", 14)
+		var scroll := ScrollContainer.new()
+		scroll.custom_minimum_size = Vector2(300, mini(maxi(list.size(), 1), 7) * 40)
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		col.add_child(scroll)
+		var rows := VBoxContainer.new()
+		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.add_child(rows)
+		for i in list.size():
+			var item: Dictionary = list[i]
+			var state: String = ["raw", "sawn", "painted"][item.state]
+			var button := Button.new()
+			button.name = ("Store%d" if side == 0 else "Take%d") % i
+			button.text = "%s %s (%s)" % ["Put away:" if side == 0 else "Take:", item.scrap.display_name, state]
+			button.custom_minimum_size = Vector2(290, 36)
+			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			if side == 0:
+				button.disabled = shop.storage_full() or shop.is_recyclable(item)
+				button.pressed.connect(func() -> void: storage_store.emit(i))
+			else:
+				button.disabled = shop.is_full()
+				button.pressed.connect(func() -> void: storage_take.emit(i))
+			rows.add_child(button)
+	var cost := shop.storage_upgrade_cost()
+	var upgrade := MainMenu.fiesta_button("Bigger shelf: %d slots for PHP %d" % [Workshop.STORAGE_SLOTS[shop.storage_level + 1], cost] if cost > 0 else "Biggest shelf already")
+	upgrade.name = "Upgrade"
+	upgrade.custom_minimum_size.x = 480
+	upgrade.disabled = cost < 0 or shop.money < cost
+	upgrade.pressed.connect(func() -> void: storage_upgrade.emit())
+	box.add_child(upgrade)
+	var back := MainMenu.fiesta_button("Close")
+	back.name = "Close"
+	back.pressed.connect(close)
+	box.add_child(back)
 
 
 ## The savings board at home: what you're saving for, and buying it.
