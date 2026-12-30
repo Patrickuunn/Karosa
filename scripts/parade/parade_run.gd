@@ -1,17 +1,13 @@
 extends Node3D
 ## Placeholder 3D view and HUD for ParadeSim. Everything is boxes for now.
 
-const TAG_COLORS := {
-	"wood": Color("b98a4a"), "paper": Color("ff5fa2"), "metal": Color("9aa4ad"),
-	"lamp": Color("ffd84a"), "flower": Color("4caf50"), "rubber": Color("333333"),
-}
 const ROAD_LOOP := 60.0
 
 var sim: ParadeSim
 var _rig := Node3D.new()
 var _lead: MeshInstance3D
 var _scenery: Array[Node3D] = []
-var _props := {}  # slot id -> MeshInstance3D
+var _props := {}  # slot id -> Node3D
 var _hud := Label.new()
 var _alert := Label.new()
 var _bars := {}
@@ -99,13 +95,10 @@ func _build_rig(grid: SlotGrid) -> void:
 		if placed.is_empty():
 			continue
 		var scrap: ScrapDef = placed["scrap"]
-		var color := Color.WHITE
-		for tag in scrap.tags:
-			if tag in TAG_COLORS:
-				color = TAG_COLORS[tag]
-				break
-		var height := 0.4 + scrap.height_add
-		_props[slot.id] = _box(Vector3(0.6, height, 0.6), color, slot.local_pos + Vector3(0, height / 2.0 - 0.4, 0), _rig)
+		var model := MeshKit.scrap(scrap, placed["state"])
+		model.position = slot.local_pos + Vector3(0, -0.4, 0)
+		_rig.add_child(model)
+		_props[slot.id] = model
 
 
 func _build_hud() -> void:
@@ -174,9 +167,11 @@ func _show_results() -> void:
 	label.add_theme_font_size_override("font_size", 32)
 	label.text = "%s\nScore %d" % ["WIPEOUT!" if sim.wiped_out else "Parade complete!", sim.final_score()]
 	_results.add_child(label)
-	for entry: Array in [["Run again", "res://scenes/parade/parade_run.tscn"], ["Back to build", "res://scenes/build/build_screen.tscn"]]:
+	for entry: Array in [["Run again", "res://scenes/parade/parade_run.tscn"], ["Back home", "res://scenes/world/world.tscn"]]:
 		var button := Button.new()
 		button.text = entry[0]
 		button.focus_mode = Control.FOCUS_NONE  # Space is the perform key.
+		if entry[0] == "Back home":
+			button.pressed.connect(func() -> void: RunState.ensure().new_season())
 		button.pressed.connect(get_tree().change_scene_to_file.bind(entry[1]))
 		_results.add_child(button)
