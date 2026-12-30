@@ -15,17 +15,22 @@ const SYNERGIES: Array[SynergyDef] = [
 	preload("res://data/synergies/light_show.tres"),
 ]
 
-var _grid := SlotGrid.new(CHASSIS)
+var _grid: SlotGrid = RunState.grid if RunState.grid else SlotGrid.new(CHASSIS)
 var _stats_label := Label.new()
 
 
 func _ready() -> void:
+	RunState.grid = _grid
 	var root := VBoxContainer.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 24)
 	add_child(root)
 	for slot in CHASSIS.slots:
 		root.add_child(_make_slot_row(slot))
 	root.add_child(_stats_label)
+	var start := Button.new()
+	start.text = "Start parade"
+	start.pressed.connect(get_tree().change_scene_to_file.bind("res://scenes/parade/parade_run.tscn"))
+	root.add_child(start)
 	_refresh()
 
 
@@ -43,6 +48,14 @@ func _make_slot_row(slot: SlotDef) -> HBoxContainer:
 	var state_pick := OptionButton.new()
 	for state_name: String in SlotGrid.State.keys():
 		state_pick.add_item(state_name.capitalize())
+
+	# Restore the build when coming back from a parade.
+	var placed := _grid.placement(slot.id)
+	if not placed.is_empty():
+		for item in range(1, scrap_pick.item_count):
+			if SCRAPS[scrap_pick.get_item_metadata(item)] == placed["scrap"]:
+				scrap_pick.select(item)
+		state_pick.select(placed["state"])
 
 	var apply := func(_index: int) -> void:
 		if scrap_pick.selected <= 0:
