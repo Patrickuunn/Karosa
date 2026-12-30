@@ -365,7 +365,12 @@ func flash_warning(text: String) -> void:
 
 ## Red flash at the screen edges when the cart takes damage.
 func flash_damage(strength := 0.35) -> void:
-	hurt.color.a = clampf(strength, 0.0, 0.5)
+	hurt.color = Color(0.9, 0.1, 0.05, clampf(strength, 0.0, 0.5))
+
+
+## A pale flash for a jumpscare.
+func scare_flash() -> void:
+	hurt.color = Color(0.95, 0.95, 1.0, 0.75)
 
 
 func set_condition(value: float) -> void:
@@ -463,6 +468,9 @@ class TownMap extends Control:
 	## [position, label, colour, label offset]
 	var places: Array = []
 	var small := false
+	## Day, afternoon, evening and night colours, set by the world.
+	var time_tint := Color.WHITE
+	var time_name := ""
 	var _scale := 2.4
 
 	func _init(is_small: bool) -> void:
@@ -485,8 +493,8 @@ class TownMap extends Control:
 		return Vector3(p.x, 0, p.y)
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.22, 0.38, 0.2, 0.92))
-		var road := Color(0.32, 0.32, 0.34)
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.22, 0.38, 0.2, 0.92) * Color(time_tint, 1.0))
+		var road := Color(0.32, 0.32, 0.34) * Color(time_tint, 1.0)
 		var width := maxf(Town.ROAD_HALF * 2.0 * _scale, 3.0)
 		if Town.ring_path.size() > 1:
 			var line := PackedVector2Array()
@@ -531,6 +539,9 @@ class TownMap extends Control:
 		var f := Vector2(-sin(player_yaw), -cos(player_yaw))
 		draw_colored_polygon(PackedVector2Array([me + f * 11, me + f.rotated(2.5) * 7, me + f.rotated(-2.5) * 7]), Color(0.3, 0.85, 1.0))
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 0.85, 0.3, 0.9), false, 3.0)
+		if time_name != "":
+			var tag_w := font.get_string_size(time_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+			draw_string(font, Vector2(size.x - tag_w - 8, 16), time_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(time_tint.lerp(Color.WHITE, 0.6), 1.0))
 		if small:
 			draw_string(font, Vector2(6, size.y - 8), "N ^   %s: big map" % Keys.hint("map"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 		else:

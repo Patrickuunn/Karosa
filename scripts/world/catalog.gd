@@ -39,9 +39,8 @@ const RECYCLABLES: Array[ScrapDef] = [
 	preload("res://data/scraps/karton.tres"),
 ]
 const BATTERY: ScrapDef = preload("res://data/scraps/battery.tres")
-## What each shop can sell. Fiesta Supply and the tire shop always carry
-## everything; the junk shop and the flower shop put out a different mix
-## every morning (see `stock`).
+## What each shop can sell. Every shop puts out a different mix every
+## morning, with only a few of each item (see `stock` and `stock_count`).
 const SHOPS := {
 	"junk": [
 		preload("res://data/scraps/chrome_horse.tres"),
@@ -63,6 +62,10 @@ const SHOPS := {
 		preload("res://data/scraps/float_shell.tres"),
 		preload("res://data/scraps/electric_horn.tres"),
 		preload("res://data/scraps/battery.tres"),
+		preload("res://data/scraps/videoke.tres"),
+		preload("res://data/scraps/strobe_light.tres"),
+		preload("res://data/scraps/rope_lights.tres"),
+		preload("res://data/scraps/neon_sign.tres"),
 	],
 	"flowers": [
 		preload("res://data/scraps/sampaguita.tres"),
@@ -88,7 +91,10 @@ const SHOPS := {
 	],
 }
 ## How many items each shop puts out per day.
-const SHOP_SLOTS := {"junk": 6, "supply": 7, "flowers": 6, "wheels": 6}
+const SHOP_SLOTS := {"junk": 6, "supply": 7, "flowers": 6, "wheels": 4}
+## Junk shop scrap pile: pesos per kilo, and how much Mang Berto's sack holds.
+const PILE_PRICE_PER_KG := 6
+const PILE_SACK_KG := 40.0
 const SHOP_NAMES := {"junk": "Junk Shop ni Mang Berto", "supply": "Fiesta Supply & Electronics", "flowers": "Dangwa Flower Shop",
 	"wheels": "Gulong Center ni Mang Tonyo"}
 ## Every decoration (used for rival floats).
@@ -170,8 +176,28 @@ static func stock(kind: String, day_seed: int) -> Array[ScrapDef]:
 		var swap := pool[i]
 		pool[i] = pool[j]
 		pool[j] = swap
+	# Fiesta Supply never runs out of batteries for brownouts.
+	if kind == "supply" and not BATTERY in pool.slice(0, count):
+		pool.erase(BATTERY)
+		pool.insert(0, BATTERY)
 	pool.resize(count)
 	return pool
+
+
+## How many of an item a shop has today. When they're gone, it's sold out
+## until a new day.
+static func stock_count(kind: String, scrap: ScrapDef, day_seed: int) -> int:
+	if scrap == BATTERY:
+		return 6
+	if scrap == SHELL_UPGRADE:
+		return 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([kind, String(scrap.id), day_seed, 9])
+	if kind == "flowers":
+		return rng.randi_range(2, 5)
+	if "upgrade" in scrap.tags:
+		return rng.randi_range(1, 2)
+	return rng.randi_range(1, 4)
 
 
 static var _by_id := {}

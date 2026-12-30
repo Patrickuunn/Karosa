@@ -10,6 +10,7 @@ var _failures := 0
 func _init() -> void:
 	SaveGame.path = "user://test_world_save.json"
 	SaveGame.erase()
+	Sfx.music_enabled = false
 	RunState.reset()
 	Settings.load_once()
 	Keys.reset()
@@ -19,8 +20,8 @@ func _init() -> void:
 	for button: Button in current_scene.find_children("*", "Button", true, false):
 		labels[button.text.get_slice(" ", 0)] = button
 	_check(labels.Multiplayer.disabled and labels.Soapbox.disabled, "menu: multiplayer and derby are locked")
-	_check(not labels.has("Continue"), "no Continue button without a save")
-	labels.New.pressed.emit()
+	_check(current_scene.find_child("Continue", true, false) == null, "no Continue button without a save")
+	labels.Singleplayer.pressed.emit()
 	await _frames(3)
 	var new_game: Control = current_scene.find_child("NewGame", true, false)
 	_check(new_game.visible, "singleplayer asks for the deadline")
@@ -101,6 +102,13 @@ func _init() -> void:
 	var rim: Vector3 = world._steering_spin.global_position
 	_check(hand.distance_to(rim) < 0.3, "the left hand is on the steering wheel (%.2f m)" % hand.distance_to(rim))
 	var crank_before: float = world._crank.rotation.x
+	_tap(KEY_C)
+	await _frames(3)
+	var seat_eye: Vector3 = world._driver.get_node("Torso").to_global(Vector3(0, 0.72, -0.12))
+	_check(world.ride_view == 1 and world.chase.global_position.distance_to(seat_eye) < 0.05, "C: first person from the driver's seat")
+	_tap(KEY_C)
+	await _frames(3)
+	_check(world.ride_view == 0 and world.chase.global_position.distance_to(world.cart.global_position) > 4.0, "C again: back behind the cart")
 	_send(KEY_W, false)
 	_send(KEY_A, false)
 	_check(world.cart.global_position.distance_to(start) > 4.0, "drives the cart")
@@ -256,6 +264,60 @@ func _init() -> void:
 	_tap(KEY_E)
 	await _frames(3)
 	_check(shop.money == cash - cheapest.scrap.price and shop.held().scrap == cheapest.scrap, "bought %s for PHP %d" % [cheapest.scrap.display_name, cheapest.scrap.price])
+	_check(world.stock_left("junk", cheapest.scrap) == cheapest.left - 1, "the shop has one fewer (%d left)" % world.stock_left("junk", cheapest.scrap))
+	# Buy it out: it's sold out until tomorrow.
+	while world.stock_left("junk", cheapest.scrap) > 0:
+		world._sold["junk"][String(cheapest.scrap.id)] += 1
+	world._restock()
+	await _frames(2)
+	_check(not junk.items.any(func(i: Dictionary) -> bool: return i.scrap == cheapest.scrap), "sold-out items leave the shelf")
+	# The scrap pile at the back: get a sack, fill it, pay by the kilo.
+	shop.money = 500
+	shop.sack.clear()
+	shop.has_pile_sack = false
+	await _look_at(world, junk.keeper + Vector3(0, 1.0, 0), facing * 2.0)
+	_tap(KEY_E)
+	await _frames(3)
+	_check(shop.has_pile_sack, "Mang Berto lends you a sack for the scrap pile")
+	var pile: Array = world._scrap_root.get_children().filter(func(n: Node) -> bool: return n.has_meta("pile") and n.get_meta("kind") == "scrap")
+	_check(pile.size() >= 6, "scrap on the pile (%d pieces)" % pile.size())
+	var piece: Node3D = pile[0]
+	var piece_kg: float = piece.get_meta("kg")
+	var piece_dir := (piece.global_position - Vector3(junk.keeper.x, 0, junk.keeper.z)).normalized()
+	await _look_at(world, piece.global_position + Vector3(0, 0.3, 0), -piece_dir * 1.4)
+	_tap(KEY_E)
+	await _frames(10)
+	_check(shop.pile_sack.size() == 1 and is_equal_approx(shop.pile_weight(), piece_kg), "scrap goes in the sack by weight (%.1f kg)" % piece_kg)
+	var before_drops: int = world._dropped_root.get_child_count()
+	cash = shop.money
+	await _look_at(world, junk.keeper + Vector3(0, 1.0, 0), facing * 2.0)
+	_tap(KEY_E)
+	await _frames(5)
+	_check(shop.money == cash - ceili(piece_kg * Catalog.PILE_PRICE_PER_KG) and shop.pile_sack.is_empty(), "paid PHP %d at P%d a kilo" % [cash - shop.money, Catalog.PILE_PRICE_PER_KG])
+	var delivered: Node3D = world._dropped_root.get_children().back()
+	_check(world._dropped_root.get_child_count() == before_drops + 1 and delivered.global_position.distance_to(Town.CART_HOME) < 8.0, "the scrap is delivered next to your cart")
+	# Walking out without paying: Mang Berto takes it back.
+	pile = world._scrap_root.get_children().filter(func(n: Node) -> bool: return n.has_meta("pile") and n.get_meta("kind") == "scrap")
+	piece = pile[0]
+	piece_dir = (piece.global_position - Vector3(junk.keeper.x, 0, junk.keeper.z)).normalized()
+	await _look_at(world, piece.global_position + Vector3(0, 0.3, 0), -piece_dir * 1.4)
+	_tap(KEY_E)
+	await _frames(10)
+	var pile_count: int = world._scrap_root.get_children().filter(func(n: Node) -> bool: return n.has_meta("pile") and n.get_meta("kind") == "scrap").size()
+	world.player.global_position = Vector3(40, 0.15, 5.5)
+	await _frames(15)
+	var pile_after: int = world._scrap_root.get_children().filter(func(n: Node) -> bool: return n.has_meta("pile") and n.get_meta("kind") == "scrap").size()
+	_check(shop.pile_sack.is_empty() and pile_after == pile_count + 1, "leave without paying and the scrap goes back on the pile")
+	# A walker you block says excuse me.
+	var walker := Person.create(RandomNumberGenerator.new(), Person.Mood.WALK)
+	world.add_child(walker)
+	walker.place(world.player.global_position + Vector3(0, 0, 1.0), 0.0)
+	walker.blocked.connect(world._on_person_blocked)
+	walker.path = PackedVector3Array([world.player.global_position + Vector3(0, 0, -5), world.player.global_position + Vector3(0, 0, -6)])
+	world.player.velocity = Vector3.ZERO
+	await _frames(20)
+	_check(walker.find_children("*", "Label3D", false, false).any(func(l: Label3D) -> bool: return "xcuse" in l.text or "Makikiraan" in l.text), "a blocked walker says \"Excuse me po!\"")
+	walker.queue_free()
 
 	# Flashlight, brownout and the arrow home.
 	_tap(KEY_T)
@@ -269,6 +331,20 @@ func _init() -> void:
 	_tap(KEY_H)
 	await _frames(3)
 	_check(world.hud.compass.visible and world.hud.compass_label.text.begins_with("Home"), "H shows an arrow home")
+	_check(world.hud.minimap.time_name == "Night" and world.hud.minimap.time_tint.b > world.hud.minimap.time_tint.r, "the map turns night-blue")
+	_check(world.sky.env.ambient_light_energy < 0.2, "nights are dark (ambient %.2f)" % world.sky.env.ambient_light_energy)
+	# A night scare.
+	world.player.global_position = Vector3(-30, 0.15, 5.5)
+	world.scares.force = "white_lady"
+	await _frames(5)
+	_check(world.scares.active != null and world.scares.active.global_position.distance_to(world.player.global_position) < 2.5, "a White Lady jumps out in front of you")
+	await _frames(90)
+	_check(world.scares.active == null, "and vanishes")
+	for kind: String in ["kapre", "manananggal"]:
+		world.scares.force = kind
+		await _frames(3)
+		_check(world.scares.active != null and world.scares.active.name.to_lower() == kind, "a %s appears" % kind)
+		await _frames(190)
 	# Curfew: the tanod catches you on the street.
 	world.force_tanod = 1
 	world.player.global_position = Vector3(-30, 0.15, 5.5)

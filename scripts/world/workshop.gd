@@ -56,6 +56,10 @@ var tires: Array[float] = [1.0, 1.0, 1.0, 1.0]
 var punctured: Array[bool] = [false, false, false, false]
 ## Old wheels and rims that came off but didn't fit in the backpack.
 var spill: Array[Dictionary] = []
+## Mang Berto lends you a sack for his scrap pile. Unpaid scrap in it:
+## { scrap, kg, daily }, where daily is the pile pickup's index.
+var has_pile_sack := false
+var pile_sack: Array[Dictionary] = []
 ## The float body shell encloses the cart like a real festival float.
 var covered := false
 ## Cart condition, 0 to 100. Potholes and crashes wear it down.
@@ -389,6 +393,47 @@ func _give_back(id: StringName) -> void:
 		backpack.append({"scrap": scrap, "state": SlotGrid.State.TRIMMED, "tint": Color.WHITE})
 
 
+# --- Junk shop scrap pile ---
+
+func pile_weight() -> float:
+	var total := 0.0
+	for item in pile_sack:
+		total += item.kg
+	return total
+
+
+func pile_cost() -> int:
+	return ceili(pile_weight() * Catalog.PILE_PRICE_PER_KG)
+
+
+## Why this piece can't go in the sack, or "".
+func pile_problem(kg: float) -> String:
+	if not has_pile_sack:
+		return "Ask Mang Berto for a sack first (talk to him at his booth)."
+	if pile_weight() + kg > Catalog.PILE_SACK_KG:
+		return "The sack is full (%.1f/%.0f kg). Pay Mang Berto for what's in it first." % [pile_weight(), Catalog.PILE_SACK_KG]
+	return ""
+
+
+func add_to_pile_sack(scrap: ScrapDef, kg: float, daily: int) -> bool:
+	if pile_problem(kg) != "":
+		return false
+	pile_sack.append({"scrap": scrap, "kg": kg, "daily": daily})
+	return true
+
+
+## Pays for the sack. Returns the scrap bought, or [] if you can't pay.
+func pay_pile_sack() -> Array[Dictionary]:
+	var bought: Array[Dictionary] = []
+	var cost := pile_cost()
+	if pile_sack.is_empty() or money < cost:
+		return bought
+	money -= cost
+	bought.assign(pile_sack)
+	pile_sack.clear()
+	return bought
+
+
 # --- Chassis size ---
 
 ## Why the chassis can't be extended right now, or "" if it can.
@@ -600,7 +645,7 @@ func to_dict() -> Dictionary:
 		"money": money, "parade_day": parade_day, "day": day, "hour": hour, "seasons": seasons, "best_place": best_place,
 		"wheels_on": wheels_on, "wheel_level": wheel_level, "rims": String(rims), "horn": String(horn), "covered": covered,
 		"chassis_level": chassis_level, "condition": condition, "tires": Array(tires), "punctured": Array(punctured),
-		"flashlight_charge": flashlight_charge, "batteries": batteries, "selected": selected,
+		"flashlight_charge": flashlight_charge, "batteries": batteries, "selected": selected, "has_pile_sack": has_pile_sack,
 		"backpack": backpack.map(_item_to_dict), "placed": placed,
 		"sack": sack.map(func(item: Dictionary) -> Dictionary: return {"id": String(item.scrap.id), "kg": item.kg, "condition": item.condition}),
 	}
@@ -629,6 +674,7 @@ static func from_dict(d: Dictionary, chassis: ChassisDef) -> Workshop:
 			shop.punctured[i] = bool(saved_holes[i])
 	shop.flashlight_charge = clampf(float(d.get("flashlight_charge", 100.0)), 0.0, 100.0)
 	shop.batteries = maxi(int(d.get("batteries", 1)), 0)
+	shop.has_pile_sack = bool(d.get("has_pile_sack", false))
 	for entry: Dictionary in d.get("backpack", []):
 		var item := _item_from_dict(entry)
 		if not item.is_empty() and not shop.is_full():

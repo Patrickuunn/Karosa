@@ -4,7 +4,7 @@ extends Node3D
 
 const RIVALS := [["BRGY. SAN ROQUE", 0], ["BRGY. MALIGAYA", 1], ["BRGY. BAGONG SILANG", 2], ["BRGY. STO. NINO", 3]]
 const INTRO_TIME := 7.0
-const VIEWS := ["Chase", "High", "Side", "Front"]
+const VIEWS := ["Chase", "First person", "High", "Side", "Front"]
 
 var sim: ParadeSim
 var shop: Workshop
@@ -26,6 +26,10 @@ var _stats: BuildStats
 var _state := "intro"
 var _clock := 0.0
 var _view := 0
+## Right mouse button drag swings the camera around the float; the wheel zooms.
+var _orbit_yaw := 0.0
+var _orbit_pitch := 0.0
+var _zoom := 1.0
 var _cam_pos := Vector3.ZERO
 var _music: AudioStreamPlayer
 var _ui: CanvasLayer
@@ -223,7 +227,7 @@ func _build_ui() -> void:
 	_alert.add_theme_font_override("font", Fonts.body())
 	_help.add_theme_font_override("font", Fonts.body())
 	Hud.outlined(_help, 15)
-	_help.text = "%s/%s speed and brake   %s/%s steer   %s/%s crew lean   %s perform for the judges   %s camera   Esc pause" % [
+	_help.text = "%s/%s speed and brake   %s/%s steer   %s/%s crew lean   %s perform for the judges   %s camera   right-drag look around   wheel zoom   Esc pause" % [
 		Keys.key_name("forward"), Keys.key_name("back"), Keys.key_name("left"), Keys.key_name("right"), Keys.key_name("lean_left"),
 		Keys.key_name("lean_right"), Keys.key_name("perform"), Keys.key_name("camera")]
 	_help.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -243,10 +247,24 @@ func _key(key: Key) -> float:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		var turn := 0.005 * Settings.mouse_scale
+		_orbit_yaw = wrapf(_orbit_yaw - event.relative.x * turn, -PI, PI)
+		_orbit_pitch = clampf(_orbit_pitch - event.relative.y * turn, -0.5, 1.2)
+		return
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_zoom = clampf(_zoom - 0.1, 0.4, 2.0)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_zoom = clampf(_zoom + 0.1, 0.4, 2.0)
+		return
 	if not event is InputEventKey or not event.pressed or event.echo:
 		return
 	if Keys.is_event(event, "camera"):
 		_view = (_view + 1) % VIEWS.size()
+		_orbit_yaw = 0.0
+		_orbit_pitch = 0.0
+		_zoom = 1.0
 	elif (event.physical_keycode == KEY_ENTER or Keys.is_event(event, "perform")) and _state == "intro" and _clock > 1.0:
 		_clock = INTRO_TIME
 
@@ -457,10 +475,27 @@ func _chase_camera(delta: float, snap := false) -> void:
 	var target: Vector3 = pose.pos + Vector3(0, 1.6, 0)
 	var want := target + back * 9.0 + Vector3(0, 3.8, 0)
 	match VIEWS[_view]:
+		"First person":
+			# Riding on the deck, looking down the road. The mouse looks around.
+			var eye: Vector3 = (body.global_transform * Vector3(0, 1.9, -0.6)) if body else pose.pos + Vector3(0, 1.9, 0)
+			camera.global_position = eye
+			_cam_pos = eye
+			var look := (-back).rotated(Vector3.UP, _orbit_yaw)
+			look = look.rotated(look.cross(Vector3.UP).normalized(), _orbit_pitch * 0.6 - 0.12)
+			camera.look_at(eye + look * 10.0)
+			return
 		"High": want = target + back * 6.0 + Vector3(0, 13.0, 0)
 		"Side": want = target + right * 9.0 + back * 2.0 + Vector3(0, 2.0, 0)
 		"Front": want = target - back * 9.0 + Vector3(0, 2.5, 0)
-	_cam_pos = want if snap else _cam_pos.lerp(want, clampf(4.0 * delta, 0.0, 1.0))
+	# Right-drag orbit and wheel zoom around the float.
+	var offset := (want - target) * _zoom
+	offset = offset.rotated(Vector3.UP, _orbit_yaw)
+	var side_axis := offset.cross(Vector3.UP)
+	if side_axis.length() > 0.01:
+		offset = offset.rotated(side_axis.normalized(), -_orbit_pitch * 0.5)
+	want = target + offset
+	want.y = maxf(want.y, pose.pos.y + 0.6)
+	_cam_pos = want if snap or _orbit_yaw != 0.0 else _cam_pos.lerp(want, clampf(4.0 * delta, 0.0, 1.0))
 	camera.global_position = _cam_pos
 	camera.look_at(target)
 

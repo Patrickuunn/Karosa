@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"videoke"
+display_name = "Videoke Machine"
+tags = PackedStringArray("electric", "music")
+mass = 12.0
+height_add = 0.9
+com_offset = Vector3(0, 0.4, 0)
+hype = 22
+integrity = 6
+rarity = 0.0
+blurb = "A coin-op videoke with a big speaker. Sing for the judges!"
+shop = &"supply"
+price = 200

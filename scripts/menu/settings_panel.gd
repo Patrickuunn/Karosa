@@ -1,6 +1,6 @@
 class_name SettingsPanel
 extends PanelContainer
-## Brightness, mouse sensitivity and fullscreen.
+## Brightness, mouse sensitivity, music volume, night scares and fullscreen.
 
 signal closed
 
@@ -15,6 +15,14 @@ func _ready() -> void:
 	box.add_child(Hud.title_label("Settings", 34))
 	_slider(box, "Brightness", 0.5, 1.6, Settings.brightness, func(v: float) -> void: Settings.brightness = v)
 	_slider(box, "Mouse sensitivity", 0.3, 3.0, Settings.mouse_scale, func(v: float) -> void: Settings.mouse_scale = v)
+	_slider(box, "Music volume", 0.0, 1.0, Settings.music_volume, func(v: float) -> void:
+		Settings.music_volume = v
+		Sfx.update_music_volume())
+	var scares := CheckButton.new()
+	scares.text = "Night scares (kapre, white lady, manananggal)"
+	scares.button_pressed = Settings.scares
+	scares.toggled.connect(func(on: bool) -> void: Settings.scares = on)
+	box.add_child(scares)
 	var full := CheckButton.new()
 	full.text = "Fullscreen"
 	full.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
