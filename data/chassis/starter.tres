@@ -1,0 +1,73 @@
+[gd_resource type="Resource" script_class="ChassisDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/chassis_def.gd" id="1_yc70a"]
+[ext_resource type="Script" path="res://scripts/data/slot_def.gd" id="2_hm6g2"]
+
+[sub_resource type="Resource" id="Resource_14biv"]
+script = ExtResource("2_hm6g2")
+id = &"front"
+socket = 0
+local_pos = Vector3(0, 1, -1.8)
+accepts_tags = PackedStringArray()
+max_mass = 20.0
+
+[sub_resource type="Resource" id="Resource_5lmnd"]
+script = ExtResource("2_hm6g2")
+id = &"roof"
+socket = 1
+local_pos = Vector3(0, 2.2, 0)
+accepts_tags = PackedStringArray()
+max_mass = 12.0
+
+[sub_resource type="Resource" id="Resource_ngiye"]
+script = ExtResource("2_hm6g2")
+id = &"side_left"
+socket = 2
+local_pos = Vector3(-0.9, 1, 0)
+accepts_tags = PackedStringArray()
+max_mass = 20.0
+
+[sub_resource type="Resource" id="Resource_6541e"]
+script = ExtResource("2_hm6g2")
+id = &"side_right"
+socket = 3
+local_pos = Vector3(0.9, 1, 0)
+accepts_tags = PackedStringArray()
+max_mass = 20.0
+
+[sub_resource type="Resource" id="Resource_uerlf"]
+script = ExtResource("2_hm6g2")
+id = &"deck_front"
+local_pos = Vector3(0, 0.9, -0.9)
+accepts_tags = PackedStringArray()
+max_mass = 40.0
+
+[sub_resource type="Resource" id="Resource_ef6tc"]
+script = ExtResource("2_hm6g2")
+id = &"deck_middle"
+local_pos = Vector3(0, 0.9, 0)
+accepts_tags = PackedStringArray()
+max_mass = 40.0
+
+[sub_resource type="Resource" id="Resource_vegmy"]
+script = ExtResource("2_hm6g2")
+id = &"deck_rear"
+local_pos = Vector3(0, 0.9, 0.9)
+accepts_tags = PackedStringArray()
+max_mass = 40.0
+
+[sub_resource type="Resource" id="Resource_nyk2x"]
+script = ExtResource("2_hm6g2")
+id = &"tail"
+socket = 4
+local_pos = Vector3(0, 1, 1.8)
+accepts_tags = PackedStringArray()
+max_mass = 20.0
+
+[resource]
+script = ExtResource("1_yc70a")
+id = &"starter"
+display_name = "Starter Cart"
+slots = Array[ExtResource("2_hm6g2")]([SubResource("Resource_14biv"), SubResource("Resource_5lmnd"), SubResource("Resource_ngiye"), SubResource("Resource_6541e"), SubResource("Resource_uerlf"), SubResource("Resource_ef6tc"), SubResource("Resource_vegmy"), SubResource("Resource_nyk2x")])
+base_mass = 120.0
+base_com = Vector3(0, 0.5, 0)

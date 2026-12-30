@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_npx7n"]
+
+[resource]
+script = ExtResource("1_npx7n")
+id = &"capiz_lantern"
+display_name = "Capiz Lantern"
+tags = PackedStringArray("lamp", "light")
+mass = 4.0
+height_add = 0.5
+hype = 11
+integrity = 4

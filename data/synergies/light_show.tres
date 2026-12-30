@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="SynergyDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/synergy_def.gd" id="1_4p7pg"]
+
+[resource]
+script = ExtResource("1_4p7pg")
+id = &"light_show"
+display_name = "Light Show"
+required_tags = PackedStringArray("lamp")
+hype_bonus = 20

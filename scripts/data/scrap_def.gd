@@ -1,0 +1,12 @@
+class_name ScrapDef
+extends Resource
+## An immutable scrap type. Morph state belongs to the placed copy (see SlotGrid).
+
+@export var id: StringName
+@export var display_name := ""
+@export var tags := PackedStringArray()
+@export var mass := 5.0
+@export var height_add := 0.0
+@export var com_offset := Vector3.ZERO
+@export var hype := 0
+@export var integrity := 0
