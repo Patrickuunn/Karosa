@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"car_wheels"
+display_name = "Car Wheels"
+tags = PackedStringArray("upgrade", "wheels")
+mass = 0.0
+rarity = 0.0
+blurb = "Four fat car tires on steel rims. The fastest, smoothest ride, and the hardest to puncture."
+shop = &"wheels"
+price = 700

@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/data/chassis_def.gd" id="1_yc70a"]
 [ext_resource type="Script" path="res://scripts/data/slot_def.gd" id="2_hm6g2"]
 
-[sub_resource type="Resource" id="Resource_14biv"]
+[sub_resource type="Resource" id="Slot_front"]
 script = ExtResource("2_hm6g2")
 id = &"front"
 socket = 0
@@ -11,7 +11,25 @@ local_pos = Vector3(0, 0.75, -2.15)
 accepts_tags = PackedStringArray()
 max_mass = 20.0
 
-[sub_resource type="Resource" id="Resource_5lmnd"]
+[sub_resource type="Resource" id="Slot_front_left"]
+script = ExtResource("2_hm6g2")
+id = &"front_left"
+socket = 0
+local_pos = Vector3(-0.72, 0.75, -2.15)
+accepts_tags = PackedStringArray()
+max_mass = 15.0
+fit_scale = 0.75
+
+[sub_resource type="Resource" id="Slot_front_right"]
+script = ExtResource("2_hm6g2")
+id = &"front_right"
+socket = 0
+local_pos = Vector3(0.72, 0.75, -2.15)
+accepts_tags = PackedStringArray()
+max_mass = 15.0
+fit_scale = 0.75
+
+[sub_resource type="Resource" id="Slot_tail"]
 script = ExtResource("2_hm6g2")
 id = &"tail"
 socket = 4
@@ -19,7 +37,7 @@ local_pos = Vector3(0, 0.75, 2.05)
 accepts_tags = PackedStringArray()
 max_mass = 20.0
 
-[sub_resource type="Resource" id="Resource_ngiye"]
+[sub_resource type="Resource" id="Slot_side_left"]
 script = ExtResource("2_hm6g2")
 id = &"side_left"
 socket = 2
@@ -27,7 +45,7 @@ local_pos = Vector3(-1.12, 0.75, 0)
 accepts_tags = PackedStringArray()
 max_mass = 20.0
 
-[sub_resource type="Resource" id="Resource_6541e"]
+[sub_resource type="Resource" id="Slot_side_right"]
 script = ExtResource("2_hm6g2")
 id = &"side_right"
 socket = 3
@@ -35,49 +53,53 @@ local_pos = Vector3(1.12, 0.75, 0)
 accepts_tags = PackedStringArray()
 max_mass = 20.0
 
-[sub_resource type="Resource" id="Resource_uerlf"]
+[sub_resource type="Resource" id="Slot_deck_front_left"]
 script = ExtResource("2_hm6g2")
 id = &"deck_front_left"
-local_pos = Vector3(-0.5, 0.75, -1.25)
+local_pos = Vector3(-0.62, 0.75, -1.25)
 accepts_tags = PackedStringArray()
 max_mass = 40.0
+fit_scale = 0.7
 
-[sub_resource type="Resource" id="Resource_ef6tc"]
+[sub_resource type="Resource" id="Slot_deck_front_right"]
 script = ExtResource("2_hm6g2")
 id = &"deck_front_right"
-local_pos = Vector3(0.5, 0.75, -1.25)
+local_pos = Vector3(0.62, 0.75, -1.25)
 accepts_tags = PackedStringArray()
 max_mass = 40.0
+fit_scale = 0.7
 
-[sub_resource type="Resource" id="Resource_vegmy"]
+[sub_resource type="Resource" id="Slot_deck_mid_left"]
 script = ExtResource("2_hm6g2")
 id = &"deck_mid_left"
-local_pos = Vector3(-0.5, 0.75, 0)
+local_pos = Vector3(-0.62, 0.75, 0)
 accepts_tags = PackedStringArray()
 max_mass = 40.0
+fit_scale = 0.7
 
-[sub_resource type="Resource" id="Resource_nyk2x"]
+[sub_resource type="Resource" id="Slot_deck_mid_right"]
 script = ExtResource("2_hm6g2")
 id = &"deck_mid_right"
-local_pos = Vector3(0.5, 0.75, 0)
+local_pos = Vector3(0.62, 0.75, 0)
 accepts_tags = PackedStringArray()
 max_mass = 40.0
+fit_scale = 0.7
 
-[sub_resource type="Resource" id="Resource_f24mo"]
+[sub_resource type="Resource" id="Slot_deck_rear_left"]
 script = ExtResource("2_hm6g2")
 id = &"deck_rear_left"
 local_pos = Vector3(-0.5, 0.75, 1.25)
 accepts_tags = PackedStringArray()
 max_mass = 40.0
 
-[sub_resource type="Resource" id="Resource_ehhwt"]
+[sub_resource type="Resource" id="Slot_deck_rear_right"]
 script = ExtResource("2_hm6g2")
 id = &"deck_rear_right"
 local_pos = Vector3(0.5, 0.75, 1.25)
 accepts_tags = PackedStringArray()
 max_mass = 40.0
 
-[sub_resource type="Resource" id="Resource_12bsk"]
+[sub_resource type="Resource" id="Slot_roof_front"]
 script = ExtResource("2_hm6g2")
 id = &"roof_front"
 socket = 1
@@ -85,7 +107,15 @@ local_pos = Vector3(0, 2.3, -0.8)
 accepts_tags = PackedStringArray("light")
 max_mass = 12.0
 
-[sub_resource type="Resource" id="Resource_0q3x1"]
+[sub_resource type="Resource" id="Slot_roof_mid"]
+script = ExtResource("2_hm6g2")
+id = &"roof_mid"
+socket = 1
+local_pos = Vector3(0, 2.3, 0)
+accepts_tags = PackedStringArray("light")
+max_mass = 12.0
+
+[sub_resource type="Resource" id="Slot_roof_rear"]
 script = ExtResource("2_hm6g2")
 id = &"roof_rear"
 socket = 1
@@ -93,11 +123,67 @@ local_pos = Vector3(0, 2.3, 0.8)
 accepts_tags = PackedStringArray("light")
 max_mass = 12.0
 
+[sub_resource type="Resource" id="Slot_panel_left_front"]
+script = ExtResource("2_hm6g2")
+id = &"panel_left_front"
+socket = 6
+local_pos = Vector3(-0.93, 0.75, -0.97)
+accepts_tags = PackedStringArray("panel")
+max_mass = 25.0
+
+[sub_resource type="Resource" id="Slot_panel_left_rear"]
+script = ExtResource("2_hm6g2")
+id = &"panel_left_rear"
+socket = 6
+local_pos = Vector3(-0.93, 0.75, 0.81)
+accepts_tags = PackedStringArray("panel")
+max_mass = 25.0
+
+[sub_resource type="Resource" id="Slot_panel_right_front"]
+script = ExtResource("2_hm6g2")
+id = &"panel_right_front"
+socket = 6
+local_pos = Vector3(0.93, 0.75, -0.97)
+accepts_tags = PackedStringArray("panel")
+max_mass = 25.0
+
+[sub_resource type="Resource" id="Slot_panel_right_rear"]
+script = ExtResource("2_hm6g2")
+id = &"panel_right_rear"
+socket = 6
+local_pos = Vector3(0.93, 0.75, 0.81)
+accepts_tags = PackedStringArray("panel")
+max_mass = 25.0
+
+[sub_resource type="Resource" id="Slot_panel_front"]
+script = ExtResource("2_hm6g2")
+id = &"panel_front"
+socket = 6
+local_pos = Vector3(0, 0.75, -1.93)
+accepts_tags = PackedStringArray("panel")
+max_mass = 25.0
+
+[sub_resource type="Resource" id="Slot_panel_rear"]
+script = ExtResource("2_hm6g2")
+id = &"panel_rear"
+socket = 6
+local_pos = Vector3(0, 0.75, 1.62)
+accepts_tags = PackedStringArray("panel")
+max_mass = 25.0
+
+[sub_resource type="Resource" id="Slot_panel_roof"]
+script = ExtResource("2_hm6g2")
+id = &"panel_roof"
+socket = 6
+local_pos = Vector3(0, 2.2, 0)
+accepts_tags = PackedStringArray("panel")
+max_mass = 25.0
+
 [resource]
 script = ExtResource("1_yc70a")
 id = &"starter"
 display_name = "Bicycle-Wheel Kariton"
-slots = Array[ExtResource("2_hm6g2")]([SubResource("Resource_14biv"), SubResource("Resource_5lmnd"), SubResource("Resource_ngiye"), SubResource("Resource_6541e"), SubResource("Resource_uerlf"), SubResource("Resource_ef6tc"), SubResource("Resource_vegmy"), SubResource("Resource_nyk2x"), SubResource("Resource_f24mo"), SubResource("Resource_ehhwt"), SubResource("Resource_12bsk"), SubResource("Resource_0q3x1")])
+slots = Array[ExtResource("2_hm6g2")]([SubResource("Slot_front"), SubResource("Slot_front_left"), SubResource("Slot_front_right"), SubResource("Slot_tail"), SubResource("Slot_side_left"), SubResource("Slot_side_right"), SubResource("Slot_deck_front_left"), SubResource("Slot_deck_front_right"), SubResource("Slot_deck_mid_left"), SubResource("Slot_deck_mid_right"), SubResource("Slot_deck_rear_left"), SubResource("Slot_deck_rear_right"), SubResource("Slot_roof_front"), SubResource("Slot_roof_mid"), SubResource("Slot_roof_rear"), SubResource("Slot_panel_left_front"), SubResource("Slot_panel_left_rear"), SubResource("Slot_panel_right_front"), SubResource("Slot_panel_right_rear"), SubResource("Slot_panel_front"), SubResource("Slot_panel_rear"), SubResource("Slot_panel_roof")])
 base_mass = 120.0
 base_com = Vector3(0, 0.5, 0)
 max_height = 3.2

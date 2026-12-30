@@ -99,16 +99,29 @@ func _build_ui() -> void:
 	column.add_child(subtitle)
 	column.add_child(Control.new())
 	var new_game := _build_new_game(ui)
-	var single := fiesta_button("Singleplayer")
+	# Continue the game in memory, or the one saved on disk.
+	var saved := SaveGame.summary()
+	if RunState.workshop != null or saved != "":
+		var resume := fiesta_button("Continue   (%s)" % (saved if saved != "" else "Day %d of %d" % [RunState.workshop.day, RunState.workshop.parade_day]))
+		resume.name = "Continue"
+		resume.pressed.connect(func() -> void:
+			Sfx.play("click")
+			if RunState.workshop == null and not RunState.load_saved():
+				column.visible = false
+				new_game.visible = true
+				return
+			get_tree().change_scene_to_file("res://scenes/world/world.tscn"))
+		column.add_child(resume)
+		resume.grab_focus.call_deferred()
+	var single := fiesta_button("New Game   (singleplayer)")
+	single.name = "NewGameButton"
 	single.pressed.connect(func() -> void:
 		Sfx.play("click")
-		if RunState.workshop != null:
-			get_tree().change_scene_to_file("res://scenes/world/world.tscn")
-		else:
-			column.visible = false
-			new_game.visible = true)
+		column.visible = false
+		new_game.visible = true)
 	column.add_child(single)
-	single.grab_focus.call_deferred()
+	if saved == "" and RunState.workshop == null:
+		single.grab_focus.call_deferred()
 	column.add_child(fiesta_button("Multiplayer   (locked: coming soon)", true))
 	column.add_child(fiesta_button("Soapbox Derby   (locked: coming soon)", true))
 	var controls := ControlsMenu.new()
@@ -159,11 +172,12 @@ func _build_new_game(ui: Control) -> PanelContainer:
 	slider.value = Workshop.DEFAULT_DAYS
 	slider.custom_minimum_size.x = 420
 	box.add_child(slider)
+	var overwrite := "\nThis replaces your saved game." if SaveGame.exists() or RunState.workshop != null else ""
 	var describe := func(v: float) -> void:
 		var days := int(v)
 		var probe := Workshop.new(null, days)
 		var mood := "Rush! Lots of scrap and rarer finds every day." if days <= 2 else "Recommended: time to explore and shop." if days <= 4 else "Relaxed: less scrap per day, more time to build."
-		label.text = "Days until the parade: %d\n%d scraps a day.  %s" % [days, probe.scraps_per_day(), mood]
+		label.text = "Days until the parade: %d\n%d scraps a day.  %s%s" % [days, probe.scraps_per_day(), mood, overwrite]
 	describe.call(slider.value)
 	slider.value_changed.connect(describe)
 	var row := HBoxContainer.new()
@@ -175,6 +189,7 @@ func _build_new_game(ui: Control) -> PanelContainer:
 	start.custom_minimum_size = Vector2(200, 50)
 	start.pressed.connect(func() -> void:
 		RunState.new_game(int(slider.value))
+		RunState.save()
 		get_tree().change_scene_to_file("res://scenes/world/world.tscn"))
 	row.add_child(start)
 	var back := fiesta_button("Back")

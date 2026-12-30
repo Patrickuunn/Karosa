@@ -39,7 +39,9 @@ const RECYCLABLES: Array[ScrapDef] = [
 	preload("res://data/scraps/karton.tres"),
 ]
 const BATTERY: ScrapDef = preload("res://data/scraps/battery.tres")
-## Stock of each shop, in display order.
+## What each shop can sell. Fiesta Supply and the tire shop always carry
+## everything; the junk shop and the flower shop put out a different mix
+## every morning (see `stock`).
 const SHOPS := {
 	"junk": [
 		preload("res://data/scraps/chrome_horse.tres"),
@@ -48,6 +50,10 @@ const SHOPS := {
 		preload("res://data/scraps/carved_panel.tres"),
 		preload("res://data/scraps/jeep_mirrors.tres"),
 		preload("res://data/scraps/old_radio.tres"),
+		preload("res://data/scraps/jeep_horn.tres"),
+		preload("res://data/scraps/hubcaps.tres"),
+		preload("res://data/scraps/old_sign.tres"),
+		preload("res://data/scraps/galvanized_yero.tres"),
 	],
 	"supply": [
 		preload("res://data/scraps/speaker.tres"),
@@ -55,6 +61,7 @@ const SHOPS := {
 		preload("res://data/scraps/solar_panel.tres"),
 		preload("res://data/scraps/disco_ball.tres"),
 		preload("res://data/scraps/float_shell.tres"),
+		preload("res://data/scraps/electric_horn.tres"),
 		preload("res://data/scraps/battery.tres"),
 	],
 	"flowers": [
@@ -63,13 +70,37 @@ const SHOPS := {
 		preload("res://data/scraps/sunflowers.tres"),
 		preload("res://data/scraps/roses.tres"),
 		preload("res://data/scraps/anthurium.tres"),
+		preload("res://data/scraps/gumamela.tres"),
+		preload("res://data/scraps/bougainvillea.tres"),
+		preload("res://data/scraps/marigold.tres"),
+		preload("res://data/scraps/ilang_ilang.tres"),
+		preload("res://data/scraps/waling_waling.tres"),
+		preload("res://data/scraps/calachuchi.tres"),
+		preload("res://data/scraps/mums.tres"),
+	],
+	"wheels": [
+		preload("res://data/scraps/moto_wheels.tres"),
+		preload("res://data/scraps/car_wheels.tres"),
+		preload("res://data/scraps/moto_mags.tres"),
+		preload("res://data/scraps/moto_chrome.tres"),
+		preload("res://data/scraps/car_alloy.tres"),
+		preload("res://data/scraps/car_chrome.tres"),
 	],
 }
-const SHOP_NAMES := {"junk": "Junk Shop ni Mang Berto", "supply": "Fiesta Supply & Electronics", "flowers": "Dangwa Flower Shop"}
+## How many items each shop puts out per day.
+const SHOP_SLOTS := {"junk": 6, "supply": 7, "flowers": 6, "wheels": 6}
+const SHOP_NAMES := {"junk": "Junk Shop ni Mang Berto", "supply": "Fiesta Supply & Electronics", "flowers": "Dangwa Flower Shop",
+	"wheels": "Gulong Center ni Mang Tonyo"}
 ## Every decoration (used for rival floats).
 const SCRAPS: Array[ScrapDef] = STREET
 const WHEEL_UPGRADE: ScrapDef = preload("res://data/scraps/tricycle_wheels.tres")
 const SHELL_UPGRADE: ScrapDef = preload("res://data/scraps/float_shell.tres")
+## Wheel sets by level: 0 bicycle (the cart starts with these), 1 tricycle,
+## 2 motorcycle, 3 car.
+const WHEEL_LEVELS := {&"tricycle_wheels": 1, &"moto_wheels": 2, &"car_wheels": 3}
+const WHEEL_NAMES := ["bicycle", "tricycle", "motorcycle", "car"]
+## Rims fit one kind of wheel only.
+const RIM_LEVELS := {&"moto_mags": 2, &"moto_chrome": 2, &"car_alloy": 3, &"car_chrome": 3}
 const SYNERGIES: Array[SynergyDef] = [
 	preload("res://data/synergies/flower_garden.tres"),
 	preload("res://data/synergies/light_show.tres"),
@@ -123,3 +154,46 @@ static func paint_name(tint: Color) -> String:
 		if PAINTS[key].is_equal_approx(tint):
 			return key.get_slice(" ", 0)
 	return ""
+
+
+## Today's goods for a shop. The same day always gives the same stock.
+static func stock(kind: String, day_seed: int) -> Array[ScrapDef]:
+	var pool: Array[ScrapDef] = []
+	pool.assign(SHOPS.get(kind, []))
+	var count: int = SHOP_SLOTS.get(kind, pool.size())
+	if pool.size() <= count:
+		return pool
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([kind, day_seed])
+	for i in range(pool.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var swap := pool[i]
+		pool[i] = pool[j]
+		pool[j] = swap
+	pool.resize(count)
+	return pool
+
+
+static var _by_id := {}
+
+
+## Every item by id, for loading saved games.
+static func find(id: StringName) -> ScrapDef:
+	if _by_id.is_empty():
+		var all: Array[ScrapDef] = []
+		all.append_array(STREET)
+		all.append_array(RECYCLABLES)
+		for kind: String in SHOPS:
+			all.append_array(SHOPS[kind])
+		all.append_array([WHEEL_UPGRADE, SHELL_UPGRADE, BATTERY])
+		for scrap in all:
+			_by_id[scrap.id] = scrap
+	return _by_id.get(id)
+
+
+static func wheel_level_of(scrap: ScrapDef) -> int:
+	return WHEEL_LEVELS.get(scrap.id, -1)
+
+
+static func rim_level_of(scrap: ScrapDef) -> int:
+	return RIM_LEVELS.get(scrap.id, -1)

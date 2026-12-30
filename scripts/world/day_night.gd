@@ -16,6 +16,10 @@ var _lamp_timer := 0.0
 var _night := 0.0
 ## During a brownout the street lamps and windows go dark.
 var brownout := false
+## Rain clouds, 0 (clear) to 1 (storm): a grey sky, weaker sun, more fog.
+var overcast := 0.0
+## Lightning flash, 0 to 1. Fades by itself.
+var flash := 0.0
 
 
 func _ready() -> void:
@@ -51,7 +55,9 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	env.adjustment_brightness = Settings.brightness
+	env.adjustment_brightness = Settings.brightness + flash * 0.9
+	if flash > 0.0:
+		flash = maxf(flash - delta * 4.0, 0.0)
 	_lamp_timer -= delta
 	if _lamp_timer <= 0.0:
 		_lamp_timer = 0.5
@@ -71,7 +77,7 @@ func apply(h: float) -> void:
 	# The sun rises in the east (+x) and sets in the west.
 	var arc := clampf((h - 6.0) / 12.5, -0.1, 1.1) * PI
 	sun.rotation = Vector3(-sin(arc) * 1.2 - 0.12, PI / 2.0 + 0.35, 0)
-	sun.light_energy = 1.25 * day
+	sun.light_energy = 1.25 * day * (1.0 - 0.75 * overcast)
 	sun.light_color = Color(1.0, 0.95, 0.85).lerp(Color(1.0, 0.6, 0.35), clampf(dusk, 0, 1))
 	sun.visible = day > 0.01
 	moon.light_energy = (0.07 if brownout else 0.22) * _night
@@ -81,16 +87,18 @@ func apply(h: float) -> void:
 	var horizon_day := Color(0.72, 0.84, 0.95)
 	var horizon_dusk := Color(1.0, 0.55, 0.3)
 	var horizon_night := Color(0.06, 0.07, 0.16)
-	sky_mat.sky_top_color = top_night.lerp(top_day, day)
-	var horizon := horizon_night.lerp(horizon_day, day).lerp(horizon_dusk, clampf(dusk, 0, 1) * 0.8)
+	var cloud := Color(0.42, 0.45, 0.5).lerp(top_night, _night)
+	sky_mat.sky_top_color = top_night.lerp(top_day, day).lerp(cloud, overcast * 0.85)
+	var horizon := horizon_night.lerp(horizon_day, day).lerp(horizon_dusk, clampf(dusk, 0, 1) * 0.8 * (1.0 - overcast))
+	horizon = horizon.lerp(cloud.lightened(0.15), overcast * 0.8)
 	sky_mat.sky_horizon_color = horizon
 	sky_mat.ground_horizon_color = horizon.darkened(0.2)
 	sky_mat.ground_bottom_color = Color(0.1, 0.12, 0.1).lerp(Color(0.3, 0.35, 0.28), day)
 	sky_mat.sun_angle_max = 20.0
-	env.ambient_light_energy = (0.12 if brownout and _night > 0.5 else 0.35) + 0.65 * day
+	env.ambient_light_energy = (0.12 if brownout and _night > 0.5 else 0.35) + 0.65 * day * (1.0 - 0.35 * overcast)
 	env.ambient_light_sky_contribution = 0.85
 	env.fog_light_color = horizon
-	env.fog_density = 0.003 + 0.004 * _night
+	env.fog_density = 0.003 + 0.004 * _night + 0.011 * overcast
 	if Mats.window_glow:
 		Mats.window_glow.emission_energy_multiplier = 0.0 if brownout else 1.6 * clampf(_night * 1.4 - 0.2, 0.0, 1.0)
 		Mats.bulb.emission_energy_multiplier = 0.0 if brownout else 0.3 + 4.0 * _night

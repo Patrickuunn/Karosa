@@ -6,7 +6,7 @@
 script = ExtResource("1_wke5h")
 id = &"plywood"
 display_name = "Plywood Board"
-tags = PackedStringArray("wood", "heavy")
+tags = PackedStringArray("wood", "heavy", "panel")
 mass = 15.0
 height_add = 1.2
 com_offset = Vector3(0, 0.48, 0)

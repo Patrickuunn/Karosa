@@ -127,7 +127,15 @@ godot --headless --fixed-fps 60 --script res://tests/world_tests.gd
 
 **Suggested order:** playtest PR #6 and fix what I find; save files; narrow alleyways; traffic; rain and flooding; soapbox derby; itch.io web build; real art and audio; local multiplayer; accounts.
 
+## 6b. Added after PR #7 (branch feature/cart-garage-weather)
+
+Wall and roof panels (7 PANEL sockets) and 3 more decoration spots (22 slots); chassis extension with the wheels off (2 levels); tire shop with motorcycle and car wheels and rims; tire pressure, punctures and vulcanizing; horn only once fitted; seat, steering wheel, fixed-gear pedals and chain, and a visible rider while riding; bare hands (B); daily junk and flower stock with 7 new flowers; rain, storms, lightning and knee-deep floods (`scripts/world/weather.gd`); save file and Continue (`scripts/core/save_game.gd`); text bubbles; home roof, tied-up banderitas and zero debugger warnings.
+
 ## 7. Notes on the assistant's sandbox
+
+- Headless Godot doesn't print GDScript warnings. To see them, run a small TCP listener on 127.0.0.1:6007, start Godot with `--remote-debug tcp://127.0.0.1:6007`, and pull the warning strings out of what it sends.
+- Background processes (`nohup ... &`) get killed when the command returns. Run long tests in the foreground with `timeout 280`.
+- If a script fails to parse, `world_tests.gd` waits forever. Run `godot --headless --check-only --script res://path.gd` first.
 
 - The assistant has **not seen the game on a screen**. Visual checks depend on my screenshots. The last screenshots I sent were from before PR #6.
 - Godot isn't preinstalled. It was downloaded with `gh api` from the `godotengine/godot` release `4.8-stable` (asset `Godot_v4.8-stable_linux.x86_64.zip`, header `Accept: application/octet-stream`) into `/projects/sandbox/.tools/`, outside the repo.

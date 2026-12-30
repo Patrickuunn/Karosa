@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"old_sign"
+display_name = "Old Barangay Sign"
+tags = PackedStringArray("wood", "paper")
+mass = 5.0
+height_add = 0.9
+com_offset = Vector3(0, 0.4, 0)
+hype = 10
+integrity = 5
+rarity = 0.0
+blurb = "A hand-painted sign from an old fiesta. MABUHAY!"
+shop = &"junk"
+price = 35

@@ -6,7 +6,7 @@
 script = ExtResource("1_vlppx")
 id = &"tricycle_wheels"
 display_name = "Tricycle Wheels"
-tags = PackedStringArray("upgrade")
+tags = PackedStringArray("upgrade", "wheels")
 mass = 0.0
 rarity = 0.0
 blurb = "Fat tricycle tires. Fit them on your cart for speed and stability."

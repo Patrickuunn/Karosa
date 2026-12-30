@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"waling_waling"
+display_name = "Waling-waling Orchid"
+tags = PackedStringArray("flower", "light")
+mass = 2.0
+height_add = 0.8
+com_offset = Vector3(0, 0.3, 0)
+hype = 30
+integrity = 3
+rarity = 0.0
+blurb = "The queen of Philippine orchids. Rare and expensive."
+shop = &"flowers"
+price = 220

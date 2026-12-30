@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"ilang_ilang"
+display_name = "Ilang-ilang"
+tags = PackedStringArray("flower", "light")
+mass = 1.5
+height_add = 0.75
+com_offset = Vector3(0, 0.3, 0)
+hype = 17
+integrity = 2
+rarity = 0.0
+blurb = "Yellow-green ilang-ilang. The whole float will smell sweet."
+shop = &"flowers"
+price = 80

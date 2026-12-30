@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"jeep_horn"
+display_name = "Old Jeepney Horn"
+tags = PackedStringArray("upgrade", "horn")
+mass = 0.0
+rarity = 0.0
+blurb = "A loud air horn off a retired jeepney. Fit it on your cart and honk with Space."
+shop = &"junk"
+price = 70

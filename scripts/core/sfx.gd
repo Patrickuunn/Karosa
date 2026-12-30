@@ -18,7 +18,7 @@ static func setup(root: Node) -> void:
 	_loops.clear()
 
 
-static func play(name: String, volume_db := 0.0, pitch := 1.0) -> void:
+static func play(sound: String, volume_db := 0.0, pitch := 1.0) -> void:
 	if _root == null or not is_instance_valid(_root):
 		return
 	var player: AudioStreamPlayer = null
@@ -32,41 +32,41 @@ static func play(name: String, volume_db := 0.0, pitch := 1.0) -> void:
 		player = AudioStreamPlayer.new()
 		_root.add_child(player)
 		_player_pool.append(player)
-	player.stream = stream(name)
+	player.stream = stream(sound)
 	player.volume_db = volume_db
 	player.pitch_scale = pitch
 	player.play()
 
 
 ## Starts or stops a looping sound, such as the saw while E is held.
-static func loop(name: String, on: bool, volume_db := 0.0) -> void:
+static func loop(sound: String, on: bool, volume_db := 0.0) -> void:
 	if _root == null or not is_instance_valid(_root):
 		return
-	if on and not _loops.has(name):
+	if on and not _loops.has(sound):
 		var player := AudioStreamPlayer.new()
-		var s: AudioStreamWAV = stream(name).duplicate()
+		var s: AudioStreamWAV = stream(sound).duplicate()
 		s.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		s.loop_end = s.data.size() / 2
+		s.loop_end = floori(s.data.size() / 2.0)
 		player.stream = s
 		player.volume_db = volume_db
 		_root.add_child(player)
 		player.play()
-		_loops[name] = player
-	elif not on and _loops.has(name):
-		if is_instance_valid(_loops[name]):
-			_loops[name].queue_free()
-		_loops.erase(name)
+		_loops[sound] = player
+	elif not on and _loops.has(sound):
+		if is_instance_valid(_loops[sound]):
+			_loops[sound].queue_free()
+		_loops.erase(sound)
 
 
-static func set_loop_volume(name: String, volume_db: float) -> void:
-	if _loops.has(name) and is_instance_valid(_loops[name]):
-		_loops[name].volume_db = volume_db
+static func set_loop_volume(sound: String, volume_db: float) -> void:
+	if _loops.has(sound) and is_instance_valid(_loops[sound]):
+		_loops[sound].volume_db = volume_db
 
 
-static func stream(name: String) -> AudioStreamWAV:
-	if not _streams.has(name):
-		_streams[name] = _make(name)
-	return _streams[name]
+static func stream(sound: String) -> AudioStreamWAV:
+	if not _streams.has(sound):
+		_streams[sound] = _make(sound)
+	return _streams[sound]
 
 
 static func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
@@ -81,20 +81,22 @@ static func _wav(samples: PackedFloat32Array) -> AudioStreamWAV:
 	return s
 
 
-static func _make(name: String) -> AudioStreamWAV:
+static func _make(sound: String) -> AudioStreamWAV:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(name)
+	rng.seed = hash(sound)
 	var out := PackedFloat32Array()
 	var length: float = {"pickup": 0.18, "error": 0.35, "saw": 0.5, "drill": 0.6, "brush": 0.6, "thud": 0.35,
 		"screw": 0.12, "horn": 0.7, "cheer": 2.5, "crickets": 2.0, "step": 0.08, "wipeout": 1.0,
-		"fanfare": 2.4, "drum": 0.2, "music": 16.0, "click": 0.05, "murmur": 3.0, "cash": 0.5, "aww": 0.7, "whistle": 1.2, "crash": 0.6, "rattle": 0.25}.get(name, 0.2)
+		"fanfare": 2.4, "drum": 0.2, "music": 16.0, "click": 0.05, "murmur": 3.0, "cash": 0.5, "aww": 0.7, "whistle": 1.2, "crash": 0.6, "rattle": 0.25,
+		"rain": 2.0, "wind": 3.0, "thunder": 2.8, "splash": 0.25, "hiss": 1.0, "horn_old": 0.9, "pop": 0.18}.get(sound, 0.2)
 	out.resize(int(RATE * length))
 	var smooth := 0.0
+	var slow := 0.0
 	for i in out.size():
 		var t := float(i) / RATE
 		var u := t / length
 		var v := 0.0
-		match name:
+		match sound:
 			"pickup":
 				v = sin(TAU * (600.0 + 900.0 * u) * t) * (1.0 - u) * 0.5
 			"click":
@@ -171,6 +173,40 @@ static func _make(name: String) -> AudioStreamWAV:
 				v = smooth * exp(-u * 4.0) * 0.8 + sin(TAU * 70.0 * t) * exp(-u * 8.0) * 0.6
 			"rattle":
 				v = rng.randf_range(-1, 1) * (0.6 if fmod(t, 0.04) < 0.015 else 0.1) * (1.0 - u) * 0.5
+			"rain":
+				# Steady hiss of rain with the odd big drop.
+				var noise := rng.randf_range(-1, 1)
+				smooth = lerpf(smooth, noise, 0.5)
+				v = (noise - smooth) * 0.35 + smooth * 0.15
+				if rng.randf() < 0.0015:
+					slow = 1.0
+				slow *= 0.995
+				v += sin(TAU * 900.0 * t) * slow * 0.08
+			"wind":
+				smooth = lerpf(smooth, rng.randf_range(-1, 1), 0.04)
+				slow = lerpf(slow, smooth, 0.05)
+				v = slow * (0.6 + 0.4 * sin(TAU * u)) * 2.2
+			"thunder":
+				smooth = lerpf(smooth, rng.randf_range(-1, 1), 0.08 if u > 0.04 else 0.6)
+				slow = lerpf(slow, smooth, 0.1)
+				var roll := 0.6 + 0.4 * sin(t * 9.0) * sin(t * 2.3)
+				v = (slow * 2.5 * roll + smooth * 0.3) * exp(-u * 2.2) * minf(u * 40.0, 1.0)
+			"splash":
+				var noise := rng.randf_range(-1, 1)
+				smooth = lerpf(smooth, noise, 0.3)
+				v = (noise - smooth) * 0.5 * exp(-u * 6.0) * minf(u * 30.0, 1.0)
+			"hiss":
+				var noise := rng.randf_range(-1, 1)
+				smooth = lerpf(smooth, noise, 0.6)
+				v = (noise - smooth) * 0.45 * minf(u * 8.0, 1.0) * minf((1.0 - u) * 6.0, 1.0)
+			"horn_old":
+				# A tired jeepney air horn: low and a little out of tune.
+				var wobble := 1.0 + 0.01 * sin(TAU * 6.0 * t)
+				var saw_a := fmod(220.0 * wobble * t, 1.0) * 2.0 - 1.0
+				var saw_b := fmod(262.0 * wobble * t, 1.0) * 2.0 - 1.0
+				v = (saw_a + saw_b) * 0.16 * minf(u * 15.0, 1.0) * minf((1.0 - u) * 8.0, 1.0)
+			"pop":
+				v = rng.randf_range(-1, 1) * exp(-u * 18.0) * 0.8 + sin(TAU * 70.0 * t) * exp(-u * 10.0) * 0.5
 		out[i] = v
 	return _wav(out)
 

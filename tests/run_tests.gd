@@ -15,7 +15,7 @@ func _init() -> void:
 	var grid := SlotGrid.new(chassis)
 
 	var empty := StatCalculator.calculate(grid)
-	_check(chassis.slots.size() == 12, "starter has 12 mount points")
+	_check(chassis.slots.size() == 22, "starter has 15 decoration spots and 7 wall and roof spots")
 	_check(empty.total_mass == 120.0 and empty.com.is_equal_approx(chassis.base_com), "empty chassis stats")
 	_check(not grid.place(&"roof_front", drum), "rejects scrap over the slot mass cap")
 	_check(not grid.place(&"roof_front", arch), "roof only takes light items")
@@ -145,6 +145,114 @@ func _init() -> void:
 	var turn := route.sample(Town.PARADE_START_S + 68.0 - 9.0 + 7.0)
 	_check(turn.curv > 0.0, "first corner turns right")
 	_check(layout.potholes.size() >= 6, "route has potholes")
+
+	# Walls and roofs.
+	var walls := Workshop.new(SlotGrid.new(chassis))
+	var plywood: ScrapDef = load("res://data/scraps/plywood.tres")
+	var yero: ScrapDef = load("res://data/scraps/rusty_yero.tres")
+	walls.pick_up(drum)
+	_check(walls.placement_problem(walls.grid.find_slot(&"panel_left_front")).begins_with("Walls and roofs"), "a drum can't be a wall")
+	walls.backpack.clear()
+	walls.pick_up(plywood)
+	_check(walls.attach(&"panel_left_front"), "plywood makes a wall")
+	walls.pick_up(yero)
+	_check(walls.attach(&"panel_roof"), "a yero sheet makes a roof")
+	var walled := StatCalculator.calculate(walls.grid)
+	_check(walled.height < 2.5 and not walled.over_clearance, "a flat roof doesn't count as a tall prop (%.2f m)" % walled.height)
+	walls.pick_up(plywood)
+	_check(walls.attach(&"deck_rear_left"), "panels can still go on the deck as props")
+
+	# Bare hands.
+	var hands := Workshop.new(SlotGrid.new(chassis))
+	hands.pick_up(flower)
+	hands.pick_up(drum)
+	hands.select(-1)
+	_check(hands.bare_hands() and hands.backpack.size() == 2 and hands.drop_held().is_empty(), "bare hands keep both items in the backpack")
+	hands.select(1)
+	_check(hands.held().scrap == drum, "take an item back out")
+	_check(hands.attach(&"side_left") and hands.detach(&"side_left") and hands.held().scrap == drum and hands.held().has("state"), "an unscrewed part comes back whole")
+
+	# Wheels, rims and horns.
+	var garage := Workshop.new(SlotGrid.new(chassis))
+	garage.money = 5000
+	var moto: ScrapDef = load("res://data/scraps/moto_wheels.tres")
+	var car: ScrapDef = load("res://data/scraps/car_wheels.tres")
+	var mags: ScrapDef = load("res://data/scraps/moto_mags.tres")
+	var chrome: ScrapDef = load("res://data/scraps/car_chrome.tres")
+	var horn: ScrapDef = load("res://data/scraps/electric_horn.tres")
+	_check(car.price > moto.price and chrome.price > mags.price, "car wheels and car rims cost more than motorcycle ones")
+	garage.buy(chrome)
+	_check(garage.upgrade_problem(garage.held()).begins_with("These rims only fit car"), "car rims need car wheels")
+	garage.drop_held()
+	garage.buy(moto)
+	_check(garage.fit_upgrade() and garage.wheel_level == 2, "motorcycle wheels fitted")
+	garage.buy(mags)
+	_check(garage.fit_upgrade() and garage.rims == &"moto_mags", "mags fit motorcycle wheels")
+	garage.buy(car)
+	_check(garage.fit_upgrade() and garage.wheel_level == 3 and garage.rims == &"", "car wheels replace the motorcycle set")
+	_check(garage.backpack.any(func(i: Dictionary) -> bool: return i.scrap == moto) and garage.backpack.any(func(i: Dictionary) -> bool: return i.scrap == mags),
+		"the old wheels and rims go back in the backpack")
+	_check(garage.buy_problem(car) != "", "can't buy the wheels you already have")
+	garage.buy(horn)
+	_check(garage.horn == &"" and garage.fit_upgrade() and garage.horn == &"electric_horn", "the horn only works once fitted")
+
+	# Tires: punctures, patching and never over-inflating.
+	var tires := Workshop.new(SlotGrid.new(chassis))
+	tires.money = 200
+	tires.tires[1] = 0.6
+	tires.puncture(2)
+	for i in 30:
+		tires.leak(1.0)
+	_check(tires.is_flat(2) and not tires.is_flat(1), "a punctured tire goes flat")
+	_check(tires.tire_factor() < 0.95, "soft tires slow the cart")
+	_check(tires.patch_tires() == Workshop.PATCH_COST and tires.punctures() == 0 and tires.tire_psi(2) == tires.rated_psi(), "vulcanizing patches and fills the tire")
+	_check(tires.inflate_tires() == Workshop.AIR_COST and tires.tire_psi(1) == tires.rated_psi(), "pumping fills low tires")
+	_check(tires.inflate_tires() == -1 and tires.tires.all(func(p: float) -> bool: return p <= 1.0), "full tires get no more air: no over-inflation")
+	tires.sleep()
+	_check(tires.low_tires() == 4 and tires.tires.all(func(p: float) -> bool: return p > 0.9), "tires lose a little air overnight")
+
+	# Chassis extension.
+	var big := Workshop.new(SlotGrid.new(chassis))
+	big.money = 1000
+	_check(big.extend_problem().begins_with("Take the wheels off"), "the chassis only extends with the wheels off")
+	big.wheels_on = false
+	_check(big.extend_chassis() and big.extend_chassis() and big.chassis_level == 2 and big.money == 770, "extend twice for PHP 80 and 150")
+	_check(not big.extend_chassis() and big.extend_problem().contains("won't fit the streets"), "and no more, so it fits the streets")
+	_check(MeshKit.chassis_scale(Workshop.MAX_CHASSIS).x * 2.3 < 3.2, "the biggest cart is under 3.2 m wide (a street is 9 m)")
+
+	# Saving and loading.
+	garage.grid.place(&"front", flower, SlotGrid.State.PAINTED_LIT, Color.RED)
+	garage.select(-1)
+	garage.chassis_level = 1
+	garage.add_to_sack(bakal, 1.5, 0.8)
+	var copy := Workshop.from_dict(JSON.parse_string(JSON.stringify(garage.to_dict())), chassis)
+	_check(copy.money == garage.money and copy.wheel_level == 3 and copy.horn == &"electric_horn" and copy.chassis_level == 1, "save keeps money, wheels, horn and chassis")
+	_check(copy.grid.placement(&"front").scrap == flower and copy.grid.placement(&"front").tint.is_equal_approx(Color.RED), "save keeps parts and paint")
+	_check(copy.backpack.size() == garage.backpack.size() and copy.selected == -1 and is_equal_approx(copy.sack_weight(), 1.5), "save keeps the backpack and sako")
+	SaveGame.path = "user://test_save.json"
+	RunState.workshop = garage
+	_check(RunState.save({"player": [1, 0, 2, 0.5]}) and RunState.load_saved() and RunState.workshop.money == garage.money and RunState.world_state.player[2] == 2, "save file round trip")
+	SaveGame.erase()
+	_check(not SaveGame.exists(), "save can be deleted")
+	RunState.reset()
+
+	# Shops change their stock.
+	var junk_days := {}
+	var flower_days := {}
+	for day in 6:
+		junk_days[str(Catalog.stock("junk", day))] = true
+		flower_days[str(Catalog.stock("flowers", day))] = true
+	_check(junk_days.size() > 1 and flower_days.size() > 1, "junk and flower shop stock changes day to day")
+	_check(Catalog.stock("junk", 3) == Catalog.stock("junk", 3), "the same day always has the same stock")
+	_check(Catalog.SHOPS.flowers.size() >= 10 and Catalog.stock("flowers", 0).size() == Catalog.SHOP_SLOTS.flowers, "a dozen kinds of flowers, six on the shelf")
+	_check(Catalog.SHOPS.supply.has(horn) and Catalog.SHOPS.junk.has(load("res://data/scraps/jeep_horn.tres")), "horns at Fiesta Supply and sometimes at the junk shop")
+
+	# Weather.
+	var kinds := {}
+	for day in 60:
+		kinds[Weather.plan(day, 0, 7).kind] = true
+	_check(kinds.size() == 3, "days can be clear, rainy or stormy")
+	_check(Weather.FLOOD_DEPTH >= MeshKit.wheel_radius(0) * 0.9, "a full flood reaches half a wheel (%.2f m)" % Weather.FLOOD_DEPTH)
 
 	print("FAILED: %d" % _failures if _failures else "ALL TESTS PASSED")
 	quit(1 if _failures else 0)

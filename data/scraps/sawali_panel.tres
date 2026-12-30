@@ -6,7 +6,7 @@
 script = ExtResource("1_a23ud")
 id = &"sawali_panel"
 display_name = "Sawali Panel"
-tags = PackedStringArray("wood")
+tags = PackedStringArray("wood", "panel")
 mass = 8.0
 height_add = 1.2
 com_offset = Vector3(0, 0.48, 0)

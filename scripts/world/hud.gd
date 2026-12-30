@@ -7,11 +7,16 @@ signal resumed
 signal quit_to_menu
 signal unstuck_pressed
 signal restart_confirmed
+signal save_pressed
+signal quit_game
 ## Esc, which must work even while the game is paused.
 signal escape_pressed
 
 var prompt := Label.new()
 var message := Label.new()
+## Dark bubbles behind the prompt and messages so they read on any background.
+var prompt_bubble := PanelContainer.new()
+var message_bubble := PanelContainer.new()
 var clock := Label.new()
 var objective := Label.new()
 var money := Label.new()
@@ -70,7 +75,7 @@ static func title_label(text: String, size := 42) -> Label:
 	label.add_theme_font_override("font", Fonts.display())
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", Color(1, 0.86, 0.3))
-	label.add_theme_constant_override("outline_size", maxi(8, size / 5))
+	label.add_theme_constant_override("outline_size", maxi(8, floori(size / 5.0)))
 	label.add_theme_color_override("font_outline_color", Color(0.5, 0.05, 0.1))
 	label.add_theme_constant_override("shadow_offset_x", 3)
 	label.add_theme_constant_override("shadow_offset_y", 4)
@@ -155,14 +160,23 @@ func _ready() -> void:
 	compass_label.visible = false
 	root.add_child(compass_label)
 
-	for label: Label in [prompt, message]:
+	for pair: Array in [[prompt_bubble, prompt], [message_bubble, message]]:
+		var bubble: PanelContainer = pair[0]
+		var label: Label = pair[1]
 		outlined(label, 20)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP if label == message else Control.PRESET_CENTER)
-		label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		label.offset_top = 90.0 if label == message else 40.0
-		root.add_child(label)
-	message.add_theme_font_size_override("font_size", 22)
+		label.add_theme_constant_override("outline_size", 4)
+		var style := panel_style(Color(0.04, 0.04, 0.08, 0.78), 12)
+		style.border_color = Color(1, 0.85, 0.3, 0.55) if bubble == message_bubble else Color(1, 1, 1, 0.18)
+		style.set_border_width_all(2)
+		style.content_margin_left = 16
+		style.content_margin_right = 16
+		bubble.add_theme_stylebox_override("panel", style)
+		bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bubble.visible = false
+		bubble.add_child(label)
+		root.add_child(bubble)
+	message.add_theme_font_size_override("font_size", 21)
 	message.add_theme_color_override("font_color", Color(1, 0.95, 0.8))
 
 	progress.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -241,12 +255,13 @@ func _build_pause(root: Control) -> void:
 			["Settings", func() -> void:
 				pause.visible = false
 				settings.visible = true],
+			["Save game", func() -> void: save_pressed.emit()],
 			["Unstuck", func() -> void: unstuck_pressed.emit()],
 			["Restart from Day 1", func() -> void:
 				pause.visible = false
 				confirm.visible = true],
 			["Main menu", func() -> void: quit_to_menu.emit()],
-			["Quit game", func() -> void: get_tree().quit()]]:
+			["Quit game", func() -> void: quit_game.emit()]]:
 		var button := MainMenu.fiesta_button(entry[0])
 		button.name = entry[0].get_slice(" ", 0)
 		button.pressed.connect(entry[1])
@@ -310,7 +325,16 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_message_time -= delta
-	message.modulate.a = clampf(_message_time, 0.0, 1.0)
+	message_bubble.modulate.a = clampf(_message_time, 0.0, 1.0)
+	message_bubble.visible = _message_time > 0.0 and message.text != ""
+	prompt_bubble.visible = prompt.text != ""
+	# Keep both bubbles centred and sized to their text.
+	var screen := get_viewport().get_visible_rect().size
+	for bubble: PanelContainer in [prompt_bubble, message_bubble]:
+		if bubble.visible:
+			bubble.size = bubble.get_combined_minimum_size()
+	prompt_bubble.position = Vector2((screen.x - prompt_bubble.size.x) / 2.0, screen.y / 2.0 + 34.0)
+	message_bubble.position = Vector2((screen.x - message_bubble.size.x) / 2.0, 96.0)
 	_prompt_flash = maxf(_prompt_flash - delta, 0.0)
 	_shake = maxf(_shake - delta * 3.0, 0.0)
 	hotbar.modulate = Color(1, 1.0 - _shake * 0.6, 1.0 - _shake * 0.6)
@@ -369,6 +393,16 @@ func set_progress(value: float) -> void:
 func update_hotbar(shop: Workshop) -> void:
 	for child in hotbar.get_children():
 		child.queue_free()
+	var hands := PanelContainer.new()
+	hands.name = "Hands"
+	hands.add_theme_stylebox_override("panel", panel_style(Color(0.95, 0.7, 0.2, 0.85) if shop.bare_hands() else Color(0.05, 0.06, 0.1, 0.7), 8))
+	hands.custom_minimum_size = Vector2(70, 64)
+	var hands_label := outlined(Label.new(), 13)
+	hands_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hands_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hands_label.text = "%s\nHands" % Keys.key_name("hands")
+	hands.add_child(hands_label)
+	hotbar.add_child(hands)
 	for i in Workshop.BACKPACK_SIZE:
 		var slot := PanelContainer.new()
 		var selected := i == shop.selected and i < shop.backpack.size()
@@ -428,14 +462,14 @@ class TownMap extends Control:
 	var scraps: PackedVector3Array = []
 	## [position, label, colour, label offset]
 	var places: Array = []
-	var mini := false
+	var small := false
 	var _scale := 2.4
 
-	func _init(small: bool) -> void:
-		mini = small
+	func _init(is_small: bool) -> void:
+		small = is_small
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		clip_contents = true
-		if mini:
+		if small:
 			custom_minimum_size = Vector2(200, 200)
 			_scale = 1.3
 		else:
@@ -444,7 +478,7 @@ class TownMap extends Control:
 			_scale = 660.0 / (Town.OUTER * 2.0 + 10.0)
 
 	func _to_map(p: Vector3) -> Vector2:
-		var centre := Vector2(player_pos.x, player_pos.z) if mini else Vector2.ZERO
+		var centre := Vector2(player_pos.x, player_pos.z) if small else Vector2.ZERO
 		return size / 2.0 + (Vector2(p.x, p.z) - centre) * _scale
 
 	func _v(p: Vector2) -> Vector3:
@@ -469,26 +503,35 @@ class TownMap extends Control:
 		var font := Fonts.body()
 		for place: Array in places:
 			var p := _to_map(place[0])
-			draw_circle(p, 6 if not mini else 4, place[2])
+			draw_circle(p, 6 if not small else 4, place[2])
 			var near: bool = Vector2(place[0].x - player_pos.x, place[0].z - player_pos.z).length() < 45.0
-			if not mini or near:
+			if not small or near:
 				var offset: Vector2 = place[3] if place.size() > 3 else Vector2(8, 5)
-				draw_string(font, p + offset * (1.0 if not mini else 0.8), place[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13 if not mini else 11, Color.WHITE)
+				var font_size := 13 if not small else 11
+				var at := p + offset * (1.0 if not small else 0.8)
+				# Keep the name inside the map: flip it to the other side of
+				# the dot if it would run off an edge.
+				var text_w := font.get_string_size(place[1], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+				if at.x + text_w > size.x - 4.0:
+					at.x = p.x - text_w - 6.0
+				at.x = maxf(at.x, 4.0)
+				at.y = clampf(at.y, font_size + 2.0, size.y - 22.0)
+				draw_string(font, at, place[1], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
 		for s2 in scraps:
-			draw_circle(_to_map(s2), 1.8 if not mini else 2.0, Color(1, 1, 0.6, 0.75))
+			draw_circle(_to_map(s2), 1.8 if not small else 2.0, Color(1, 1, 0.6, 0.75))
 		draw_rect(Rect2(_to_map(cart_pos) - Vector2(4, 4), Vector2(8, 8)), Color(0.95, 0.5, 0.2))
 		var home := _to_map(Town.HOUSE)
-		if mini and not Rect2(Vector2.ZERO, size).grow(-8).has_point(home):
+		if small and not Rect2(Vector2.ZERO, size).grow(-8).has_point(home):
 			# Home is off the minimap: show an arrow on the edge.
 			var dir := (home - size / 2.0).normalized()
 			var edge := size / 2.0 + dir * (size.x / 2.0 - 12.0)
 			draw_colored_polygon(PackedVector2Array([edge + dir * 9.0, edge + dir.orthogonal() * 7.0, edge - dir.orthogonal() * 7.0]), Color(1, 0.85, 0.3))
 			draw_string(font, edge - dir * 18.0 - Vector2(14, -4), "Home", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(1, 0.85, 0.3))
-		var p := _to_map(player_pos)
+		var me := _to_map(player_pos)
 		var f := Vector2(-sin(player_yaw), -cos(player_yaw))
-		draw_colored_polygon(PackedVector2Array([p + f * 11, p + f.rotated(2.5) * 7, p + f.rotated(-2.5) * 7]), Color(0.3, 0.85, 1.0))
+		draw_colored_polygon(PackedVector2Array([me + f * 11, me + f.rotated(2.5) * 7, me + f.rotated(-2.5) * 7]), Color(0.3, 0.85, 1.0))
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 0.85, 0.3, 0.9), false, 3.0)
-		if mini:
+		if small:
 			draw_string(font, Vector2(6, size.y - 8), "N ^   %s: big map" % Keys.hint("map"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 		else:
 			draw_string(Fonts.display(), Vector2(14, 32), "Barangay Karosa", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.86, 0.3))
