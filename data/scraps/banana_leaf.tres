@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_43he1"]
+
+[resource]
+script = ExtResource("1_43he1")
+id = &"banana_leaf"
+display_name = "Banana Leaf"
+tags = PackedStringArray("flower", "light")
+mass = 3.0
+height_add = 0.8
+hype = 6
+integrity = 5

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_gbeok"]
+
+[resource]
+script = ExtResource("1_gbeok")
+id = &"tin_drum"
+display_name = "Tin Drum"
+tags = PackedStringArray("metal", "music")
+mass = 18.0
+height_add = 0.6
+hype = 12
+integrity = 14

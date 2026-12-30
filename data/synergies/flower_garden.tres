@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="SynergyDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/synergy_def.gd" id="1_f7a2h"]
+
+[resource]
+script = ExtResource("1_f7a2h")
+id = &"flower_garden"
+display_name = "Flower Garden"
+required_tags = PackedStringArray("flower")
+min_count = 3
+hype_bonus = 15
