@@ -21,7 +21,7 @@ func find_slot(slot_id: StringName) -> SlotDef:
 
 func can_place(slot_id: StringName, scrap: ScrapDef) -> bool:
 	var slot := find_slot(slot_id)
-	if slot == null or scrap == null or scrap.mass > slot.max_mass or "upgrade" in scrap.tags:
+	if slot == null or scrap == null or scrap.mass > slot.max_mass or "upgrade" in scrap.tags or "recyclable" in scrap.tags:
 		return false
 	if slot.accepts_tags.is_empty():
 		return true

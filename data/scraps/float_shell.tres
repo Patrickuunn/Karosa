@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_vqaai"]
+
+[resource]
+script = ExtResource("1_vqaai")
+id = &"float_shell"
+display_name = "Float Body Shell"
+tags = PackedStringArray("upgrade")
+mass = 0.0
+rarity = 0.0
+blurb = "Big plywood panels that enclose your cart like a real festival float."
+shop = &"supply"
+price = 300

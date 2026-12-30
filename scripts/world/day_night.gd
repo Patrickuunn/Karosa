@@ -41,6 +41,7 @@ func _ready() -> void:
 	env.fog_sky_affect = 0.25
 	env.adjustment_enabled = true
 	env.adjustment_saturation = 1.12
+	env.adjustment_brightness = Settings.brightness
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
@@ -48,6 +49,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	env.adjustment_brightness = Settings.brightness
 	_lamp_timer -= delta
 	if _lamp_timer <= 0.0:
 		_lamp_timer = 0.5
@@ -56,13 +58,13 @@ func _process(delta: float) -> void:
 
 ## Daylight from 0 (night) to 1 (full day).
 static func daylight(h: float) -> float:
-	return clampf(minf(h - 5.5, 19.0 - h) / 1.5, 0.0, 1.0)
+	return clampf(minf(h - 5.0, 19.5 - h) / 2.5, 0.0, 1.0)
 
 
 func apply(h: float) -> void:
 	hour = h
 	var day := daylight(h)
-	var dusk := clampf(1.0 - absf(h - 18.3) / 1.2, 0.0, 1.0) + clampf(1.0 - absf(h - 6.0) / 1.0, 0.0, 1.0)
+	var dusk := clampf(1.0 - absf(h - 18.0) / 2.0, 0.0, 1.0) + clampf(1.0 - absf(h - 6.5) / 1.5, 0.0, 1.0)
 	_night = 1.0 - day
 	# The sun rises in the east (+x) and sets in the west.
 	var arc := clampf((h - 6.0) / 12.5, -0.1, 1.1) * PI

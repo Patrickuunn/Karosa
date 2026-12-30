@@ -1,8 +1,9 @@
 class_name Catalog
 extends RefCounted
-## Every scrap and synergy in the game, plus the paint colours.
+## Every scrap, shop item and synergy in the game, plus the paint colours.
 
-const SCRAPS: Array[ScrapDef] = [
+## Decorations found lying around the barangay.
+const STREET: Array[ScrapDef] = [
 	preload("res://data/scraps/bamboo_arch.tres"),
 	preload("res://data/scraps/paper_flower.tres"),
 	preload("res://data/scraps/tin_drum.tres"),
@@ -15,20 +16,56 @@ const SCRAPS: Array[ScrapDef] = [
 	preload("res://data/scraps/plastic_bottles.tres"),
 	preload("res://data/scraps/coconut_shells.tres"),
 	preload("res://data/scraps/tarpaulin.tres"),
-	preload("res://data/scraps/chrome_horse.tres"),
 	preload("res://data/scraps/rice_sack.tres"),
 	preload("res://data/scraps/old_umbrella.tres"),
 	preload("res://data/scraps/plywood.tres"),
 	preload("res://data/scraps/banderitas.tres"),
 	preload("res://data/scraps/electric_fan.tres"),
 ]
+## Bote, bakal and plastik: sell them to the junk shop.
+const RECYCLABLES: Array[ScrapDef] = [
+	preload("res://data/scraps/bote.tres"),
+	preload("res://data/scraps/bakal.tres"),
+	preload("res://data/scraps/plastik.tres"),
+]
+## Stock of each shop, in display order.
+const SHOPS := {
+	"junk": [
+		preload("res://data/scraps/chrome_horse.tres"),
+		preload("res://data/scraps/brass_bell.tres"),
+		preload("res://data/scraps/capiz_window.tres"),
+		preload("res://data/scraps/carved_panel.tres"),
+		preload("res://data/scraps/jeep_mirrors.tres"),
+		preload("res://data/scraps/old_radio.tres"),
+	],
+	"supply": [
+		preload("res://data/scraps/speaker.tres"),
+		preload("res://data/scraps/led_lights.tres"),
+		preload("res://data/scraps/solar_panel.tres"),
+		preload("res://data/scraps/disco_ball.tres"),
+		preload("res://data/scraps/float_shell.tres"),
+	],
+	"flowers": [
+		preload("res://data/scraps/sampaguita.tres"),
+		preload("res://data/scraps/orchids.tres"),
+		preload("res://data/scraps/sunflowers.tres"),
+		preload("res://data/scraps/roses.tres"),
+		preload("res://data/scraps/anthurium.tres"),
+	],
+}
+const SHOP_NAMES := {"junk": "Junk Shop ni Mang Berto", "supply": "Fiesta Supply & Electronics", "flowers": "Dangwa Flower Shop"}
+## Every decoration (used for rival floats).
+const SCRAPS: Array[ScrapDef] = STREET
 const WHEEL_UPGRADE: ScrapDef = preload("res://data/scraps/tricycle_wheels.tres")
+const SHELL_UPGRADE: ScrapDef = preload("res://data/scraps/float_shell.tres")
 const SYNERGIES: Array[SynergyDef] = [
 	preload("res://data/synergies/flower_garden.tres"),
 	preload("res://data/synergies/light_show.tres"),
 	preload("res://data/synergies/bayanihan.tres"),
 	preload("res://data/synergies/chrome_kings.tres"),
 	preload("res://data/synergies/recycled_art.tres"),
+	preload("res://data/synergies/sound_system.tres"),
+	preload("res://data/synergies/electric_parade.tres"),
 ]
 ## Paint buckets at the workshop. The first four are the flag's colours.
 const PAINTS := {
@@ -41,16 +78,31 @@ const PAINTS := {
 }
 
 
-static func random_scrap(rng: RandomNumberGenerator) -> ScrapDef:
+## A random street find. luck > 1 makes rare items (low rarity) more likely,
+## and recycle_share is the chance of bote, bakal or plastik instead.
+static func random_scrap(rng: RandomNumberGenerator, luck := 1.0, recycle_share := 0.3) -> ScrapDef:
+	if rng.randf() < recycle_share:
+		return _weighted(RECYCLABLES, rng, 1.0)
+	return _weighted(STREET, rng, luck)
+
+
+static func _weighted(pool: Array[ScrapDef], rng: RandomNumberGenerator, luck: float) -> ScrapDef:
+	var weights: Array[float] = []
 	var total := 0.0
-	for scrap in SCRAPS:
-		total += scrap.rarity
+	for scrap in pool:
+		var w := pow(scrap.rarity, 1.0 / luck)
+		weights.append(w)
+		total += w
 	var pick := rng.randf() * total
-	for scrap in SCRAPS:
-		pick -= scrap.rarity
+	for i in pool.size():
+		pick -= weights[i]
 		if pick <= 0.0:
-			return scrap
-	return SCRAPS[0]
+			return pool[i]
+	return pool[0]
+
+
+static func is_recyclable(scrap: ScrapDef) -> bool:
+	return "recyclable" in scrap.tags
 
 
 static func paint_name(tint: Color) -> String:

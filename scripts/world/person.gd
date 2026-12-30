@@ -24,6 +24,10 @@ var _leg_l: Node3D
 var _leg_r: Node3D
 var _torso: Node3D
 var _base_y := 0.0
+## Seconds left lying on the ground after being knocked over.
+var down := 0.0
+var _fall_dir := Vector3.FORWARD
+var _resume_mood := Mood.IDLE
 
 
 static func create(rng: RandomNumberGenerator, mood_value: Mood, child := false) -> Person:
@@ -78,8 +82,39 @@ func _build(rng: RandomNumberGenerator, child: bool) -> void:
 		scale = Vector3.ONE * 0.62
 
 
+## Knocks the person over, away from `from`. They get up after a few seconds.
+func knock_down(from: Vector3, force := 1.0) -> bool:
+	if down > 0.0:
+		return false
+	_resume_mood = mood if mood != Mood.WALK else Mood.WALK
+	down = 3.5
+	var away := global_position - from
+	away.y = 0.0
+	_fall_dir = away.normalized() if away.length() > 0.01 else Vector3.FORWARD
+	var tween := create_tween().set_parallel(true)
+	var face := atan2(_fall_dir.x, _fall_dir.z)
+	tween.tween_property(self, "rotation", Vector3(-PI / 2.0 + 0.1, face, 0), 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_property(self, "global_position", global_position + _fall_dir * (0.8 + force) + Vector3(0, 0.2, 0), 0.35)
+	for limb: Node3D in [_arm_l, _arm_r]:
+		tween.tween_property(limb, "rotation", Vector3(0, 0, randf_range(-2.5, 2.5)), 0.3)
+	return true
+
+
+func _get_up() -> void:
+	var tween := create_tween()
+	tween.tween_property(self, "rotation:x", 0.0, 0.6).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(self, "position:y", _base_y, 0.6)
+	for limb: Node3D in [_arm_l, _arm_r, _leg_l, _leg_r]:
+		tween.parallel().tween_property(limb, "rotation", Vector3.ZERO, 0.4)
+
+
 func _process(delta: float) -> void:
 	_phase += delta
+	if down > 0.0:
+		down -= delta
+		if down <= 0.0:
+			_get_up()
+		return
 	if mood == Mood.WALK:
 		_walk(delta)
 		return

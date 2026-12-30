@@ -1,22 +1,35 @@
 class_name Hud
 extends CanvasLayer
-## On-screen interface for free roam: clock, hotbar, prompts, map and pause.
+## On-screen interface for free roam: clock, money, hotbar, prompts,
+## minimap and big map, key binds overlay and the pause menu.
 
 signal resumed
 signal quit_to_menu
+signal unstuck_pressed
+signal restart_confirmed
 
 var prompt := Label.new()
 var message := Label.new()
 var clock := Label.new()
 var objective := Label.new()
+var money := Label.new()
 var stats := Label.new()
-var help := Label.new()
+var condition_bar := ProgressBar.new()
+var condition_label := Label.new()
+var binds_hint := Label.new()
+var binds := PanelContainer.new()
+var binds_text := Label.new()
 var crosshair := Control.new()
 var progress := ProgressBar.new()
 var hotbar := HBoxContainer.new()
 var fade := ColorRect.new()
+var hurt := ColorRect.new()
 var title := Label.new()
 var pause := PanelContainer.new()
+var confirm := PanelContainer.new()
+var controls: ControlsMenu
+var settings: SettingsPanel
+var minimap: TownMap
 var map: TownMap
 var _message_time := 0.0
 var _prompt_flash := 0.0
@@ -41,11 +54,33 @@ static func outlined(label: Label, size := 18) -> Label:
 	return label
 
 
+## Big title in the fiesta font with a red outline.
+static func title_label(text: String, size := 42) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font", Fonts.display())
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", Color(1, 0.86, 0.3))
+	label.add_theme_constant_override("outline_size", maxi(8, size / 5))
+	label.add_theme_color_override("font_outline_color", Color(0.5, 0.05, 0.1))
+	label.add_theme_constant_override("shadow_offset_x", 3)
+	label.add_theme_constant_override("shadow_offset_y", 4)
+	label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	return label
+
+
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.theme = Fonts.theme()
 	add_child(root)
+	hurt.color = Color(0.9, 0.1, 0.05, 0.0)
+	hurt.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hurt)
 
 	var top_left := PanelContainer.new()
 	top_left.add_theme_stylebox_override("panel", panel_style())
@@ -54,17 +89,33 @@ func _ready() -> void:
 	var column := VBoxContainer.new()
 	top_left.add_child(column)
 	column.add_child(outlined(clock, 22))
+	column.add_child(outlined(money, 20))
+	money.add_theme_color_override("font_color", Color(0.55, 1.0, 0.55))
 	column.add_child(outlined(objective, 16))
 	objective.add_theme_color_override("font_color", Color(1, 0.88, 0.45))
 
+	var right := VBoxContainer.new()
+	right.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	right.offset_top = 12
+	right.offset_right = -14
+	right.add_theme_constant_override("separation", 8)
+	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(right)
+	minimap = TownMap.new(true)
+	right.add_child(minimap)
 	var top_right := PanelContainer.new()
 	top_right.add_theme_stylebox_override("panel", panel_style())
-	top_right.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	top_right.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	top_right.offset_top = 12
-	top_right.offset_right = -14
-	root.add_child(top_right)
-	top_right.add_child(outlined(stats, 16))
+	right.add_child(top_right)
+	var stats_box := VBoxContainer.new()
+	top_right.add_child(stats_box)
+	stats_box.add_child(outlined(stats, 15))
+	stats_box.add_child(outlined(condition_label, 15))
+	condition_bar.custom_minimum_size = Vector2(200, 12)
+	condition_bar.show_percentage = false
+	condition_bar.add_theme_stylebox_override("background", panel_style(Color(0, 0, 0, 0.5), 5))
+	condition_bar.add_theme_stylebox_override("fill", panel_style(Color(0.4, 0.85, 0.4), 5))
+	stats_box.add_child(condition_bar)
 
 	crosshair.set_anchors_preset(Control.PRESET_CENTER)
 	crosshair.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -73,13 +124,12 @@ func _ready() -> void:
 		crosshair.draw_circle(Vector2.ZERO, 2.5, Color(1, 1, 1, 0.95)))
 	root.add_child(crosshair)
 
-	for entry: Array in [[prompt, 40.0], [message, 0.0]]:
-		var label: Label = entry[0]
+	for label: Label in [prompt, message]:
 		outlined(label, 20)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP if label == message else Control.PRESET_CENTER)
 		label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		label.offset_top = 90.0 if label == message else entry[1]
+		label.offset_top = 90.0 if label == message else 40.0
 		root.add_child(label)
 	message.add_theme_font_size_override("font_size", 22)
 	message.add_theme_color_override("font_color", Color(1, 0.95, 0.8))
@@ -90,8 +140,7 @@ func _ready() -> void:
 	progress.offset_top = 24
 	progress.show_percentage = false
 	progress.visible = false
-	var fill := panel_style(Color(1.0, 0.75, 0.2), 6)
-	progress.add_theme_stylebox_override("fill", fill)
+	progress.add_theme_stylebox_override("fill", panel_style(Color(1.0, 0.75, 0.2), 6))
 	progress.add_theme_stylebox_override("background", panel_style(Color(0, 0, 0, 0.6), 6))
 	root.add_child(progress)
 
@@ -101,16 +150,24 @@ func _ready() -> void:
 	hotbar.add_theme_constant_override("separation", 6)
 	root.add_child(hotbar)
 
-	outlined(help, 15)
-	help.text = "WASD walk   Mouse / arrow keys look   Shift run   Space jump\nE use (hold to saw, paint and drill)   R unscrew   F wheels   G ride cart\n1-5 or wheel: pick item   Q drop   M map   P skip to parade   Esc pause   H hide help"
-	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	help.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	help.offset_left = 14
-	help.offset_bottom = -12
-	help.modulate = Color(1, 1, 1, 0.8)
-	root.add_child(help)
+	outlined(binds_hint, 15)
+	binds_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	binds_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	binds_hint.offset_left = 14
+	binds_hint.offset_bottom = -12
+	binds_hint.modulate = Color(1, 1, 1, 0.85)
+	root.add_child(binds_hint)
+	binds.add_theme_stylebox_override("panel", panel_style(Color(0.05, 0.05, 0.1, 0.88), 12))
+	binds.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	binds.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	binds.offset_left = 14
+	binds.offset_bottom = -40
+	binds.visible = false
+	binds.add_child(outlined(binds_text, 15))
+	root.add_child(binds)
+	refresh_binds()
 
-	map = TownMap.new()
+	map = TownMap.new(false)
 	map.visible = false
 	map.set_anchors_preset(Control.PRESET_CENTER)
 	root.add_child(map)
@@ -120,42 +177,98 @@ func _ready() -> void:
 	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	fade.modulate.a = 0.0
 	root.add_child(fade)
-	outlined(title, 42)
+	var card := title_label("", 46)
+	title.queue_free()
+	title = card
 	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	title.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	title.grow_vertical = Control.GROW_DIRECTION_BOTH
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.modulate.a = 0.0
 	root.add_child(title)
 	_build_pause(root)
 
 
 func _build_pause(root: Control) -> void:
-	pause.add_theme_stylebox_override("panel", panel_style(Color(0.08, 0.06, 0.12, 0.92), 16))
-	pause.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	pause.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	pause.grow_vertical = Control.GROW_DIRECTION_BOTH
-	pause.visible = false
-	pause.process_mode = Node.PROCESS_MODE_ALWAYS
-	root.add_child(pause)
+	for panel: PanelContainer in [pause, confirm]:
+		panel.add_theme_stylebox_override("panel", panel_style(Color(0.08, 0.06, 0.12, 0.94), 16))
+		panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+		panel.visible = false
+		root.add_child(panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 10)
 	pause.add_child(box)
-	var heading := outlined(Label.new(), 34)
-	heading.text = "Paused"
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(heading)
-	for entry: Array in [["Resume", func() -> void: resumed.emit()], ["Main menu", func() -> void: quit_to_menu.emit()],
+	box.add_child(title_label("Paused", 40))
+	controls = ControlsMenu.new()
+	settings = SettingsPanel.new()
+	for entry: Array in [
+			["Resume", func() -> void: resumed.emit()],
+			["Controls", func() -> void:
+				pause.visible = false
+				controls.visible = true],
+			["Settings", func() -> void:
+				pause.visible = false
+				settings.visible = true],
+			["Unstuck", func() -> void: unstuck_pressed.emit()],
+			["Restart from Day 1", func() -> void:
+				pause.visible = false
+				confirm.visible = true],
+			["Main menu", func() -> void: quit_to_menu.emit()],
 			["Quit game", func() -> void: get_tree().quit()]]:
 		var button := MainMenu.fiesta_button(entry[0])
+		button.name = entry[0].get_slice(" ", 0)
 		button.pressed.connect(entry[1])
 		box.add_child(button)
+	for panel: Control in [controls, settings]:
+		panel.visible = false
+		panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		panel.grow_vertical = Control.GROW_DIRECTION_BOTH
+		root.add_child(panel)
+		panel.closed.connect(func() -> void:
+			pause.visible = true
+			refresh_binds())
+	# Restart confirmation (singleplayer only).
+	var cbox := VBoxContainer.new()
+	cbox.add_theme_constant_override("separation", 12)
+	confirm.add_child(cbox)
+	cbox.add_child(title_label("Restart everything?", 34))
+	var warn := outlined(Label.new(), 18)
+	warn.text = "Your cart, parts, money and days will be lost.\nYou start again on Day 1. This cannot be undone."
+	warn.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cbox.add_child(warn)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	cbox.add_child(row)
+	var yes := MainMenu.fiesta_button("Yes, restart")
+	yes.name = "ConfirmRestart"
+	yes.custom_minimum_size = Vector2(220, 50)
+	yes.pressed.connect(func() -> void: restart_confirmed.emit())
+	row.add_child(yes)
+	var no := MainMenu.fiesta_button("Cancel")
+	no.name = "CancelRestart"
+	no.custom_minimum_size = Vector2(180, 50)
+	no.pressed.connect(func() -> void:
+		confirm.visible = false
+		pause.visible = true)
+	row.add_child(no)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if pause.visible and event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
-		get_viewport().set_input_as_handled()
-		resumed.emit()
+func menu_open() -> bool:
+	return pause.visible or confirm.visible or controls.visible or settings.visible
+
+
+func refresh_binds() -> void:
+	binds_hint.text = "Press %s to see key binds" % Keys.hint("binds")
+	var lines: PackedStringArray = ["Key binds (change them in Pause > Controls)", ""]
+	for row: Array in Keys.ACTIONS:
+		lines.append("%-6s  %s" % [Keys.key_name(row[0]), row[1]])
+	lines.append("%-6s  %s" % ["Mouse", "Look (arrow keys also work)"])
+	lines.append("%-6s  %s" % ["1-5", "Choose a backpack item (or mouse wheel)"])
+	lines.append("%-6s  %s" % ["Esc", "Pause"])
+	binds_text.text = "\n".join(lines)
 
 
 func _process(delta: float) -> void:
@@ -164,6 +277,7 @@ func _process(delta: float) -> void:
 	_prompt_flash = maxf(_prompt_flash - delta, 0.0)
 	_shake = maxf(_shake - delta * 3.0, 0.0)
 	hotbar.position.x += sin(Time.get_ticks_msec() * 0.06) * _shake * 6.0
+	hurt.color.a = maxf(hurt.color.a - delta * 0.8, 0.0)
 	if _prompt_flash > 0.0:
 		prompt.modulate = Color(1, 0.35, 0.3) if fmod(_prompt_flash, 0.3) > 0.15 else Color(1, 0.8, 0.8)
 	else:
@@ -188,6 +302,18 @@ func flash_warning(text: String) -> void:
 	say(text, 2.5)
 
 
+## Red flash at the screen edges when the cart takes damage.
+func flash_damage(strength := 0.35) -> void:
+	hurt.color.a = clampf(strength, 0.0, 0.5)
+
+
+func set_condition(value: float) -> void:
+	condition_bar.value = value
+	condition_label.text = "Cart condition %d%%%s" % [roundi(value), "  (repair at the saw bench)" if value < 70.0 else ""]
+	var fill := condition_bar.get_theme_stylebox("fill") as StyleBoxFlat
+	fill.bg_color = Color(0.4, 0.85, 0.4) if value > 60.0 else Color(1.0, 0.75, 0.2) if value > 30.0 else Color(0.95, 0.25, 0.2)
+
+
 func set_progress(value: float) -> void:
 	progress.visible = value > 0.0
 	progress.value = value * 100.0
@@ -200,7 +326,7 @@ func update_hotbar(shop: Workshop) -> void:
 		var slot := PanelContainer.new()
 		var selected := i == shop.selected and i < shop.backpack.size()
 		slot.add_theme_stylebox_override("panel", panel_style(Color(0.95, 0.7, 0.2, 0.85) if selected else Color(0.05, 0.06, 0.1, 0.7), 8))
-		slot.custom_minimum_size = Vector2(118, 64)
+		slot.custom_minimum_size = Vector2(122, 64)
 		var label := outlined(Label.new(), 13)
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -210,6 +336,10 @@ func update_hotbar(shop: Workshop) -> void:
 			var state: String = ["raw", "sawn", "painted"][item.state]
 			if shop.is_upgrade(item):
 				state = "upgrade"
+			elif shop.is_recyclable(item):
+				state = "sell: PHP %d" % item.scrap.sell_value
+			elif item.scrap.shop != &"":
+				state = "ready"
 			var paint := Catalog.paint_name(item.tint) if item.state == SlotGrid.State.PAINTED_LIT else ""
 			label.text = "%d  %s\n%s %s" % [i + 1, item.scrap.display_name, state, paint]
 		else:
@@ -227,7 +357,9 @@ func fade_through(action: Callable, card := "", hold := 1.6) -> void:
 	tween.tween_callback(action)
 	if card != "":
 		title.text = card
+		title.scale = Vector2.ONE * 0.9
 		tween.tween_property(title, "modulate:a", 1.0, 0.4)
+		tween.parallel().tween_property(title, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tween.tween_interval(hold)
 		tween.tween_property(title, "modulate:a", 0.0, 0.4)
 	tween.tween_property(fade, "modulate:a", 0.0, 0.7)
@@ -235,40 +367,61 @@ func fade_through(action: Callable, card := "", hold := 1.6) -> void:
 
 func show_pause(on: bool) -> void:
 	pause.visible = on
+	if not on:
+		confirm.visible = false
+		controls.visible = false
+		settings.visible = false
 
 
-## A simple overhead map of the barangay.
+## The barangay map. The minimap follows the player; the big map shows
+## everything. Both update every frame.
 class TownMap extends Control:
 	var player_pos := Vector3.ZERO
 	var player_yaw := 0.0
 	var cart_pos := Vector3.ZERO
 	var scraps: PackedVector3Array = []
-	const SCALE := 2.4
+	var places: Array = []
+	var mini := false
+	var _scale := 2.4
 
-	func _init() -> void:
-		custom_minimum_size = Vector2(520, 520)
-		position = Vector2(-260, -260)
+	func _init(small: bool) -> void:
+		mini = small
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		clip_contents = true
+		if mini:
+			custom_minimum_size = Vector2(200, 200)
+			_scale = 1.3
+		else:
+			custom_minimum_size = Vector2(640, 640)
+			position = Vector2(-320, -320)
+			_scale = 640.0 / 250.0
 
 	func _to_map(p: Vector3) -> Vector2:
-		return Vector2(260, 260) + Vector2(p.x, p.z) * SCALE
+		var centre := Vector2(player_pos.x, player_pos.z) if mini else Vector2.ZERO
+		return size / 2.0 + (Vector2(p.x, p.z) - centre) * _scale
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.2, 0.35, 0.2, 0.92))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.22, 0.38, 0.2, 0.9))
+		var road := Color(0.32, 0.32, 0.34)
 		for c: float in Town.STREETS:
-			draw_rect(Rect2(_to_map(Vector3(c - Town.ROAD_HALF, 0, -Town.EXTENT)), Vector2(Town.ROAD_HALF * 2, Town.EXTENT * 2) * SCALE), Color(0.3, 0.3, 0.32))
-			draw_rect(Rect2(_to_map(Vector3(-Town.EXTENT, 0, c - Town.ROAD_HALF)), Vector2(Town.EXTENT * 2, Town.ROAD_HALF * 2) * SCALE), Color(0.3, 0.3, 0.32))
-		var font := ThemeDB.fallback_font
-		for entry: Array in [[Town.HOUSE, "Home", Color(1, 0.85, 0.3)], [Vector3(-35, 0, -36), "Plaza", Color(0.6, 0.85, 1)],
-				[Vector3(38, 0, -14), "Junk shop", Color(0.9, 0.7, 0.5)], [Vector3(58, 0, -12), "Vulcanizing", Color(0.9, 0.7, 0.5)],
-				[Vector3(-12, 0, -53), "Karinderya", Color(1, 0.6, 0.6)], [Vector3(-12, 0, -15), "Tindahan", Color(1, 0.6, 0.6)]]:
-			var p := _to_map(entry[0])
-			draw_circle(p, 6, entry[2])
-			draw_string(font, p + Vector2(8, 5), entry[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+			draw_rect(Rect2(_to_map(Vector3(c - Town.ROAD_HALF, 0, -Town.EXTENT)), Vector2(Town.ROAD_HALF * 2, Town.EXTENT * 2) * _scale), road)
+			draw_rect(Rect2(_to_map(Vector3(-Town.EXTENT, 0, c - Town.ROAD_HALF)), Vector2(Town.EXTENT * 2, Town.ROAD_HALF * 2) * _scale), road)
+		draw_rect(Rect2(_to_map(Vector3(-Town.EXTENT - 20, 0, 100.1)), Vector2(Town.EXTENT * 2 + 40, 1.8) * _scale), Color(0.3, 0.45, 0.5))
+		var font := Fonts.body()
+		for place: Array in places:
+			var p := _to_map(place[0])
+			draw_circle(p, 6 if not mini else 4, place[2])
+			if not mini or Vector2(place[0].x - player_pos.x, place[0].z - player_pos.z).length() < 60.0:
+				draw_string(font, p + Vector2(8, 5), place[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15 if not mini else 11, Color.WHITE)
 		for s in scraps:
-			draw_circle(_to_map(s), 2.5, Color(1, 1, 0.6, 0.7))
-		draw_rect(Rect2(_to_map(cart_pos) - Vector2(4, 4), Vector2(8, 8)), Color(0.9, 0.5, 0.2))
+			draw_circle(_to_map(s), 2.5 if not mini else 2.0, Color(1, 1, 0.6, 0.75))
+		draw_rect(Rect2(_to_map(cart_pos) - Vector2(4, 4), Vector2(8, 8)), Color(0.95, 0.5, 0.2))
 		var p := _to_map(player_pos)
 		var f := Vector2(-sin(player_yaw), -cos(player_yaw))
-		draw_colored_polygon(PackedVector2Array([p + f * 10, p + f.rotated(2.5) * 7, p + f.rotated(-2.5) * 7]), Color(0.3, 0.8, 1.0))
-		draw_string(font, Vector2(12, 24), "Barangay Karosa  (M to close)", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+		draw_colored_polygon(PackedVector2Array([p + f * 11, p + f.rotated(2.5) * 7, p + f.rotated(-2.5) * 7]), Color(0.3, 0.85, 1.0))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 0.85, 0.3, 0.9), false, 3.0)
+		if mini:
+			draw_string(font, Vector2(6, size.y - 8), "N ^   %s: big map" % Keys.hint("map"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
+		else:
+			draw_string(Fonts.display(), Vector2(14, 32), "Barangay Karosa", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.86, 0.3))
+			draw_string(font, Vector2(14, size.y - 14), "You (blue)   Cart (orange)   Scrap (yellow)     %s to close" % Keys.hint("map"), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)

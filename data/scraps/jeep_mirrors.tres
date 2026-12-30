@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_lp721"]
+
+[resource]
+script = ExtResource("1_lp721")
+id = &"jeep_mirrors"
+display_name = "Jeepney Mirrors"
+tags = PackedStringArray("metal", "light")
+mass = 3.0
+height_add = 0.8
+com_offset = Vector3(0, 0.32, 0)
+hype = 11
+integrity = 6
+rarity = 0.0
+blurb = "Chrome mirrors with tassels. Very porma."
+shop = &"junk"
+price = 30

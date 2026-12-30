@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_ytgpt"]
+
+[resource]
+script = ExtResource("1_ytgpt")
+id = &"sampaguita"
+display_name = "Sampaguita Garlands"
+tags = PackedStringArray("flower", "light")
+mass = 1.5
+height_add = 0.8
+com_offset = Vector3(0, 0.32, 0)
+hype = 14
+integrity = 3
+rarity = 0.0
+blurb = "The national flower, strung by hand."
+shop = &"flowers"
+price = 60

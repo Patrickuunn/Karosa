@@ -69,6 +69,7 @@ static func text(parent: Node3D, words: String, pos: Vector3, size := 0.004, col
 	label.font_size = 64
 	label.outline_size = 12
 	label.modulate = color
+	label.font = Fonts.display()
 	label.position = pos
 	label.rotation = rot
 	parent.add_child(label)
@@ -225,6 +226,117 @@ static func scrap(data: ScrapDef, state: int = SlotGrid.State.RAW, tint := Color
 				ring(root, 0.42, 0.28, Mats.obj("plain", Color(0.1, 0.1, 0.1)), Vector3(x, 0.42, 0), Vector3(0, 0, PI / 2.0))
 				tube(root, 0.28, 0.28, 0.08, Mats.obj("metal", Color(0.85, 0.85, 0.2)), Vector3(x, 0.42, 0), Vector3(0, 0, PI / 2.0))
 			tube(root, 0.04, 0.04, 0.5, Mats.obj("metal", Color(0.6, 0.6, 0.6)), Vector3(0, 0.42, 0), Vector3(0, 0, PI / 2.0))
+		"bote":
+			box(root, Vector3(0.55, 0.22, 0.4), m.call("wood", Color(0.75, 0.6, 0.4)), Vector3(0, 0.11, 0))
+			for i in 6:
+				var c: Color = [Color(0.3, 0.6, 0.3), Color(0.5, 0.35, 0.15), Color(0.8, 0.9, 0.85)][i % 3]
+				var bottle := tube(root, 0.05, 0.04, 0.3, Mats.obj("plain", c, 0.1), Vector3(-0.18 + (i % 3) * 0.18, 0.3, -0.08 + (i / 3) * 0.16))
+				tube(bottle, 0.02, 0.02, 0.1, Mats.obj("plain", c), Vector3(0, 0.19, 0))
+		"bakal":
+			var rust: StandardMaterial3D = m.call("rust", Color(0.8, 0.8, 0.8))
+			box(root, Vector3(0.6, 0.04, 0.45), rust, Vector3(0, 0.02, 0), Vector3(0, 0.3, 0))
+			for i in 4:
+				tube(root, 0.025, 0.025, 0.8, rust, Vector3(-0.15 + i * 0.1, 0.08 + i * 0.03, 0), Vector3(PI / 2.0, 0.4 * i, 0))
+			box(root, Vector3(0.25, 0.25, 0.08), rust, Vector3(0.15, 0.15, 0.1), Vector3(0.2, 0, 0.5))
+		"plastik":
+			for i in 3:
+				tube(root, 0.16 - i * 0.015, 0.2 - i * 0.015, 0.25, Mats.obj("plain", [Color(0.2, 0.5, 0.9), Color(0.95, 0.3, 0.3), Color(0.95, 0.85, 0.2)][i]), Vector3(0, 0.125 + i * 0.1, 0))
+			box(root, Vector3(0.15, 0.25, 0.12), Mats.obj("plain", Color(0.9, 0.9, 0.85)), Vector3(0.3, 0.125, 0.05))
+		"brass_bell":
+			var wood: StandardMaterial3D = m.call("wood", Color(0.55, 0.38, 0.22))
+			for x: float in [-0.3, 0.3]:
+				box(root, Vector3(0.08, 0.7, 0.08), wood, Vector3(x, 0.35, 0))
+			box(root, Vector3(0.7, 0.08, 0.1), wood, Vector3(0, 0.68, 0))
+			var brass: StandardMaterial3D = m.call("metal", Color(0.85, 0.65, 0.25))
+			tube(root, 0.22, 0.1, 0.3, brass, Vector3(0, 0.48, 0), Vector3.ZERO, 12)
+			ring(root, 0.23, 0.2, brass, Vector3(0, 0.33, 0))
+		"capiz_window":
+			var frame: StandardMaterial3D = m.call("wood", Color(0.45, 0.28, 0.15))
+			box(root, Vector3(0.9, 1.1, 0.06), frame, Vector3(0, 0.6, 0))
+			for row in 5:
+				for col in 4:
+					box(root, Vector3(0.18, 0.18, 0.02), m.call("tile", Color(1.0, 0.95, 0.82), 1.8), Vector3(-0.3 + col * 0.2, 0.2 + row * 0.2, -0.035))
+		"carved_panel":
+			var narra: StandardMaterial3D = m.call("wood", Color(0.62, 0.35, 0.2))
+			box(root, Vector3(0.85, 1.1, 0.07), narra, Vector3(0, 0.6, 0))
+			for i in 9:
+				var a := TAU * i / 9.0
+				box(root, Vector3(0.08, 0.22, 0.04), m.call("wood", Color(0.75, 0.48, 0.28)), Vector3(cos(a) * 0.25, 0.6 + sin(a) * 0.32, -0.05), Vector3(0, 0, a))
+			ball(root, 0.09, m.call("wood", Color(0.8, 0.52, 0.3)), Vector3(0, 0.6, -0.05), 0.5)
+		"jeep_mirrors":
+			var chrome: StandardMaterial3D = m.call("metal", Color(0.92, 0.94, 0.98))
+			tube(root, 0.02, 0.02, 0.6, chrome, Vector3(0, 0.3, 0))
+			box(root, Vector3(0.7, 0.03, 0.03), chrome, Vector3(0, 0.6, 0))
+			for x: float in [-0.35, 0.35]:
+				tube(root, 0.13, 0.13, 0.04, chrome, Vector3(x, 0.72, 0), Vector3(PI / 2.0, 0, 0), 12)
+				tube(root, 0.11, 0.11, 0.045, Mats.obj("plain", Color(0.7, 0.85, 1.0), 0.4), Vector3(x, 0.72, -0.005), Vector3(PI / 2.0, 0, 0), 12)
+				for t in 3:
+					box(root, Vector3(0.03, 0.18, 0.03), m.call("fabric", [Color(1, 0.2, 0.2), Color(1, 0.85, 0.2), Color(0.2, 0.5, 1)][t]), Vector3(x - 0.06 + t * 0.06, 0.5, 0))
+		"old_radio":
+			box(root, Vector3(0.5, 0.3, 0.18), m.call("wood", Color(0.5, 0.3, 0.2)), Vector3(0, 0.15, 0))
+			box(root, Vector3(0.22, 0.2, 0.02), m.call("fabric", Color(0.85, 0.8, 0.65)), Vector3(-0.1, 0.15, -0.09))
+			tube(root, 0.05, 0.05, 0.03, m.call("metal", Color(0.8, 0.75, 0.6)), Vector3(0.14, 0.17, -0.09), Vector3(PI / 2.0, 0, 0))
+			tube(root, 0.008, 0.008, 0.5, m.call("metal", Color(0.85, 0.85, 0.85)), Vector3(0.2, 0.5, 0), Vector3(0, 0, -0.35))
+		"speaker":
+			box(root, Vector3(0.5, 0.85, 0.4), Mats.obj("fabric", Color(0.12, 0.12, 0.13)), Vector3(0, 0.43, 0))
+			for y: float in [0.25, 0.6]:
+				tube(root, 0.16, 0.12, 0.04, Mats.obj("plain", Color(0.25, 0.25, 0.27)), Vector3(0, y, -0.2), Vector3(PI / 2.0, 0, 0), 14)
+				tube(root, 0.05, 0.05, 0.05, Mats.obj("metal", Color(0.6, 0.6, 0.62)), Vector3(0, y, -0.21), Vector3(PI / 2.0, 0, 0))
+			box(root, Vector3(0.3, 0.04, 0.02), Mats.obj("plain", Color(0.2, 0.9, 0.4), 2.0), Vector3(0, 0.8, -0.21))
+		"led_lights":
+			for x: float in [-0.45, 0.45]:
+				tube(root, 0.02, 0.02, 0.9, m.call("bamboo", Color(0.85, 0.7, 0.4)), Vector3(x, 0.45, 0))
+			for i in 12:
+				var t := i / 11.0
+				var sag := sin(t * PI) * 0.18
+				ball(root, 0.035, Mats.obj("plain", Color.from_hsv(fmod(i * 0.17, 1.0), 0.8, 1.0), 3.0), Vector3(-0.45 + t * 0.9, 0.85 - sag, 0))
+				ball(root, 0.035, Mats.obj("plain", Color.from_hsv(fmod(i * 0.17 + 0.5, 1.0), 0.8, 1.0), 3.0), Vector3(-0.45 + t * 0.9, 0.55 - sag, 0))
+		"solar_panel":
+			tube(root, 0.03, 0.03, 0.55, m.call("metal", Color(0.6, 0.6, 0.62)), Vector3(0, 0.27, 0.05))
+			var panel := box(root, Vector3(0.9, 0.04, 0.6), Mats.obj("metal", Color(0.12, 0.2, 0.45)), Vector3(0, 0.58, 0), Vector3(-0.5, 0, 0))
+			for i in 3:
+				box(panel, Vector3(0.9, 0.045, 0.01), Mats.obj("metal", Color(0.75, 0.75, 0.78)), Vector3(0, 0, -0.15 + i * 0.15))
+				box(panel, Vector3(0.01, 0.045, 0.6), Mats.obj("metal", Color(0.75, 0.75, 0.78)), Vector3(-0.3 + i * 0.3, 0, 0))
+		"disco_ball":
+			tube(root, 0.02, 0.02, 0.8, m.call("metal", Color(0.6, 0.6, 0.62)), Vector3(0, 0.4, 0))
+			var disco := ball(root, 0.22, Mats.obj("metal", Color(0.95, 0.95, 1.0), 1.5), Vector3(0, 0.9, 0))
+			disco.add_to_group("spin")
+			for i in 8:
+				box(disco, Vector3(0.06, 0.06, 0.01), Mats.obj("plain", Color.from_hsv(i / 8.0, 0.6, 1.0), 2.5), Vector3(sin(TAU * i / 8.0) * 0.215, cos(i * 1.7) * 0.1, cos(TAU * i / 8.0) * 0.215), Vector3(0, TAU * i / 8.0, 0))
+		"float_shell":
+			for i in 4:
+				box(root, Vector3(1.1, 0.05, 0.8), Mats.obj("wood", [Color(0.9, 0.2, 0.25), Color(1, 0.82, 0.15), Color(0.15, 0.35, 0.85), Color(0.95, 0.95, 0.92)][i]), Vector3(0, 0.03 + i * 0.06, 0), Vector3(0, i * 0.08, 0))
+		"sampaguita":
+			for i in 3:
+				var garland := Node3D.new()
+				garland.position = Vector3(0, 0.25 + i * 0.22, 0)
+				root.add_child(garland)
+				for b in 14:
+					var a := TAU * b / 14.0
+					ball(garland, 0.045, Mats.obj("fabric", Color(0.98, 0.98, 0.94), 0.3), Vector3(cos(a) * 0.25, sin(a * 2.0) * 0.02, sin(a) * 0.25))
+			tube(root, 0.02, 0.02, 0.8, m.call("bamboo", Color(0.85, 0.7, 0.4)), Vector3(0, 0.4, 0))
+		"orchids", "sunflowers", "roses", "anthurium":
+			var pot_color: Color = {"orchids": Color(0.95, 0.95, 0.92), "sunflowers": Color(0.7, 0.4, 0.25), "roses": Color(0.75, 0.75, 0.78), "anthurium": Color(0.3, 0.3, 0.32)}[String(data.id)]
+			tube(root, 0.16, 0.2, 0.28, Mats.obj("plain", pot_color), Vector3(0, 0.14, 0))
+			var stems := 5 if String(data.id) != "sunflowers" else 3
+			for i in stems:
+				var a := TAU * i / stems
+				var h := 0.55 + (i % 2) * 0.15 + (0.3 if String(data.id) == "sunflowers" else 0.0)
+				var top := Vector3(cos(a) * 0.1, h, sin(a) * 0.1)
+				tube(root, 0.012, 0.012, h - 0.25, Mats.obj("plain", Color(0.25, 0.55, 0.25)), Vector3(top.x * 0.6, (h + 0.25) / 2.0, top.z * 0.6))
+				match String(data.id):
+					"orchids":
+						for p in 5:
+							var pa := TAU * p / 5.0
+							box(root, Vector3(0.07, 0.02, 0.1), Mats.obj("fabric", Color(0.8, 0.35, 0.75), 0.3), top + Vector3(cos(pa) * 0.05, 0, sin(pa) * 0.05), Vector3(0.4, -pa, 0))
+					"sunflowers":
+						var head := tube(root, 0.14, 0.14, 0.03, Mats.obj("fabric", Color(1.0, 0.8, 0.1), 0.3), top, Vector3(PI / 2.5, a, 0), 12)
+						tube(head, 0.07, 0.07, 0.035, Mats.obj("plain", Color(0.35, 0.2, 0.1)), Vector3.ZERO, Vector3.ZERO, 10)
+					"roses":
+						ball(root, 0.06, Mats.obj("fabric", Color(0.85, 0.08, 0.15), 0.3), top)
+					_:
+						box(root, Vector3(0.14, 0.12, 0.02), Mats.obj("plain", Color(0.85, 0.1, 0.15), 0.3), top, Vector3(0.3, a, 0))
+						tube(root, 0.012, 0.01, 0.1, Mats.obj("plain", Color(1, 0.9, 0.3)), top + Vector3(0, 0.05, -0.02), Vector3(-0.4, a, 0))
 		_:
 			box(root, Vector3(0.4, 0.4, 0.4), m.call("plain", Color.MAGENTA), Vector3(0, 0.2, 0))
 	return root
@@ -232,24 +344,34 @@ static func scrap(data: ScrapDef, state: int = SlotGrid.State.RAW, tint := Color
 
 # --- Carts and floats ---
 
+## A wheel that visibly rolls: rotate the "wheel" node about X. Bright
+## reflectors and thick spokes make the spin easy to see.
 static func wheel(parent: Node3D, pos: Vector3, level: int) -> Node3D:
 	var hub := Node3D.new()
 	hub.position = pos
 	hub.add_to_group("wheel")
 	parent.add_child(hub)
-	var radius := 0.45 if level == 0 else 0.5
+	var radius := wheel_radius(level)
 	var tire := Mats.obj("plain", Color(0.1, 0.1, 0.11))
+	var flat := Vector3(0, 0, PI / 2.0)
 	if level == 0:
-		ring(hub, radius, radius - 0.06, tire, Vector3.ZERO, Vector3(0, 0, PI / 2.0))
-		for i in 6:
-			box(hub, Vector3(0.015, radius * 1.85, 0.015), Mats.obj("metal", Color(0.8, 0.8, 0.82)), Vector3.ZERO, Vector3(PI * i / 6.0, 0, 0))
+		ring(hub, radius, radius - 0.07, tire, Vector3.ZERO, flat)
+		ring(hub, radius - 0.06, radius - 0.09, Mats.obj("metal", Color(0.8, 0.8, 0.82)), Vector3.ZERO, flat)
+		for i in 4:
+			box(hub, Vector3(0.03, radius * 1.8, 0.03), Mats.obj("metal", Color(0.75, 0.75, 0.78)), Vector3.ZERO, Vector3(PI * i / 4.0, 0, 0))
+		box(hub, Vector3(0.05, 0.1, 0.06), Mats.obj("plain", Color(1.0, 0.4, 0.1), 1.2), Vector3(0, radius - 0.17, 0))
 	else:
-		ring(hub, radius, radius - 0.15, tire, Vector3.ZERO, Vector3(0, 0, PI / 2.0))
-		tube(hub, radius - 0.15, radius - 0.15, 0.1, Mats.obj("metal", Color(0.85, 0.82, 0.25)), Vector3.ZERO, Vector3(0, 0, PI / 2.0), 12)
+		ring(hub, radius, radius - 0.15, tire, Vector3.ZERO, flat)
+		tube(hub, radius - 0.15, radius - 0.15, 0.1, Mats.obj("metal", Color(0.85, 0.82, 0.25)), Vector3.ZERO, flat, 12)
 		for i in 3:
-			box(hub, Vector3(0.12, radius * 0.6, 0.05), Mats.obj("metal", Color(0.3, 0.3, 0.3)), Vector3.ZERO, Vector3(PI * i / 3.0, 0, 0))
-	tube(hub, 0.05, 0.05, 0.16, Mats.obj("metal", Color(0.5, 0.5, 0.5)), Vector3.ZERO, Vector3(0, 0, PI / 2.0))
+			box(hub, Vector3(0.12, (radius - 0.15) * 1.9, 0.07), Mats.obj("metal", Color(0.25, 0.25, 0.28)), Vector3.ZERO, Vector3(PI * i / 3.0, 0, 0))
+		box(hub, Vector3(0.13, 0.08, 0.08), Mats.obj("plain", Color(0.9, 0.15, 0.15)), Vector3(0, radius - 0.2, 0))
+	tube(hub, 0.05, 0.05, 0.16, Mats.obj("metal", Color(0.5, 0.5, 0.5)), Vector3.ZERO, flat)
 	return hub
+
+
+static func wheel_radius(level: int) -> float:
+	return 0.45 if level == 0 else 0.5
 
 
 ## Height of the deck top. Without wheels the cart rests on hollow blocks.
@@ -257,39 +379,65 @@ static func deck_height(wheels_on: bool) -> float:
 	return 0.75 if wheels_on else 0.36
 
 
-## World position of a slot's mount point on a cart at the origin.
+## Position of a slot's mount point on a cart at the origin.
 static func mount_point(slot: SlotDef, wheels_on: bool) -> Vector3:
 	return slot.local_pos + Vector3(0, deck_height(wheels_on) - 0.75, 0)
 
 
 ## The bamboo-and-plywood kariton with everything screwed to it.
-static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0) -> Node3D:
+## Children: "Running" (wheels, steered by "Steer" nodes) stays on the
+## ground, and "Deck" tilts in turns around the axle line.
+static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0, covered := false) -> Node3D:
 	var root := Node3D.new()
 	root.name = "CartModel"
+	var running := Node3D.new()
+	running.name = "Running"
+	root.add_child(running)
+	var pivot := wheel_radius(wheel_level) if wheels_on else 0.3
+	var deck := Node3D.new()
+	deck.name = "Deck"
+	deck.position.y = pivot
+	root.add_child(deck)
+	var body := Node3D.new()
+	body.name = "Body"
+	body.position.y = -pivot
+	deck.add_child(body)
 	var drop := deck_height(wheels_on) - 0.75
 	var wood := Mats.obj("wood", Color(0.72, 0.5, 0.3))
 	var bamboo := Mats.obj("bamboo", Color(0.88, 0.76, 0.45))
-	box(root, Vector3(1.8, 0.1, 3.9), wood, Vector3(0, 0.7 + drop, 0))
+	box(body, Vector3(1.8, 0.1, 3.9), wood, Vector3(0, 0.7 + drop, 0))
 	for x: float in [-0.92, 0.92]:
-		tube(root, 0.06, 0.06, 4.0, bamboo, Vector3(x, 0.64 + drop, 0), Vector3(PI / 2.0, 0, 0))
+		tube(body, 0.06, 0.06, 4.0, bamboo, Vector3(x, 0.64 + drop, 0), Vector3(PI / 2.0, 0, 0))
 	for z: float in [-1.85, 0.0, 1.85]:
-		tube(root, 0.05, 0.05, 1.9, bamboo, Vector3(0, 0.62 + drop, z), Vector3(0, 0, PI / 2.0))
+		tube(body, 0.05, 0.05, 1.9, bamboo, Vector3(0, 0.62 + drop, z), Vector3(0, 0, PI / 2.0))
 	# Push bar at the back.
 	for x: float in [-0.6, 0.6]:
-		tube(root, 0.035, 0.035, 0.7, bamboo, Vector3(x, 0.95 + drop, 2.15), Vector3(-0.5, 0, 0))
-	tube(root, 0.04, 0.04, 1.4, bamboo, Vector3(0, 1.25 + drop, 2.32), Vector3(0, 0, PI / 2.0))
-	var plate := box(root, Vector3(0.7, 0.18, 0.03), Mats.obj("plain", Color(0.95, 0.85, 0.2)), Vector3(0, 0.55 + drop, -1.97))
+		tube(body, 0.035, 0.035, 0.75, bamboo, Vector3(x, 1.05 + drop, 2.2), Vector3(-0.45, 0, 0))
+	tube(body, 0.04, 0.04, 1.4, bamboo, Vector3(0, 1.38 + drop, 2.36), Vector3(0, 0, PI / 2.0))
+	var plate := box(body, Vector3(0.7, 0.18, 0.03), Mats.obj("plain", Color(0.95, 0.85, 0.2)), Vector3(0, 0.55 + drop, -1.97))
 	text(plate, "KAROSA", Vector3(0, 0, -0.02), 0.0025, Color(0.1, 0.15, 0.5), Vector3(0, PI, 0))
 	if wheels_on:
-		for x: float in [-WHEEL_X, WHEEL_X]:
-			for z: float in [-WHEEL_Z, WHEEL_Z]:
-				wheel(root, Vector3(x, 0.45 if wheel_level == 0 else 0.5, z), wheel_level)
+		var r := wheel_radius(wheel_level)
 		for z: float in [-WHEEL_Z, WHEEL_Z]:
-			tube(root, 0.03, 0.03, 2.1, Mats.obj("metal", Color(0.45, 0.45, 0.45)), Vector3(0, 0.45, z), Vector3(0, 0, PI / 2.0))
+			tube(running, 0.035, 0.035, 2.1, Mats.obj("metal", Color(0.45, 0.45, 0.45)), Vector3(0, r, z), Vector3(0, 0, PI / 2.0))
+			for x: float in [-WHEEL_X, WHEEL_X]:
+				if z < 0.0:
+					var steer := Node3D.new()
+					steer.position = Vector3(x, r, z)
+					steer.add_to_group("steer")
+					running.add_child(steer)
+					wheel(steer, Vector3.ZERO, wheel_level)
+				else:
+					wheel(running, Vector3(x, r, z), wheel_level)
+			# Struts from the axle up to the deck.
+			for x: float in [-0.7, 0.7]:
+				box(running, Vector3(0.06, 0.75 - r, 0.06), Mats.obj("metal", Color(0.4, 0.4, 0.42)), Vector3(x, (0.7 + r) / 2.0, z))
 	else:
 		for x: float in [-0.7, 0.7]:
 			for z: float in [-1.4, 1.4]:
-				box(root, Vector3(0.4, 0.3, 0.2), Mats.obj("hollow_block", Color(0.8, 0.8, 0.78)), Vector3(x, 0.15, z))
+				box(running, Vector3(0.4, 0.3, 0.2), Mats.obj("hollow_block", Color(0.8, 0.8, 0.78)), Vector3(x, 0.15, z))
+	if covered:
+		_shell(body, drop, wheels_on)
 	var roof_poles := {}
 	for slot in grid.chassis.slots:
 		var placed := grid.placement(slot.id)
@@ -299,17 +447,51 @@ static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0) -> Node3D:
 		node.name = String(slot.id)
 		node.position = mount_point(slot, wheels_on)
 		node.rotation.y = SOCKET_YAW[slot.socket]
-		root.add_child(node)
-		if slot.socket == SlotDef.Socket.ROOF:
-			roof_poles[slot.local_pos.z] = slot.local_pos.y
-		elif slot.socket == SlotDef.Socket.SIDE_L or slot.socket == SlotDef.Socket.SIDE_R:
-			box(root, Vector3(0.2, 0.06, 0.4), wood, node.position + Vector3(-signf(slot.local_pos.x) * 0.08, -0.03, 0))
+		body.add_child(node)
+		match slot.socket:
+			SlotDef.Socket.ROOF:
+				roof_poles[slot.local_pos.z] = slot.local_pos.y
+			SlotDef.Socket.SIDE_L, SlotDef.Socket.SIDE_R:
+				if not covered:
+					box(body, Vector3(0.5, 0.08, 0.7), wood, node.position + Vector3(-signf(slot.local_pos.x) * 0.1, -0.04, 0))
+			SlotDef.Socket.FRONT, SlotDef.Socket.TAIL:
+				if not covered:
+					box(body, Vector3(0.9, 0.08, 0.55), wood, node.position + Vector3(0, -0.04, signf(slot.local_pos.z) * -0.08))
 	for z: float in roof_poles:
 		var top: float = roof_poles[z] + drop
 		var base := 0.75 + drop
-		tube(root, 0.05, 0.05, top - base, bamboo, Vector3(0, (top + base) / 2.0, z))
-		box(root, Vector3(0.5, 0.05, 0.5), wood, Vector3(0, top - 0.025, z))
+		tube(body, 0.05, 0.05, top - base, bamboo, Vector3(0, (top + base) / 2.0, z))
+		box(body, Vector3(0.5, 0.05, 0.5), wood, Vector3(0, top - 0.025, z))
 	return root
+
+
+## Plywood panels that enclose the cart like a festival float, with a
+## scalloped skirt, a wide ledge for the edge mounts and a sunburst backdrop.
+static func _shell(body: Node3D, drop: float, wheels_on: bool) -> void:
+	var red := Mats.obj("wood", Color(0.85, 0.18, 0.22))
+	var gold := Mats.obj("wood", Color(1.0, 0.8, 0.2))
+	var blue := Mats.obj("wood", Color(0.15, 0.32, 0.8))
+	var low := 0.12 if wheels_on else 0.02
+	var top := 0.74 + drop
+	var height := top - low
+	box(body, Vector3(2.75, 0.06, 4.9), gold, Vector3(0, top - 0.03, 0))
+	for side: float in [-1.0, 1.0]:
+		box(body, Vector3(0.05, height, 4.9), red, Vector3(side * 1.36, low + height / 2.0, 0))
+		for i in 12:
+			ball(body, 0.12, Mats.obj("fabric", [Color(1, 1, 1), Color(1, 0.85, 0.2)][i % 2], 0.2), Vector3(side * 1.39, top - 0.08, -2.3 + i * 0.42), 0.8)
+	for end: float in [-1.0, 1.0]:
+		box(body, Vector3(2.75, height, 0.05), blue, Vector3(0, low + height / 2.0, end * 2.45))
+	# Backdrop at the rear.
+	var back := Node3D.new()
+	back.position = Vector3(0, top, 2.3)
+	body.add_child(back)
+	box(back, Vector3(2.5, 1.9, 0.06), blue, Vector3(0, 0.95, 0))
+	tube(back, 0.55, 0.55, 0.08, gold, Vector3(0, 1.2, -0.04), Vector3(PI / 2.0, 0, 0), 16)
+	for i in 8:
+		var a := TAU * i / 8.0
+		prism(back, Vector3(0.25, 0.45, 0.06), gold, Vector3(sin(a) * 0.82, 1.2 + cos(a) * 0.82, -0.05), Vector3(0, 0, -a))
+	for i in 3:
+		prism(back, Vector3(0.3, 0.3, 0.06), Mats.obj("plain", Color(1, 0.9, 0.3), 0.8), Vector3(-0.9 + i * 0.9, 1.75, -0.05), Vector3(0, 0, PI))
 
 
 ## A rival barangay's float for the parade.

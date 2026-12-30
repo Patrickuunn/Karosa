@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="SynergyDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/synergy_def.gd" id="1_ksvtq"]
+
+[resource]
+script = ExtResource("1_ksvtq")
+id = &"electric_parade"
+display_name = "Electric Parade"
+required_tags = PackedStringArray("electric")
+hype_bonus = 25

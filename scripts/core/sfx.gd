@@ -87,7 +87,7 @@ static func _make(name: String) -> AudioStreamWAV:
 	var out := PackedFloat32Array()
 	var length: float = {"pickup": 0.18, "error": 0.35, "saw": 0.5, "drill": 0.6, "brush": 0.6, "thud": 0.35,
 		"screw": 0.12, "horn": 0.7, "cheer": 2.5, "crickets": 2.0, "step": 0.08, "wipeout": 1.0,
-		"fanfare": 2.4, "drum": 0.2, "music": 16.0, "click": 0.05}.get(name, 0.2)
+		"fanfare": 2.4, "drum": 0.2, "music": 16.0, "click": 0.05, "chatter": 6.0, "cash": 0.5, "oof": 0.35, "crash": 0.6, "rattle": 0.25}.get(name, 0.2)
 	out.resize(int(RATE * length))
 	var smooth := 0.0
 	for i in out.size():
@@ -137,6 +137,26 @@ static func _make(name: String) -> AudioStreamWAV:
 				v = (sin(TAU * notes[n] * t) + 0.3 * sin(TAU * notes[n] * 2.0 * t)) * 0.3 * env
 			"music":
 				v = _music_sample(t, rng)
+			"chatter":
+				# Overlapping syllable-like bursts from several voices.
+				for voice in 4:
+					var rate := 3.2 + voice * 0.9
+					var syll := fmod(t * rate + voice * 0.37, 1.0)
+					var word := sin(t * (0.6 + voice * 0.23) + voice) > -0.2
+					var pitch := 150.0 + voice * 45.0 + 30.0 * sin(t * 2.3 + voice * 1.7)
+					var env := sin(syll * PI) if word and syll < 0.75 else 0.0
+					var form := sin(TAU * pitch * t) * 0.5 + sin(TAU * pitch * 2.0 * t + sin(t * 9.0 + voice)) * 0.3 + sin(TAU * (700.0 + 300.0 * sin(t * rate)) * t) * 0.12
+					v += form * env * 0.11
+			"cash":
+				v = (sin(TAU * 1568.0 * t) + sin(TAU * 2093.0 * t) * 0.7) * exp(-u * 5.0) * 0.35 * (1.0 if u > 0.15 or u < 0.08 else 0.0)
+			"oof":
+				var p := 220.0 - 120.0 * u
+				v = (sin(TAU * p * t) * 0.6 + sin(TAU * p * 2.0 * t) * 0.25) * sin(PI * u) * 0.6
+			"crash":
+				smooth = lerpf(smooth, rng.randf_range(-1, 1), 0.6)
+				v = smooth * exp(-u * 4.0) * 0.8 + sin(TAU * 70.0 * t) * exp(-u * 8.0) * 0.6
+			"rattle":
+				v = rng.randf_range(-1, 1) * (0.6 if fmod(t, 0.04) < 0.015 else 0.1) * (1.0 - u) * 0.5
 		out[i] = v
 	return _wav(out)
 

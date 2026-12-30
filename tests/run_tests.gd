@@ -53,8 +53,52 @@ func _init() -> void:
 	_check(shop.attach(&"roof_front") and shop.part_count() == 1, "attach held item")
 	shop.drop_held()
 	shop.pick_up(wheels)
-	_check(shop.upgrade_wheels() and shop.wheel_level == 1, "tricycle wheel upgrade")
+	_check(shop.fit_upgrade() and shop.wheel_level == 1, "tricycle wheel upgrade")
 	_check(JudgeScore.rate(shop.grid).Craftsmanship == 10, "fully finished parts max craftsmanship")
+
+	var bote: ScrapDef = load("res://data/scraps/bote.tres")
+	var bakal: ScrapDef = load("res://data/scraps/bakal.tres")
+	var orchids: ScrapDef = load("res://data/scraps/orchids.tres")
+	var shell: ScrapDef = load("res://data/scraps/float_shell.tres")
+	var money := Workshop.new(SlotGrid.new(chassis))
+	money.pick_up(bote)
+	money.pick_up(bakal)
+	money.pick_up(flower)
+	money.select(0)
+	_check(money.placement_problem(chassis.slots[4]).begins_with("Sell"), "recyclables can't go on the cart")
+	_check(not money.trim(), "recyclables can't be sawn")
+	_check(money.sell_recyclables() == 20 and money.money == Workshop.START_MONEY + 20 and money.backpack.size() == 1, "selling bote and bakal pays PHP 20")
+	_check(money.buy_problem(orchids).begins_with("Not enough"), "can't buy without money")
+	money.money = 500
+	_check(money.buy(orchids) and money.money == 380 and money.held().state == SlotGrid.State.PAINTED_LIT, "bought flowers are ready to use")
+	money.buy(shell)
+	_check(money.fit_upgrade() and money.covered, "body shell encloses the cart")
+	_check(money.buy_problem(shell) != "", "only one body shell")
+	_check(Workshop.prize(1, 30) > Workshop.prize(3, 30), "1st place pays more than 3rd")
+	_check(Workshop.new(null, 2).scraps_per_day() > Workshop.new(null, 7).scraps_per_day(), "short deadlines spawn more scrap")
+	_check(Workshop.new(null, 2).luck() > Workshop.new(null, 7).luck(), "short deadlines find rarer scrap")
+	_check(Workshop.new(null, 1).parade_day == 2 and Workshop.new(null, 99).parade_day == 7, "deadline is 2 to 7 days")
+	money.damage(30.0)
+	_check(money.repair_needed() and is_equal_approx(money.condition, 70.0), "cart condition wears down")
+	money.repair()
+	_check(not money.repair_needed(), "repair restores condition")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	var shop_only := 0
+	for i in 300:
+		if Catalog.random_scrap(rng, 1.6).shop != &"":
+			shop_only += 1
+	_check(shop_only == 0, "shop items never spawn on the street")
+
+	Keys.reset()
+	_check(Keys.key("ride") == KEY_G, "ride is G by default")
+	_check(Keys.conflict("ride", KEY_E) == "use", "a used key is refused")
+	_check(Keys.conflict("perform", KEY_SPACE) == "", "perform may share Space with jump")
+	Keys.bindings["ride"] = KEY_K
+	_check(Keys.conflict("ride", KEY_G) == "" and Keys.key("ride") == KEY_K, "rebinding frees the old key")
+	Keys.reset()
+	JudgeScore.rate(money.grid, true)
+	_check(JudgeScore.rate(money.grid, true).has("Floral"), "a floral judge scores flowers")
 
 	var layout := Town.parade_layout()
 	var route: Route = layout.route

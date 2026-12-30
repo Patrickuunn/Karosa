@@ -37,6 +37,12 @@ var judges: Array[Dictionary] = []
 var scrap_spots: PackedVector3Array = []
 var lamps: Array[OmniLight3D] = []
 var paint_buckets: Array[Dictionary] = []
+## Road hazards the cart feels in free roam: { pos, r, kind }.
+var bumps: Array[Dictionary] = []
+## Shops: { kind, name, keeper (Vector3), items: [{ scrap, pos, yaw }] }.
+var shops: Array[Dictionary] = []
+## Areas where street scrap must not spawn (shop floors).
+var no_scrap: Array[Rect2] = []
 var b := StaticBatch.new()
 var root: Node3D
 var rng := RandomNumberGenerator.new()
@@ -137,11 +143,34 @@ func sign_text(xf: Transform3D, local: Vector3, words: String, size: float, colo
 	label.outline_size = 14
 	label.outline_modulate = outline
 	label.modulate = color
+	label.font = Fonts.display()
 	var t := at(xf, local)
 	label.transform = Transform3D(t.basis * Basis(Vector3.UP, PI), t.origin)
 	label.double_sided = false
 	root.add_child(label)
 	return label
+
+
+## A painted board on one or two posts with the text on its front (-Z side).
+## Returns the board's world centre.
+func signboard(base: Vector3, yaw: float, words: String, size := 0.006, board := Color(0.55, 0.32, 0.18),
+		ink := Color(1, 0.95, 0.8), height := 1.6, posts := true) -> Vector3:
+	var xf := lot(base, yaw)
+	var lines := words.split("\n")
+	var longest := 0
+	for line in lines:
+		longest = maxi(longest, line.length())
+	var w := longest * 64.0 * size * 0.62 + 0.35
+	var h := lines.size() * 64.0 * size * 1.15 + 0.25
+	var centre := Vector3(0, height + h / 2.0, 0)
+	lbox(xf, centre - Vector3(0, h / 2.0, 0), Vector3(w, h, 0.07), "wood", board)
+	lbox(xf, centre - Vector3(0, h / 2.0 + 0.04, 0), Vector3(w + 0.1, 0.06, 0.1), "wood", board.darkened(0.35))
+	lbox(xf, centre + Vector3(0, h / 2.0, 0), Vector3(w + 0.1, 0.06, 0.1), "wood", board.darkened(0.35))
+	if posts:
+		for x: float in ([-w / 2.0 + 0.1, w / 2.0 - 0.1] if w > 1.2 else [0.0]):
+			lbox(xf, Vector3(x, 0, 0.06), Vector3(0.08, height + h * 0.9, 0.08), "wood", Color(0.45, 0.3, 0.2), true)
+	sign_text(xf, centre + Vector3(0, 0, -0.045), words, size, ink, Color(0.15, 0.08, 0.05))
+	return xf * centre
 
 
 func is_road(p: Vector2, margin := 0.0) -> bool:
@@ -171,23 +200,70 @@ func _ground_and_streets() -> void:
 				if not _near_crossing(t):
 					b.cube(Vector3(c + side * (ROAD_HALF + 0.08), 0.07, t), Vector3(0.16, 0.14, 5.0), w("concrete"), stripe)
 					b.cube(Vector3(t, 0.071, c + side * (ROAD_HALF + 0.08)), Vector3(5.0, 0.14, 0.16), w("concrete"), stripe)
-		# Dashed centre lines.
-		for k in 50:
-			var t := -EXTENT + 2.0 + k * 4.0
-			if not _near_crossing(t):
-				b.cube(Vector3(c, 0.025, t), Vector3(0.15, 0.01, 2.0), w("plain"), Color(0.95, 0.95, 0.9))
-				b.cube(Vector3(t, 0.026, c), Vector3(2.0, 0.01, 0.15), w("plain"), Color(0.95, 0.95, 0.9))
+		# Gutters with drain grates along both curbs.
+		for side: float in [-1.0, 1.0]:
+			var g := c + side * (ROAD_HALF - 0.2)
+			b.cube(Vector3(g, 0.022, 0), Vector3(0.4, 0.01, EXTENT * 2), w("concrete"), Color(0.45, 0.45, 0.45))
+			b.cube(Vector3(0, 0.023, g), Vector3(EXTENT * 2, 0.01, 0.4), w("concrete"), Color(0.45, 0.45, 0.45))
+			for k in 16:
+				var t := -EXTENT + 8.0 + k * 12.0
+				if not _near_crossing(t):
+					_grate(Vector3(g, 0.03, t), 0.0)
+					_grate(Vector3(t, 0.031, g), PI / 2.0)
 	for i in STREETS.size():
 		for j in STREETS.size():
-			b.cube(Vector3(STREETS[i], 0.03, STREETS[j]), Vector3(ROAD_HALF * 2, 0.02, ROAD_HALF * 2), w("asphalt"))
+			var cross := Vector3(STREETS[i], 0, STREETS[j])
+			b.cube(cross + Vector3(0, 0.03, 0), Vector3(ROAD_HALF * 2, 0.02, ROAD_HALF * 2), w("asphalt"))
+			# Zebra crossings on all four sides.
+			for k in 9:
+				var x := -ROAD_HALF + 0.5 + k * 1.0
+				for side: float in [-1.0, 1.0]:
+					var d := side * (ROAD_HALF + 1.4)
+					b.cube(cross + Vector3(x, 0.034, d), Vector3(0.5, 0.01, 2.2), w("plain"), Color(0.95, 0.95, 0.9))
+					b.cube(cross + Vector3(d, 0.035, x), Vector3(2.2, 0.01, 0.5), w("plain"), Color(0.95, 0.95, 0.9))
+	# Manholes, rough patches and extra potholes on every street.
+	for k in 22:
+		var c: float = STREETS[k % 3]
+		var along := rng.randf_range(-92, 92)
+		if _near_crossing(along):
+			continue
+		var off := rng.randf_range(-2.2, 2.2)
+		var p := Vector3(c + off, 0, along) if k % 2 else Vector3(along, 0, c + off)
+		b.cylinder(Transform3D(Basis(), p + Vector3(0, 0.035, 0)), 0.42, 0.42, 0.02, w("metal"), Color(0.35, 0.33, 0.3), 12)
+		for bar in 4:
+			b.cube(p + Vector3(0, 0.047, -0.27 + bar * 0.18), Vector3(0.6, 0.006, 0.05), w("metal"), Color(0.22, 0.21, 0.2))
+		bumps.append({"pos": p, "r": 0.4, "kind": "manhole"})
+	for k in 18:
+		var c: float = STREETS[k % 3]
+		var along := rng.randf_range(-90, 90)
+		if _near_crossing(along):
+			continue
+		var length := rng.randf_range(5.0, 11.0)
+		var p := Vector3(c + rng.randf_range(-1.5, 1.5), 0, along) if k % 2 else Vector3(along, 0, c + rng.randf_range(-1.5, 1.5))
+		var size := Vector3(rng.randf_range(3.0, 5.5), 0.012, length) if k % 2 else Vector3(length, 0.012, rng.randf_range(3.0, 5.5))
+		b.cube(p + Vector3(0, 0.032, 0), size, w("dirt"), Color(0.62, 0.58, 0.55))
+		for g in 14:
+			b.cube(p + Vector3(rng.randf_range(-size.x, size.x) * 0.45, 0.04, rng.randf_range(-size.z, size.z) * 0.45), Vector3(0.18, 0.04, 0.15), w("concrete"), Color(0.5, 0.48, 0.45), false, rng.randf() * PI)
+		bumps.append({"pos": p, "r": maxf(size.x, size.z) / 2.0, "extent": Vector2(size.x, size.z) / 2.0, "kind": "rough"})
 	for hole in potholes:
-		_pothole(route.point(hole.s, hole.x), hole.r)
+		var hp := route.point(hole.s, hole.x)
+		_pothole(hp, hole.r)
+		bumps.append({"pos": hp, "r": hole.r, "kind": "pothole"})
 	for k in 14:
 		var c: float = STREETS[rng.randi() % 3]
 		var along := rng.randf_range(-90, 90)
 		var p := Vector3(c + rng.randf_range(-3, 3), 0, along) if k % 2 else Vector3(along, 0, c + rng.randf_range(-3, 3))
 		if c != 0.0 or k % 2 == 0:
-			_pothole(p, rng.randf_range(0.5, 1.0))
+			var r := rng.randf_range(0.5, 1.0)
+			_pothole(p, r)
+			bumps.append({"pos": p, "r": r, "kind": "pothole"})
+
+
+func _grate(p: Vector3, yaw: float) -> void:
+	b.cube(p, Vector3(0.42, 0.012, 0.8), w("metal"), Color(0.18, 0.18, 0.18), false, yaw)
+	for i in 6:
+		var off := Vector3(0, 0.008, -0.3 + i * 0.12).rotated(Vector3.UP, yaw)
+		b.cube(p + off, Vector3(0.38, 0.01, 0.04), w("metal"), Color(0.4, 0.4, 0.4), false, yaw)
 
 
 func _near_crossing(t: float) -> bool:
@@ -238,7 +314,8 @@ func _parade_dressing() -> void:
 			lbox(xf, Vector3(x, 0.6, -1.4), Vector3(0.12, 2.9, 0.12), "bamboo")
 			lbox(xf, Vector3(x, 0.6, 1.3), Vector3(0.12, 2.9, 0.12), "bamboo")
 		b.gable(at(xf, Vector3(0, 3.5, 0), PI / 2.0), 3.4, 0.9, 7.6, w("fabric"), Color(1.0, 0.82, 0.12))
-		sign_text(xf, Vector3(0, 3.0, -1.5), "HURADO", 0.012, Color(1, 0.9, 0.3), Color(0.5, 0.05, 0.05))
+		lbox(xf, Vector3(0, 2.55, -1.42), Vector3(4.2, 0.9, 0.06), "fabric", Color(0.75, 0.08, 0.12))
+		sign_text(xf, Vector3(0, 3.0, -1.47), "HURADO", 0.012, Color(1, 0.9, 0.3), Color(0.5, 0.05, 0.05))
 	# Finish arch.
 	var fin := route.sample(finish_s)
 	var arch := lot(fin.pos, fin.yaw)
@@ -292,7 +369,7 @@ func _home() -> void:
 	lbox(house, Vector3(-1.5, 0, 1.0), Vector3(1.4, 0.75, 0.9), "wood", Color(0.62, 0.42, 0.25), true)
 	lbox(house, Vector3(-0.6, 0.75, 3.25), Vector3(0.8, 0.6, 0.05), "plain", Color(0.15, 0.2, 0.3))
 	sign_text(house, Vector3(-0.6, 1.05, 3.2), "Home Sweet Home", 0.003, Color(1, 0.95, 0.85))
-	sign_text(lot(BED + Vector3(0, 1.6, 0), 0.0), Vector3.ZERO, "Kama (bed)", 0.006, Color(0.95, 0.95, 1.0))
+	signboard(Vector3(BED.x, 0, 30.26), 0.0, "KAMA (bed)", 0.004, Color(0.95, 0.9, 0.8), Color(0.3, 0.15, 0.4), 1.4, false)
 	# Yard: concrete pad, bamboo fence with a gate to the street.
 	b.cube(Vector3(30, 0.04, 15), Vector3(24, 0.06, 16), w("concrete"), Color(0.9, 0.9, 0.88))
 	for x: float in [17.5, 42.5]:
@@ -306,7 +383,7 @@ func _home() -> void:
 	lbox(bench, Vector3(-0.8, 0.9, 0), Vector3(0.25, 0.2, 0.3), "metal", Color(0.3, 0.35, 0.4))
 	for k in 4:
 		lbox(bench, Vector3(0.4 + k * 0.15, 0.9, 0.3), Vector3(0.1, 0.05, 0.25), "wood", Color(0.8, 0.62, 0.4))
-	sign_text(lot(BENCH + Vector3(0, 2.0, 0), PI / 2.0), Vector3.ZERO, "Lagari (saw bench)", 0.006, Color(1, 0.95, 0.8))
+	signboard(BENCH + Vector3(-0.9, 0, 0), PI / 2.0, "LAGARI\n(saw bench)", 0.005, Color(0.55, 0.32, 0.18), Color(1, 0.95, 0.8), 1.3)
 	# Paint shelf: buckets are looked up by colour.
 	var shelf := lot(PAINT_SHELF, PI / 2.0)
 	lbox(shelf, Vector3.ZERO, Vector3(4.0, 0.6, 0.9), "wood", Color(0.55, 0.38, 0.22), true)
@@ -319,7 +396,7 @@ func _home() -> void:
 		b.cube(p + Vector3(0, 0.22, -0.2), Vector3(0.3, 0.16, 0.03), w("plain"), c)
 		paint_buckets.append({"name": paint_name, "color": c, "pos": p + Vector3(0, 0.3, 0)})
 		k += 1
-	sign_text(lot(PAINT_SHELF + Vector3(0, 1.9, 0), PI / 2.0), Vector3.ZERO, "Pintura (paint)", 0.006, Color(1, 0.95, 0.8))
+	signboard(PAINT_SHELF + Vector3(-0.9, 0, 0), PI / 2.0, "PINTURA\n(paint)", 0.005, Color(0.2, 0.4, 0.75), Color(1, 1, 0.9), 1.2)
 	# Cart parking spot and a wall of tools.
 	b.cube(CART_HOME + Vector3(0, 0.075, 0), Vector3(3.0, 0.02, 5.0), w("plain"), Color(0.95, 0.8, 0.2))
 	b.cube(CART_HOME + Vector3(0, 0.08, 0), Vector3(2.8, 0.02, 4.8), w("concrete"), Color(0.8, 0.8, 0.78))
@@ -330,7 +407,6 @@ func _home() -> void:
 	_clothesline(Vector3(38, 0, 25), Vector3(38, 0, 12))
 	b.post(Vector3(40.5, 0, 20), 0.5, 1.0, w("metal"), Color(0.2, 0.4, 0.8), 12, true)
 	b.cylinder(Transform3D(Basis(), Vector3(40.5, 1.0, 20)), 0.5, 0.5, 0.02, w("plain"), Color(0.15, 0.25, 0.4))
-	sign_text(lot(Vector3(40.5, 1.4, 20), PI / 2.0), Vector3.ZERO, "Drum ng tubig", 0.004, Color.WHITE)
 
 
 func _fence(a: Vector3, c: Vector3) -> void:
@@ -463,22 +539,103 @@ func vulcanizing(xf: Transform3D) -> void:
 	sign_text(xf, Vector3(0, 2.1, -3.05), "VULCA-\nNIZING\n24 HRS", 0.0045, Color(0.8, 0.05, 0.05), Color(1, 1, 1))
 
 
+## A big fenced junk yard: Mang Berto buys bote, bakal and plastik at his
+## booth by the gate and sells the good stuff from the rack.
 func junk_shop(xf: Transform3D) -> void:
+	var half := 11.0
+	var depth := 16.0
+	var sheet := Color(0.6, 0.55, 0.5)
 	for side: float in [-1.0, 1.0]:
-		lbox(xf, Vector3(side * 7.0, 0, 5.0), Vector3(0.1, 2.4, 10.0), "roof", Color(0.6, 0.55, 0.5), true)
-	lbox(xf, Vector3(0, 0, 10.0), Vector3(14.0, 2.4, 0.1), "roof", Color(0.6, 0.55, 0.5), true)
-	lbox(xf, Vector3(-5.0, 0, 0), Vector3(4.0, 2.4, 0.1), "roof", Color(0.55, 0.5, 0.45), true)
-	lbox(xf, Vector3(5.0, 0, 0), Vector3(4.0, 2.4, 0.1), "roof", Color(0.55, 0.5, 0.45), true)
-	b.cube(xf * Vector3(0, 0.03, 5.0), Vector3(14.0, 0.04, 10.0), w("dirt"))
-	for pile in 5:
-		var c := Vector3(rng.randf_range(-5, 5), 0, rng.randf_range(3, 8.5))
-		for k in 7:
-			var size := Vector3(rng.randf_range(0.4, 1.0), rng.randf_range(0.3, 0.7), rng.randf_range(0.4, 1.0))
-			b.box(at(xf, c + Vector3(rng.randf_range(-0.8, 0.8), size.y / 2.0 + rng.randf() * 0.4, rng.randf_range(-0.8, 0.8)), rng.randf() * PI), size,
+		lbox(xf, Vector3(side * half, 0, depth / 2.0), Vector3(0.1, 2.4, depth), "roof", sheet, true)
+		lbox(xf, Vector3(side * (half + 4.0) / 2.0, 0, 0), Vector3(half - 4.0, 2.4, 0.1), "roof", sheet.darkened(0.08), true)
+	lbox(xf, Vector3(0, 0, depth), Vector3(half * 2.0, 2.4, 0.1), "roof", sheet, true)
+	b.cube(xf * Vector3(0, 0.03, depth / 2.0), Vector3(half * 2.0, 0.04, depth), w("dirt"), Color.WHITE, false, xf.basis.get_euler().y)
+	no_scrap.append(_rect_of(xf, Vector3(0, 0, depth / 2.0), Vector2(half * 2.0 + 1.0, depth + 1.0)))
+	# Gate arch and sign.
+	for side: float in [-1.0, 1.0]:
+		lbox(xf, Vector3(side * 4.0, 0, 0), Vector3(0.25, 3.4, 0.25), "metal", Color(0.3, 0.3, 0.32), true)
+	lbox(xf, Vector3(0, 2.6, -0.05), Vector3(8.4, 1.1, 0.08), "plain", Color(0.95, 0.95, 0.9))
+	sign_text(xf, Vector3(0, 3.15, -0.1), "JUNK SHOP NI MANG BERTO\nBumibili ng Bote - Bakal - Plastik", 0.0055, Color(0.1, 0.3, 0.6), Color(1, 1, 1))
+	# Mang Berto's booth with a weighing scale.
+	var booth := Vector3(-7.0, 0, 3.0)
+	lbox(xf, booth + Vector3(0, 0, 0.9), Vector3(3.2, 2.5, 0.1), "wood", Color(0.6, 0.45, 0.3), true)
+	lbox(xf, booth + Vector3(0, 0, -0.6), Vector3(3.2, 0.95, 0.5), "wood", Color(0.55, 0.38, 0.22), true)
+	lbox(xf, booth + Vector3(0, 2.5, 0.1), Vector3(3.6, 0.1, 2.0), "roof", Color(0.75, 0.3, 0.22))
+	lbox(xf, booth + Vector3(0.7, 0.95, -0.6), Vector3(0.45, 0.12, 0.35), "metal", Color(0.85, 0.2, 0.15))
+	b.cylinder(at(xf, booth + Vector3(0.7, 1.2, -0.6)), 0.14, 0.14, 0.05, w("metal"), Color(0.9, 0.9, 0.92), 10)
+	signboard(xf * (booth + Vector3(-1.0, 0, -0.95)), xf.basis.get_euler().y, "BOTE  P6\nBAKAL  P14\nPLASTIK  P4", 0.0035, Color(0.98, 0.95, 0.85), Color(0.2, 0.1, 0.05), 1.0)
+	_shop_record("junk", xf, booth + Vector3(0, 0, 0.2), 0.0, Vector3(1.5, 0.95, 7.5), Vector3(1.6, 0, 0), Catalog.SHOPS.junk)
+	# The sales rack.
+	lbox(xf, Vector3(5.5, 0, 7.5), Vector3(10.4, 0.95, 1.1), "wood", Color(0.5, 0.36, 0.22), true)
+	lbox(xf, Vector3(5.5, 0, 8.2), Vector3(10.4, 2.2, 0.08), "roof", Color(0.55, 0.5, 0.45))
+	signboard(xf * Vector3(5.5, 0, 8.15), xf.basis.get_euler().y, "PANG-KAROSA! Magandang gamit", 0.004, Color(0.85, 0.2, 0.2), Color(1, 0.95, 0.6), 2.0, false)
+	# Piles of junk at the back.
+	for pile in 7:
+		var c := Vector3(rng.randf_range(-9.0, 9.0), 0, rng.randf_range(11.0, 15.0))
+		for k in 8:
+			var size := Vector3(rng.randf_range(0.4, 1.1), rng.randf_range(0.3, 0.8), rng.randf_range(0.4, 1.1))
+			b.box(at(xf, c + Vector3(rng.randf_range(-0.9, 0.9), size.y / 2.0 + rng.randf() * 0.5, rng.randf_range(-0.9, 0.9)), rng.randf() * PI), size,
 				w(["rust", "metal", "wood", "fabric"][k % 4]), Color.from_hsv(rng.randf(), 0.3, rng.randf_range(0.5, 0.9)))
-		scrap_spots.append(xf * (c + Vector3(1.3, 0, 0)))
-	lbox(xf, Vector3(0, 2.4, -0.1), Vector3(6.5, 1.0, 0.08), "plain", Color(0.95, 0.95, 0.9))
-	sign_text(xf, Vector3(0, 2.9, -0.16), "JUNK SHOP\nBote - Dyaryo - Bakal - Plastik", 0.0055, Color(0.1, 0.3, 0.6), Color(1, 1, 1))
+	for k in 4:
+		b.cylinder(Transform3D(Basis(), xf * Vector3(-9.5, 0.6 + k * 0.0, 6.0 + k * 1.3)), 0.35, 0.35, 1.2, w("rust"), Color(0.8, 0.75, 0.7), 10)
+	for k in 6:
+		b.cylinder(Transform3D(Basis(Vector3.FORWARD, PI / 2.0), xf * Vector3(9.5, 0.4, 3.0 + k * 0.6)), 0.4, 0.4, 0.25, w("plain"), Color(0.1, 0.1, 0.1), 12)
+
+
+## A storefront with a counter, a shopkeeper and goods on display tables.
+func store(xf: Transform3D, kind: String, title: String, wall: Color, awning: Color) -> void:
+	var width := 10.0
+	var depth := 7.0
+	lbox(xf, Vector3(0, 0, depth), Vector3(width, 3.0, 0.2), "plaster", wall, true)
+	for side: float in [-1.0, 1.0]:
+		lbox(xf, Vector3(side * width / 2.0, 0, depth / 2.0), Vector3(0.2, 3.0, depth), "plaster", wall, true)
+	lbox(xf, Vector3(0, 0, depth / 2.0), Vector3(width, 0.1, depth), "tile", Color(0.92, 0.9, 0.85))
+	lbox(xf, Vector3(0, 3.0, depth / 2.0), Vector3(width + 0.4, 0.3, depth + 0.4), "concrete", wall.darkened(0.2))
+	for k in 8:
+		lbox(xf, Vector3(-width / 2.0 + 0.62 + k * 1.25, 2.55, -0.45), Vector3(1.25, 0.08, 1.0), "fabric", awning if k % 2 else Color(0.97, 0.97, 0.95))
+	lbox(xf, Vector3(0, 3.0, -0.15), Vector3(width, 0.8, 0.1), "plain", awning.darkened(0.25))
+	sign_text(xf, Vector3(0, 3.42, -0.22), title, 0.0075, Color(1, 0.97, 0.85), Color(0.2, 0.05, 0.05))
+	b.box(at(xf, Vector3(-width / 2.0 + 0.6, 1.6, -0.02)), Vector3(0.05, 2.4, 0.05), w("metal"), Color(0.3, 0.3, 0.3))
+	# Counter at the back with the shopkeeper behind it.
+	lbox(xf, Vector3(0, 0, depth - 1.6), Vector3(4.0, 1.0, 0.6), "wood", Color(0.55, 0.38, 0.22), true)
+	lbox(xf, Vector3(1.4, 1.0, depth - 1.6), Vector3(0.4, 0.3, 0.35), "plain", Color(0.2, 0.2, 0.22))
+	var items: Array = Catalog.SHOPS[kind]
+	_shop_record(kind, xf, Vector3(0, 0, depth - 0.9), 0.0, Vector3(-3.2, 0.82, 2.6), Vector3(1.6, 0, 0), items)
+	for t in 2:
+		lbox(xf, Vector3(-2.4 + t * 3.2, 0, 2.6), Vector3(3.0, 0.8, 1.1), "wood", Color(0.62, 0.42, 0.25), true)
+		lbox(xf, Vector3(-2.4 + t * 3.2, 0.8, 2.6), Vector3(3.05, 0.02, 1.15), "fabric", awning)
+	if kind == "flowers":
+		for k in 10:
+			var p := xf * Vector3(rng.randf_range(-4.2, 4.2), 0, rng.randf_range(4.0, 5.6))
+			b.post(p, 0.2, 0.35, w("plain"), Color(0.75, 0.75, 0.78), 8)
+			b.sphere(p + Vector3(0, 0.55, 0), Vector3(0.3, 0.25, 0.3), w("foliage"), Color.from_hsv(rng.randf(), 0.6, 1.0))
+	else:
+		for k in 6:
+			lbox(xf, Vector3(-4.2 + k * 0.5, 0, 5.8), Vector3(0.45, rng.randf_range(0.6, 1.8), 0.45), "plain", Color.from_hsv(rng.randf(), 0.4, 0.8))
+
+
+## Rectangle (x, z) covering a lot-space box, for spawn exclusion.
+func _rect_of(xf: Transform3D, centre: Vector3, size: Vector2) -> Rect2:
+	var c := xf * centre
+	var flipped := absf(xf.basis.x.z) > 0.5
+	var s2 := Vector2(size.y, size.x) if flipped else size
+	return Rect2(Vector2(c.x, c.z) - s2 / 2.0, s2)
+
+
+## Records a shop: keeper stands at `keeper` (lot space), items are laid out
+## from `first` in steps of `step`.
+func _shop_record(kind: String, xf: Transform3D, keeper: Vector3, keeper_yaw: float, first: Vector3, step: Vector3, items: Array) -> void:
+	var entry := {"kind": kind, "name": Catalog.SHOP_NAMES[kind], "keeper": xf * keeper,
+		"keeper_yaw": xf.basis.get_euler().y + keeper_yaw, "items": []}
+	var yaw := xf.basis.get_euler().y
+	for i in items.size():
+		var local := first + step * i
+		if kind == "junk":
+			local = Vector3(1.2 + i * 1.7, 0.95, 7.4)
+		else:
+			local = Vector3([-3.4, -2.4, -1.4, 0.0, 1.0, 2.0][i], 0.82, 2.6)
+		entry.items.append({"scrap": items[i], "pos": xf * local, "yaw": yaw})
+	shops.append(entry)
 
 
 ## Hollow-block wall with graffiti and the classic warning sign.
@@ -495,6 +652,7 @@ func graffiti_wall(xf: Transform3D, length: float) -> void:
 			lbox(xf, Vector3(x + rng.randf_range(-1.2, 1.2), rng.randf_range(0.4, 1.4), -0.11), size, "plain", Color.from_hsv(rng.randf(), 0.7, 0.95))
 		var word: String = words[rng.randi() % words.size()]
 		var label := sign_text(xf, Vector3(x, 1.1, -0.14), word, 0.009 if "\n" in word else 0.0065, color, Color(0.1, 0.1, 0.1))
+		label.font = Fonts.marker()
 		label.rotation.z = rng.randf_range(-0.12, 0.12)
 		for drip in 4:
 			lbox(xf, Vector3(x + rng.randf_range(-1, 1), rng.randf_range(0.3, 0.7), -0.12), Vector3(0.04, rng.randf_range(0.2, 0.5), 0.01), "plain", color)
@@ -644,9 +802,9 @@ func _plaza_block() -> void:
 
 func _north_east_block() -> void:
 	var e := LOT_EDGE + 0.8
-	junk_shop(lot(Vector3(38, 0, -e), PI))
+	junk_shop(lot(Vector3(40, 0, -e), PI))
 	vulcanizing(lot(Vector3(58, 0, -e), PI))
-	_row(Vector3(29, 0, -e), Vector3.LEFT, 22.0, PI)
+	_row(Vector3(27, 0, -e), Vector3.LEFT, 20.0, PI)
 	_block(7, -63, 63, -7, ["s"])
 	graffiti_wall(lot(Vector3(22, 0, -35), PI / 2.0), 16.0)
 	for k in 6:
@@ -654,7 +812,12 @@ func _north_east_block() -> void:
 
 
 func _south_west_block() -> void:
-	_block(-63, 7, -7, 63, [], {"n": {1: "panaderya", 4: "sari"}, "s": {2: "wall"}})
+	var e := LOT_EDGE + 0.8
+	_block(-63, 7, -7, 63, ["n"], {"s": {2: "wall"}})
+	panaderya(lot(Vector3(-56, 0, e), 0.0))
+	store(lot(Vector3(-44, 0, e), 0.0), "flowers", "DANGWA FLOWER SHOP", Color(0.98, 0.88, 0.92), Color(0.9, 0.35, 0.55))
+	store(lot(Vector3(-30, 0, e), 0.0), "supply", "FIESTA SUPPLY & ELECTRONICS", Color(0.85, 0.92, 0.98), Color(0.15, 0.4, 0.85))
+	sari_sari(lot(Vector3(-16, 0, e), 0.0), "ATE LIZA")
 	for k in 6:
 		var p := Vector3(rng.randf_range(-55, -20), 0, rng.randf_range(22, 50))
 		_banana(p)
@@ -679,9 +842,10 @@ func _outskirts() -> void:
 		_row(Vector3(start + 56.0, 0, -70 - e), Vector3.LEFT, 56.0, PI)
 		_row(Vector3(start, 0, 70 + e), Vector3.RIGHT, 56.0, 0.0)
 	for k in 10:
-		var p := Vector3(rng.randf_range(-90, 90), 0, rng.randf_range(88, 97)) if k % 2 else Vector3(rng.randf_range(88, 97) * (1 if k % 4 == 1 else -1), 0, rng.randf_range(-90, 90))
+		var p := Vector3(rng.randf_range(-90, 90), 0, rng.randf_range(86, 92)) if k % 2 else Vector3(rng.randf_range(86, 92) * (1 if k % 4 == 1 else -1), 0, rng.randf_range(-90, 90))
 		if k % 3 == 0 and not b.is_blocked(Vector2(p.x, p.z), 5.0):
 			bahay_kubo(lot(p, rng.randf() * TAU))
+	_kanal(101.0)
 	# Rice field to the south, a tree line around the edge, hills beyond.
 	b.cube(Vector3(0, 0.02, 112), Vector3(200, 0.04, 16), w("rice"))
 	for k in 70:
@@ -699,6 +863,38 @@ func _outskirts() -> void:
 	for x: float in [-EXTENT - 30, EXTENT + 30]:
 		b.add_collision(Transform3D(Basis(), Vector3(x, 2, 0)), Vector3(2, 4, 300), false)
 		b.add_collision(Transform3D(Basis(), Vector3(0, 2, x)), Vector3(300, 4, 2), false)
+
+
+## Open concrete canal running east-west, crossed by footbridges at each street.
+func _kanal(z: float) -> void:
+	var width := 1.8
+	for side: float in [-1.0, 1.0]:
+		b.cube(Vector3(0, 0.15, z + side * (width / 2.0 + 0.15)), Vector3(EXTENT * 2 + 40, 0.3, 0.3), w("concrete"), Color(0.6, 0.6, 0.57))
+	b.cube(Vector3(0, 0.01, z), Vector3(EXTENT * 2 + 40, 0.02, width), w("dirt"), Color(0.25, 0.22, 0.18))
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.25, 0.32, 0.3, 0.85)
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.roughness = 0.1
+	water.metallic = 0.3
+	water.vertex_color_use_as_albedo = false
+	b.cube(Vector3(0, 0.08, z), Vector3(EXTENT * 2 + 40, 0.02, width), water)
+	for k in 12:
+		b.cube(Vector3(rng.randf_range(-100, 100), 0.1, z + rng.randf_range(-0.6, 0.6)), Vector3(0.3, 0.06, 0.2), w("plain"), Color.from_hsv(rng.randf(), 0.5, 0.8), false, rng.randf() * PI)
+	var gap := 0.0
+	var x := -EXTENT - 20.0
+	while x < EXTENT + 20.0:
+		var on_bridge := false
+		for c: float in STREETS:
+			if absf(x - c) < ROAD_HALF:
+				on_bridge = true
+		if not on_bridge:
+			b.add_collision(Transform3D(Basis(), Vector3(x + 2.0, 0.6, z)), Vector3(4.0, 1.2, width + 0.6), false)
+		x += 4.0
+	for c: float in STREETS:
+		b.cube(Vector3(c, 0.32, z), Vector3(ROAD_HALF * 2, 0.12, width + 1.0), w("concrete"), Color(0.7, 0.7, 0.68))
+		for side: float in [-1.0, 1.0]:
+			b.cube(Vector3(c + side * ROAD_HALF, 0.75, z), Vector3(0.12, 0.8, width + 1.0), w("metal"), Color(0.85, 0.7, 0.2))
+	signboard(Vector3(12.0, 0, z - 2.2), PI, "KANAL - BAWAL MAGTAPON NG BASURA!", 0.0045, Color(0.95, 0.95, 0.9), Color(0.75, 0.1, 0.1), 1.2)
 
 
 func _palm(p: Vector3) -> void:
@@ -818,11 +1014,15 @@ func _street_furniture() -> void:
 		for j in STREETS.size():
 			var p := Vector3(STREETS[i] + LOT_EDGE - 0.5, 0, STREETS[j] + LOT_EDGE - 0.5)
 			b.post(p, 0.05, 3.0, w("metal"), Color(0.5, 0.5, 0.5), 6, true)
-			var sx := sign_text(lot(p + Vector3(0, 2.8, 0), 0.0), Vector3.ZERO, STREET_NAMES_X[i], 0.005, Color.WHITE, Color(0.05, 0.4, 0.15))
-			sx.rotation.y = PI / 2.0
-			sx.double_sided = true
-			var sz := sign_text(lot(p + Vector3(0, 2.5, 0), 0.0), Vector3.ZERO, STREET_NAMES_Z[j], 0.005, Color.WHITE, Color(0.05, 0.4, 0.15))
-			sz.double_sided = true
+			for blade: Array in [[STREET_NAMES_X[i], 2.85, PI / 2.0], [STREET_NAMES_Z[j], 2.5, 0.0]]:
+				var name_text: String = blade[0]
+				var w := name_text.length() * 0.2 + 0.3
+				var bx := lot(p, blade[2])
+				lbox(bx, Vector3(0, blade[1] - 0.15, 0), Vector3(w, 0.3, 0.04), "plain", Color(0.08, 0.45, 0.2))
+				for face: float in [-1.0, 1.0]:
+					var label := sign_text(bx, Vector3(0, blade[1], face * 0.03), name_text, 0.0045, Color.WHITE, Color(0.05, 0.3, 0.1))
+					if face > 0.0:
+						label.rotation.y += PI
 	# Parked vehicles, away from the parade route.
 	jeepney(lot(Vector3(70 - 2.8, 0, 32), 0.0), "KAROSA - POBLACION\nVIA BAYAN")
 	jeepney(lot(Vector3(70 + 2.8, 0, -40), PI), "SAN ISIDRO EXPRESS")
@@ -830,7 +1030,7 @@ func _street_furniture() -> void:
 	for k in 4:
 		tricycle(lot(Vector3(70 - 3.0, 0, 46 + k * 2.6), 0.0))
 	b.block(Vector3(70 - 6.5, 0, 50), Vector3(0.5, 0.2, 0.5), w("plain"))
-	sign_text(lot(Vector3(70 - 5.0, 2.6, 50), -PI / 2.0), Vector3.ZERO, "TODA TERMINAL", 0.007, Color(1, 0.9, 0.2))
+	signboard(Vector3(70 - 6.8, 0, 50), PI / 2.0, "TODA TERMINAL", 0.006, Color(0.15, 0.35, 0.75), Color(1, 0.9, 0.2), 1.9)
 	_scrap_spots()
 
 
@@ -875,7 +1075,7 @@ func _scrap_spots() -> void:
 		var p := Vector2(rng.randf_range(-95, 95), rng.randf_range(-95, 95))
 		if is_road(p, 0.5) or b.is_blocked(p, 1.0):
 			continue
-		if Rect2(17, 7, 26, 25).has_point(p):
+		if Rect2(17, 7, 26, 25).has_point(p) or no_scrap.any(func(r: Rect2) -> bool: return r.has_point(p)):
 			continue
 		scrap_spots.append(Vector3(p.x, 0, p.y))
 	var kept: PackedVector3Array = []

@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_5s8l1"]
+
+[resource]
+script = ExtResource("1_5s8l1")
+id = &"speaker"
+display_name = "Videoke Speaker"
+tags = PackedStringArray("electric", "music")
+mass = 14.0
+height_add = 0.9
+com_offset = Vector3(0, 0.36, 0)
+hype = 24
+integrity = 10
+rarity = 0.0
+blurb = "Bass that shakes the whole street."
+shop = &"supply"
+price = 180

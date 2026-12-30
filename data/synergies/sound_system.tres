@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="SynergyDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/synergy_def.gd" id="1_n2jnx"]
+
+[resource]
+script = ExtResource("1_n2jnx")
+id = &"sound_system"
+display_name = "Sound System"
+required_tags = PackedStringArray("music")
+hype_bonus = 18

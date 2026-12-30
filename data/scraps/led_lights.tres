@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_lgyvm"]
+
+[resource]
+script = ExtResource("1_lgyvm")
+id = &"led_lights"
+display_name = "LED String Lights"
+tags = PackedStringArray("electric", "lamp", "light")
+mass = 2.0
+height_add = 0.9
+com_offset = Vector3(0, 0.36, 0)
+hype = 26
+integrity = 4
+rarity = 0.0
+blurb = "Blinking rainbow LEDs. Judges love them at night."
+shop = &"supply"
+price = 150

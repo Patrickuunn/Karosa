@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_wuroj"]
+
+[resource]
+script = ExtResource("1_wuroj")
+id = &"capiz_window"
+display_name = "Capiz Window Panel"
+tags = PackedStringArray("lamp", "light")
+height_add = 1.1
+com_offset = Vector3(0, 0.44, 0)
+hype = 16
+integrity = 6
+rarity = 0.0
+blurb = "A sliding capiz window from a heritage house."
+shop = &"junk"
+price = 55

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_fdmxf"]
+
+[resource]
+script = ExtResource("1_fdmxf")
+id = &"plastik"
+display_name = "Plastic Junk (plastik)"
+tags = PackedStringArray("recyclable")
+mass = 1.0
+height_add = 0.3
+com_offset = Vector3(0, 0.12, 0)
+rarity = 1.8
+blurb = "Old containers and pails. Worth a few pesos."
+sell_value = 4

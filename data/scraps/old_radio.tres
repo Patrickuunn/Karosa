@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_lm4sk"]
+
+[resource]
+script = ExtResource("1_lm4sk")
+id = &"old_radio"
+display_name = "Transistor Radio"
+tags = PackedStringArray("metal", "music", "light")
+mass = 3.0
+height_add = 0.4
+com_offset = Vector3(0, 0.16, 0)
+hype = 10
+integrity = 6
+rarity = 0.0
+blurb = "Still plays kundiman if you hit it."
+shop = &"junk"
+price = 35

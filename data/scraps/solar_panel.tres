@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_7y7xv"]
+
+[resource]
+script = ExtResource("1_7y7xv")
+id = &"solar_panel"
+display_name = "Solar Panel"
+tags = PackedStringArray("electric", "metal")
+mass = 9.0
+height_add = 0.8
+com_offset = Vector3(0, 0.32, 0)
+hype = 18
+integrity = 10
+rarity = 0.0
+blurb = "Free power for your lights."
+shop = &"supply"
+price = 220
