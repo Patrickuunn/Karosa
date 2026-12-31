@@ -997,6 +997,9 @@ func _place_cart(delta: float) -> void:
 func _camera(delta: float, snap := false) -> void:
 	if shop == null:
 		return
+	var swipe := TouchControls.take_look()
+	_look_yaw = clampf(_look_yaw - swipe.x, -2.0, 2.0)
+	_look_pitch = clampf(_look_pitch - swipe.y, -0.6, 0.9)
 	var pose := sim.pose()
 	var forward := -rig.global_basis.z
 	(_driver.get_node("Torso/Head") as Node3D).visible = VIEWS[_view] != "First person"

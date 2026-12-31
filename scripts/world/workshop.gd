@@ -163,6 +163,8 @@ var parade_wins := 0
 var tutorial_pending := false
 ## Set by RunState.new_game: the world wakes you up in bed.
 var fresh_start := false
+## Play the family story before waking up (new games).
+var story_pending := false
 var pile_sack: Array[Dictionary] = []
 ## The float body shell encloses the cart like a real festival float.
 var covered := false

@@ -21,6 +21,13 @@ static var derby_best := 0.0
 static var hud_compact := false
 ## Graphics quality: 0 Low (original), 1 Medium, 2 High.
 static var graphics := 0
+## Touch controls (phones and tablets): on/off, how see-through, and the
+## edited layout { id: [x, y, scale] } in screen fractions.
+static var touch := OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+static var touch_opacity := 0.8
+static var touch_layout := {}
+## The new-game story was seen at least once (it can be replayed from the new-game screen).
+static var story_seen := false
 static var _loaded := false
 
 
@@ -42,6 +49,11 @@ static func load_once() -> void:
 	derby_best = maxf(float(cfg.get_value("derby", "best", 0.0)), 0.0)
 	hud_compact = bool(cfg.get_value("video", "hud_compact", false))
 	graphics = clampi(int(cfg.get_value("video", "graphics", 0)), 0, 2)
+	touch = bool(cfg.get_value("input", "touch", touch))
+	touch_opacity = clampf(float(cfg.get_value("input", "touch_opacity", 0.8)), 0.2, 1.0)
+	var layout: Variant = cfg.get_value("input", "touch_layout", {})
+	touch_layout = layout if layout is Dictionary else {}
+	story_seen = bool(cfg.get_value("game", "story_seen", false))
 	for row: Array in Keys.ACTIONS:
 		Keys.bindings[row[0]] = int(cfg.get_value("keys", row[0], row[2]))
 
@@ -57,6 +69,10 @@ static func save() -> void:
 	cfg.set_value("derby", "best", derby_best)
 	cfg.set_value("video", "hud_compact", hud_compact)
 	cfg.set_value("video", "graphics", graphics)
+	cfg.set_value("input", "touch", touch)
+	cfg.set_value("input", "touch_opacity", touch_opacity)
+	cfg.set_value("input", "touch_layout", touch_layout)
+	cfg.set_value("game", "story_seen", story_seen)
 	for action: String in Keys.bindings:
 		cfg.set_value("keys", action, Keys.bindings[action])
 	cfg.save(PATH)
