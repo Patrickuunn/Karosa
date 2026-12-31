@@ -1,5 +1,11 @@
 # Karosa: handoff for a new session
 
+## Working account (read first)
+- The owner can't prompt in this chat any more. Future game changes are prompted in another Kiro account with more credits.
+- That account must be a GitHub collaborator on `Patrickuunn/Karosa` (Write access). Until the owner adds it, the new session can't push.
+- Branch from `main`. Open PRs against `main`. Merged PRs come from the owner.
+- Keep this file short when updating it; the owner has limited tokens.
+
 ## Start here
 Continue my game **Karosa** (`Patrickuunn/Karosa`, branch `main`). Read this, the other files in `.kiro/steering/` and the code before changing anything. Where this file and the code disagree, the code is right. Don't rebuild what exists. Ask me what to work on if I haven't said.
 
