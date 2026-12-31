@@ -53,7 +53,8 @@ func _init() -> void:
 	_check(town.recycle_spots.size() >= 250, "lots of places for bottles and cans (%d)" % town.recycle_spots.size())
 	_check(not town.b.is_blocked(Vector2(Town.TANOD_WAKE.x, Town.TANOD_WAKE.z), 0.3), "the tanod outpost wake-up spot is clear")
 	_check(Town.surface_height(Vector2(Town.CART_HOME.x, Town.CART_HOME.z)) > 0.05 and Town.surface_height(Vector2(0, 50)) == 0.0, "ground heights for pads, sidewalks and roads")
-	_check(town.shops.size() == 4 and town.shops.any(func(e: Dictionary) -> bool: return e.kind == "wheels"), "junk shop, supply store, flower shop and tire shop")
+	_check(town.shops.size() == 5 and town.shops.any(func(e: Dictionary) -> bool: return e.kind == "wheels") and town.shops.any(func(e: Dictionary) -> bool: return e.kind == "clothes"),
+		"junk shop, supply store, flower shop, tire shop and the ukay-ukay")
 	_check(town.shops.all(func(e: Dictionary) -> bool: return e.spots.size() >= Catalog.SHOP_SLOTS[e.kind]), "every shop has room for its daily stock")
 	_check(town.pole_bases.size() > 20, "utility poles recorded for tying up banderitas (%d)" % town.pole_bases.size())
 	for entry: Dictionary in town.shops:
@@ -106,6 +107,34 @@ func _init() -> void:
 		_check(layout.finish_s - Town.PARADE_START_S > 250.0 and layout.finish_s - Town.PARADE_START_S < 420.0 and layout.route.length - layout.finish_s > 50.0,
 			"%s: a parade-length route (%.0f m to the finish)" % [name, layout.finish_s - Town.PARADE_START_S])
 		other_holder.free()
+	# The festival maps: the same shops and places, landmarks that block nothing.
+	for id: String in Maps.ORDER:
+		Maps.use(id)
+		var map_holder := Node3D.new()
+		root.add_child(map_holder)
+		var map_town := Town.build(map_holder, true)
+		var route_hits := 0
+		var at_s := 0.0
+		while at_s < map_town.route.length:
+			for x: float in [-4.2, 0.0, 4.2]:
+				var q := map_town.route.point(at_s, x)
+				if map_town.b.is_blocked(Vector2(q.x, q.z), 0.0):
+					route_hits += 1
+			at_s += 1.5
+		var spots_clear := [Town.TANOD_WAKE, Town.PERMIT_DESK + Vector3(0, 0, -1.2), Town.REGISTRY + Vector3(0, 0, -1.2), Town.CART_HOME, Town.PLAYER_START, Town.REQUESTS_BOARD + Vector3(0, 0, -1.2)].all(
+			func(p: Vector3) -> bool: return not map_town.b.is_blocked(Vector2(p.x, p.z), 0.2))
+		var kinds := map_town.shops.map(func(e: Dictionary) -> String: return e.kind)
+		_check(route_hits == 0 and spots_clear and kinds.size() == 5, "%s: every shop, the parade route and the key spots are clear (%d route hits)" % [Maps.info(id).name, route_hits])
+		var map_solids: Array[Rect2] = map_town.b.solids
+		var map_overlaps := 0
+		for i in map_solids.size():
+			for j in range(i + 1, map_solids.size()):
+				if map_solids[i].get_area() > 6.0 and map_solids[j].get_area() > 6.0 and not map_solids[i].size.is_equal_approx(map_solids[j].size):
+					if map_solids[i].intersection(map_solids[j]).get_area() > 1.5:
+						map_overlaps += 1
+		_check(map_overlaps == 0, "%s: buildings do not overlap (%d pairs)" % [Maps.info(id).name, map_overlaps])
+		map_holder.free()
+	Maps.use("karosa")
 	print("FAILED: %d" % _failures if _failures else "ALL TESTS PASSED")
 	quit(1 if _failures else 0)
 

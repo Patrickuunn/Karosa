@@ -142,6 +142,21 @@ A fixed gear has no brakes: you slow it with your knees (2.4 m/s2 downhill). Bra
 
 On flat streets you also drag your feet (+1.5). Brakes can't stop harder than the tires grip.
 
+## Ukay-Ukay ni Aling Mercy (clothes, 8 on the rack each morning)
+
+| Item | Slot | Price |
+|---|---|---|
+| Yellow / white sando | Top | PHP 40 / 35 |
+| Red, blue, green T-shirt | Top | PHP 60 |
+| Pink or navy polo, floral polo | Top | PHP 90 / 110 |
+| Basketball jersey | Top | PHP 120 |
+| Grey hoodie (for Baguio) | Top | PHP 150 |
+| Barong Tagalog | Top | PHP 250 |
+| Blue, khaki, red shorts | Bottom | PHP 45-55 |
+| Maong jeans, black slacks | Bottom | PHP 120 / 110 |
+| Red or black cap, bucket hat, salakot | Hat | PHP 50 / 70 / 90 |
+| Blue or green tsinelas, rubber shoes, rain boots | Footwear | PHP 30 / 160 / 130 |
+
 ## Services and goals
 
 | What | Where | Cost or pay |
@@ -159,6 +174,7 @@ On flat streets you also drag your feet (+1.5). Brakes can't stop harder than th
 | Longer chassis (3 steps) | Bare hands at the cart, wheels off, hold E | PHP 80 / 150 / 300 |
 | Wider chassis (2 steps) | Bare hands at the cart, wheels off, hold R | PHP 150 / 300 |
 | Straighten a bent axle | Saw bench (with the repair) | PHP 120 extra |
+| Karosa Grand Prix prizes | Main menu > Karosa Grand Prix | PHP 250 / 150 / 90 / 50 for 1st to 4th |
 | Karosa registry: name your karosa and team | Desk beside the barangay hall permit window | Free, permanent |
 
 ## From the Soapbox Derby

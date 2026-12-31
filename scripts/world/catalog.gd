@@ -124,12 +124,12 @@ const BRAKE_RACK: Array[ScrapDef] = [
 const SHARDS: ScrapDef = preload("res://data/scraps/shattered_glass.tres")
 const GEAR_LEVELS := {&"gear_36": 1, &"gear_44": 2, &"gear_48": 3}
 ## How many items each shop puts out per day.
-const SHOP_SLOTS := {"junk": 6, "supply": 8, "flowers": 6, "wheels": 8}
+const SHOP_SLOTS := {"junk": 6, "supply": 8, "flowers": 6, "wheels": 8, "clothes": 8}
 ## Junk shop scrap pile: pesos per kilo, and how much Mang Berto's sack holds.
 const PILE_PRICE_PER_KG := 6
 const PILE_SACK_KG := 40.0
 const SHOP_NAMES := {"junk": "Junk Shop ni Mang Berto", "supply": "Fiesta Supply & Electronics", "flowers": "Dangwa Flower Shop",
-	"wheels": "Gulong Center ni Mang Tonyo"}
+	"wheels": "Gulong Center ni Mang Tonyo", "clothes": "Ukay-Ukay ni Aling Mercy"}
 ## Every decoration (used for rival floats).
 const SCRAPS: Array[ScrapDef] = STREET
 const WHEEL_UPGRADE: ScrapDef = preload("res://data/scraps/tricycle_wheels.tres")
@@ -197,6 +197,8 @@ static func paint_name(tint: Color) -> String:
 
 ## Today's goods for a shop. The same day always gives the same stock.
 static func stock(kind: String, day_seed: int) -> Array[ScrapDef]:
+	if kind == "clothes":
+		return Wardrobe.stock(day_seed)
 	var pool: Array[ScrapDef] = []
 	pool.assign(SHOPS.get(kind, []))
 	var count: int = SHOP_SLOTS.get(kind, pool.size())
@@ -225,6 +227,8 @@ static func stock(kind: String, day_seed: int) -> Array[ScrapDef]:
 ## How many of an item a shop has today. When they're gone, it's sold out
 ## until a new day.
 static func stock_count(kind: String, scrap: ScrapDef, day_seed: int) -> int:
+	if "clothes" in scrap.tags:
+		return 1 + hash([String(scrap.id), day_seed]) % 2
 	if scrap == BATTERY:
 		return 6
 	if "gear" in scrap.tags or "brake" in scrap.tags:
@@ -256,7 +260,7 @@ static func find(id: StringName) -> ScrapDef:
 		all.append_array([WHEEL_UPGRADE, SHELL_UPGRADE, BATTERY, SHARDS])
 		for scrap in all:
 			_by_id[scrap.id] = scrap
-	return _by_id.get(id)
+	return _by_id.get(id, Wardrobe.find(id))
 
 
 static func wheel_level_of(scrap: ScrapDef) -> int:

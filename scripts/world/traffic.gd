@@ -5,7 +5,12 @@ extends Node3D
 ## the streets. Only one karosa crosses an intersection at a time: the first
 ## to arrive goes first, and if two arrive together the one coming from the
 ## right has the right of way. They stop for anyone in front of them,
-## you and your cart included, and honk if you block them for long.
+## you and your cart included, and honk if you block them for long (each
+## has its own horn: torotot, electric or an old jeepney horn).
+## Stuck in a jam for too long, a karosa backs up and turns around.
+## Far from you (out of sight) a karosa is taken off the road and comes
+## back somewhere near you but behind the camera, so the streets stay busy
+## around you without simulating the whole town.
 
 ## Tests switch this off so the streets stay empty.
 static var enabled := true
@@ -23,6 +28,13 @@ const DECEL := 5.0
 const LOOK_AHEAD := 6.5
 ## Two arrivals this close together count as "at the same time".
 const SAME_TIME := 1.0
+## Blocked this long by another karosa, a karosa backs up and turns round.
+const JAM_SECONDS := 7.0
+const REVERSE_SECONDS := 1.6
+## Taken off the road beyond this distance from you, put back within the ring.
+const DESPAWN := 95.0
+const RESPAWN := Vector2(45.0, 80.0)
+const HORNS := ["torotot", "horn", "horn_old"]
 
 var world: Node3D
 ## Crossing and street-end nodes: { pos: Vector3, links: Array[int], end: bool }.
@@ -118,17 +130,20 @@ func _spawn(i: int, from: int, to: int) -> void:
 	shape.shape = box
 	shape.position.y = 0.6
 	body.add_child(shape)
-	var model := _model(i)
+	var horn: String = HORNS[_rng.randi() % HORNS.size()]
+	var model := _model(i, horn)
 	body.add_child(model)
 	add_child(body)
 	var car := {"body": body, "model": model, "from": from, "to": to, "t": _rng.randf_range(0.2, 0.6), "speed": 0.0,
 		"state": "lane", "curve": PackedVector3Array(), "next": -1, "arrived": 0.0, "blocked": 0.0, "honked": -10.0,
-		"spin": model.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("wheel"))}
+		"spin": model.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n.is_in_group("wheel")),
+		"horn": horn, "jam": 0.0, "away": false, "reverse": 0.0, "back_to": Vector3.ZERO}
+	body.set_meta("half", Vector2(1.1, 2.1))
 	cars.append(car)
 	_place(car, _lane_pos(car), (nodes[to].pos - nodes[from].pos).normalized())
 
 
-func _model(i: int) -> Node3D:
+func _model(i: int, horn := "torotot") -> Node3D:
 	var grid := SlotGrid.new(load("res://data/chassis/starter.tres"))
 	var slots := grid.chassis.slots.filter(func(s: SlotDef) -> bool: return s.socket != SlotDef.Socket.PANEL)
 	for k in 3 + _rng.randi() % 4:
@@ -137,7 +152,9 @@ func _model(i: int) -> Node3D:
 		var slot: SlotDef = slots.pop_at(_rng.randi() % slots.size())
 		var scrap: ScrapDef = Catalog.STREET[_rng.randi() % Catalog.STREET.size()]
 		grid.place(slot.id, scrap, SlotGrid.State.PAINTED_LIT, Color.from_hsv(_rng.randf(), 0.6, 0.95))
-	var model := MeshKit.cart(grid, true, i % 4, i == 3, {"size": i % 3, "plate": "BRGY-%03d" % (100 + i * 37)})
+	var model := MeshKit.cart(grid, true, i % 4, i == 3, {"size": i % 3, "plate": "BRGY-%03d" % (100 + i * 37),
+		"horn": true, "horn_id": {"torotot": &"torotot", "horn": &"electric_horn", "horn_old": &"jeep_horn"}[horn], "battery": horn != "torotot",
+		"outfit": Wardrobe.random_outfit(_rng)})
 	var driver := model.find_child("Driver", true, false) as Node3D
 	if driver:
 		driver.visible = true
@@ -159,6 +176,13 @@ func _place(car: Dictionary, p: Vector3, dir: Vector3) -> void:
 		body.rotation.y = atan2(-dir.x, -dir.z)
 
 
+func bodies() -> Array[Node3D]:
+	var out: Array[Node3D] = []
+	for car in cars:
+		out.append(car.body)
+	return out
+
+
 func position_of(i: int) -> Vector3:
 	return (cars[i].body as Node3D).position
 
@@ -173,12 +197,14 @@ func step(delta: float) -> void:
 	var awake := _daytime()
 	for car in cars:
 		var body: AnimatableBody3D = car.body
-		body.visible = awake
-		body.collision_layer = 1 if awake else 0
+		body.visible = awake and not car.away
+		body.collision_layer = 1 if awake and not car.away else 0
 	if not awake:
 		return
+	_recycle()
 	for i in cars.size():
-		_drive(i, delta)
+		if not cars[i].away:
+			_drive(i, delta)
 
 
 func _daytime() -> bool:
@@ -194,15 +220,64 @@ func _drive(i: int, delta: float) -> void:
 	var forward := -body.basis.z
 	var want := TURN_SPEED if car.state == "turn" else CRUISE
 	var reason := _blocker(i, body.position, forward)
+	if car.state == "reverse" or car.state == "uturn":
+		reason = ""
 	if reason != "":
 		want = 0.0
 		car.blocked += delta
+		if reason == "car":
+			car.jam += delta
 		if reason == "player" and car.blocked > 2.5 and _clock - car.honked > 4.0:
 			car.honked = _clock
-			_honk(body.position)
+			_honk(body.position, car.horn)
+		elif reason == "car" and car.blocked > 3.0 and _clock - car.honked > 6.0:
+			car.honked = _clock
+			_honk(body.position, car.horn)
 	else:
 		car.blocked = 0.0
+		car.jam = maxf(car.jam - delta, 0.0)
+	# Jammed: back up a little, then turn round into the other lane.
+	if car.jam > JAM_SECONDS and car.state in ["lane", "wait"]:
+		car.jam = 0.0
+		car.state = "reverse"
+		car.reverse = REVERSE_SECONDS
+	# Stuck inside a crossing behind someone: creep through.
+	if car.state == "turn" and reason == "car" and car.blocked > 4.0:
+		want = 0.8
 	match car.state:
+		"reverse":
+			car.reverse -= delta
+			car.speed = 1.4
+			body.position -= forward * car.speed * delta
+			if car.reverse <= 0.0:
+				var here := body.position
+				var back := lane_point(car.to, car.from, 0.0)
+				var across: Vector3 = here + right_of(forward) * (-2.0 * LANE)
+				across = Vector3(across.x, here.y, across.z)
+				car.curve = PackedVector3Array([here, here + forward * 4.0, across + forward * 4.0, across])
+				car.t = 0.0
+				car.state = "uturn"
+				car.back_to = back
+		"uturn":
+			car.speed = TURN_SPEED * 0.8
+			var curve: PackedVector3Array = car.curve
+			car.t += car.speed * delta / maxf(_curve_length(curve), 0.1)
+			var p := _bezier(curve, minf(car.t, 1.0))
+			var ahead := _bezier(curve, minf(car.t + 0.05, 1.0)) - p
+			_place(car, p, ahead if car.t < 0.95 else -forward)
+			if car.t >= 1.0:
+				# Now heading back the way it came.
+				var old_to: int = car.to
+				car.to = car.from
+				car.from = old_to
+				var a: Vector3 = nodes[car.from].pos
+				var b: Vector3 = nodes[car.to].pos
+				var length := b.distance_to(a) - _stop_gap(car.from) - _stop_gap(car.to)
+				var along := (p - a).dot((b - a).normalized()) - _stop_gap(car.from)
+				car.t = clampf(along / maxf(length, 0.1), 0.0, 0.98)
+				if busy.get(old_to, -1) == i:
+					busy[old_to] = -1
+				car.state = "lane"
 		"lane":
 			var a: int = car.from
 			var b: int = car.to
@@ -345,8 +420,73 @@ static func _curve_length(c: PackedVector3Array) -> float:
 	return total
 
 
-func _honk(p: Vector3) -> void:
+func _honk(p: Vector3, kind := "torotot") -> void:
 	var player: Node3D = world.get("player") if world else null
 	var dist := player.global_position.distance_to(p) if player else 0.0
 	if dist < 35.0:
-		Sfx.play("horn" if _rng.randf() < 0.5 else "torotot", -6.0 - dist * 0.4, _rng.randf_range(0.9, 1.15))
+		Sfx.play(kind, -6.0 - dist * 0.4, _rng.randf_range(0.9, 1.15))
+
+
+## Where you are (on foot or riding), or INF without a world.
+func _you() -> Vector3:
+	if world == null:
+		return Vector3.INF
+	var riding: bool = world.get("driving")
+	var node: Node3D = world.get("cart") if riding else world.get("player")
+	return node.global_position if node else Vector3.INF
+
+
+## Karosas far from you leave the road; they come back on a street near
+## you, out of the camera's view and clear of everyone.
+func _recycle() -> void:
+	var you := _you()
+	if you == Vector3.INF:
+		return
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
+	for i in cars.size():
+		var car := cars[i]
+		var body: AnimatableBody3D = car.body
+		var far := Vector2(body.position.x - you.x, body.position.z - you.z).length() > DESPAWN
+		if not car.away and far and car.state in ["lane", "wait"]:
+			car.away = true
+			body.visible = false
+			body.collision_layer = 0
+			if busy.get(car.to, -1) == i:
+				busy[car.to] = -1
+		elif car.away:
+			_try_return(i, you, cam)
+
+
+func _try_return(i: int, you: Vector3, cam: Camera3D) -> void:
+	var car := cars[i]
+	for attempt in 4:
+		var a := _rng.randi() % nodes.size()
+		var links: Array = nodes[a].links
+		var b: int = links[_rng.randi() % links.size()]
+		var t := _rng.randf_range(0.15, 0.85)
+		var length := (nodes[b].pos as Vector3).distance_to(nodes[a].pos) - _stop_gap(a) - _stop_gap(b)
+		var p := lane_point(a, b, _stop_gap(a) + t * length)
+		var d := Vector2(p.x - you.x, p.z - you.z).length()
+		if d < RESPAWN.x or d > RESPAWN.y:
+			continue
+		if cam and (-cam.global_basis.z).dot((p - cam.global_position).normalized()) > -0.1:
+			continue
+		var clear := true
+		for k in cars.size():
+			if k != i and not cars[k].away and position_of(k).distance_to(p) < 14.0:
+				clear = false
+		if not clear:
+			continue
+		car.from = a
+		car.to = b
+		car.t = t
+		car.state = "lane"
+		car.speed = CRUISE * 0.6
+		car.away = false
+		car.jam = 0.0
+		car.blocked = 0.0
+		var body: AnimatableBody3D = car.body
+		body.visible = true
+		body.collision_layer = 1
+		_place(car, p, (nodes[b].pos - nodes[a].pos).normalized())
+		return

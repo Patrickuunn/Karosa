@@ -86,8 +86,8 @@ func _ready() -> void:
 		drops.particle_flag_align_y = true
 		drops.emitting = false
 		add_child(drops)
-	_light_drops.amount = 700
-	_heavy_drops.amount = 1100
+	_light_drops.amount = roundi(700 * Graphics.rain_scale())
+	_heavy_drops.amount = roundi(1100 * Graphics.rain_scale())
 	var dot := BoxMesh.new()
 	dot.size = Vector3(0.08, 0.01, 0.08)
 	_splashes.mesh = dot
@@ -234,6 +234,7 @@ func step(delta: float, hour: float, hours: float) -> void:
 	wind = Vector3(7.0, 0, 3.0) * rain * gust if storm else Vector3(1.0, 0, 0.5) * rain
 	if sky:
 		sky.overcast = clampf(rain * 1.3, 0.0, 1.0)
+		Graphics.set_wet(maxf(rain, mud * 0.4), 1.0 - DayNight.daylight(hour))
 	var centre := focus.global_position if focus and focus.is_inside_tree() else Vector3.ZERO
 	var down := (Vector3.DOWN * 22.0 + wind * 1.4).normalized()
 	for drops: CPUParticles3D in [_light_drops, _heavy_drops]:

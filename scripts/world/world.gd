@@ -136,6 +136,10 @@ var repairs := Repairs.new()
 var market := NightMarket.new()
 var popups := Popups.new()
 var traffic := Traffic.new()
+## Multiplayer: other players' avatars by peer id.
+var _avatars := {}
+var _net_applying := false
+var _clock_share := 0.0
 ## The first-day tour while it plays.
 var tutorial: Tutorial
 ## Roof and tool wall over the parking spot, once you buy the bigger garage.
@@ -162,6 +166,7 @@ func _ready() -> void:
 	Settings.load_once()
 	Sfx.setup(self)
 	shop = RunState.ensure()
+	Maps.use(shop.map_id)
 	town = Town.build(self)
 	sky = DayNight.new()
 	sky.lamps = town.lamps
@@ -208,6 +213,12 @@ func _ready() -> void:
 	add_child(popups)
 	hud.popups = popups
 	popups.signed.connect(_on_permit_signed)
+	popups.wear_chosen.connect(func(id: String) -> void:
+		if shop.wear(id):
+			refresh_cart()
+			Sfx.play("pickup", -6.0)
+			hud.say("You put on the %s." % Wardrobe.ITEMS[id].name, 2.5)
+			Net.send_outfit(shop.outfit))
 	popups.registered.connect(func(karosa: String, team: String) -> void:
 		if shop.register_names(karosa, team):
 			Sfx.play("fanfare", -6.0)
@@ -228,6 +239,18 @@ func _ready() -> void:
 		add_child(system)
 	traffic.world = self
 	add_child(traffic)
+	Critter.carts = [cart]
+	if Net.on():
+		Net.instance.world = self
+		Net.instance.roster_changed.connect(_refresh_avatars)
+		hud.players_pressed.connect(func() -> void: popups.show_players(Net.instance))
+		popups.give_chosen.connect(func(id: int, amount: int) -> void:
+			if Net.instance.give_money(id, amount):
+				Sfx.play("cash")
+				hud.say("You gave PHP %d to %s." % [amount, Net.instance.players[id].name], 3.0)
+			else:
+				hud.flash_warning("You can't give that much (you have PHP %d)." % shop.money))
+	Critter.carts.append_array(traffic.bodies())
 	popups.rescue_answered.connect(rescue.answer)
 	popups.storage_store.connect(func(i: int) -> void:
 		if shop.store(i):
@@ -246,6 +269,8 @@ func _ready() -> void:
 	hud.resumed.connect(_set_paused.bind(false))
 	hud.quit_to_menu.connect(func() -> void:
 		save_game()
+		if Net.on():
+			Net.instance.leave()
 		get_tree().paused = false
 		_stop_loops()
 		get_tree().change_scene_to_file("res://scenes/menu/main_menu.tscn"))
@@ -267,7 +292,7 @@ func _ready() -> void:
 		[Town.PERMIT_DESK, "Brgy. Hall", Color(0.95, 0.95, 1.0), Vector2(-20, -10)],
 		[Town.DEPOT_KEEPER, "Deliveries", Color(1.0, 0.75, 0.3), Vector2(8, 5)], [Town.MARKET_TABLE, "Night Market", Color(0.85, 0.6, 1.0), Vector2(-30, -10)]]
 	var labels := {"junk": ["Junk Shop", Vector2(-30, -9)], "supply": ["Fiesta Supply", Vector2(6, 15)], "flowers": ["Flower Shop", Vector2(-60, -9)],
-		"wheels": ["Tire Shop", Vector2(8, 14)]}
+		"wheels": ["Tire Shop", Vector2(8, 14)], "clothes": ["Ukay-Ukay", Vector2(8, -6)]}
 	for entry: Dictionary in town.shops:
 		places.append([entry.keeper, labels[entry.kind][0], Color(0.5, 1.0, 0.5), labels[entry.kind][1]])
 	hud.minimap.places = places
@@ -298,7 +323,7 @@ func _ready() -> void:
 		_parade_day()
 	else:
 		hud.fade.modulate.a = 1.0
-		hud.fade_through(func() -> void: pass, "Day %d\nBarangay Karosa\n%s" % [shop.day, _countdown_text()], 1.8)
+		hud.fade_through(func() -> void: pass, "Day %d\n%s\n%s" % [shop.day, Maps.info().name, _countdown_text()], 1.8)
 		if resumed:
 			hud.say("Welcome back! Your game was loaded where you left off.", 5.0)
 			if shop.tutorial_pending:
@@ -632,6 +657,7 @@ func refresh_cart() -> void:
 	var s := MeshKit.chassis_scale(shop.size_code())
 	var solid: BoxShape3D = cart.get_node("Solid").shape
 	solid.size = Vector3(2.85 * s.x, 0.9, 5.0 * s.y) if shop.covered else Vector3(2.3 * s.x, 0.9, 4.3 * s.y)
+	cart.set_meta("half", Vector2(solid.size.x / 2.0, solid.size.z / 2.0))
 	var aim_box: BoxShape3D = cart.get_node("AimBox").get_child(0).shape
 	aim_box.size = Vector3(3.0 * s.x, 3.0, 5.3 * s.y) if shop.covered else Vector3(2.6 * s.x, 3.0, 4.7 * s.y)
 	_deck = _cart_model.get_node("Deck")
@@ -655,6 +681,8 @@ func refresh_cart() -> void:
 			_tire_mounts.append(mount)
 	if deliveries and deliveries.world:
 		deliveries._fill_basket()
+	if Net.on() and not _net_applying:
+		Net.instance.send_cart(shop)
 
 
 func cart_part(slot_id: StringName) -> Node3D:
@@ -820,7 +848,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if Keys.is_event(event, "use"):
 		match aim.get("kind", ""):
 			"scrap": pick_up(aim.node)
-			"bed": go_to_sleep()
+			"bed":
+				if Net.on():
+					Net.instance.set_bed(true)
+					hud.say("In bed. The day ends when everyone is in bed (%d/%d)." % [Net.instance.in_bed_count(), Net.instance.players.size()], 5.0)
+				else:
+					go_to_sleep()
 			"keeper": talk_to(aim.node.get_meta("shop"))
 			"buy": buy(aim.node.get_meta("scrap"), aim.node.get_meta("shop", ""))
 			"vulcanize": vulcanize()
@@ -1274,6 +1307,8 @@ func pick_up(node: Node3D) -> void:
 func _mark_taken(node: Node) -> void:
 	if node.has_meta("daily"):
 		_taken.append(int(node.get_meta("daily")))
+	if Net.on() and node is Node3D and node.has_meta("scrap"):
+		Net.instance.send_taken(String((node.get_meta("scrap") as ScrapDef).id), (node as Node3D).global_position, int(node.get_meta("daily", -1)))
 
 
 func buy(scrap: ScrapDef, kind := "") -> void:
@@ -1297,7 +1332,10 @@ func buy(scrap: ScrapDef, kind := "") -> void:
 		left = stock_left(kind, scrap)
 		_restock()
 	var stock_note := "" if left < 0 else ("  That was the last one!" if left == 0 else "  (%d left)" % left)
-	if scrap == Catalog.BATTERY:
+	if "clothes" in scrap.tags:
+		refresh_cart()
+		hud.say("Bought the %s for PHP %d and put it on. Looking good!%s Talk to Aling Mercy to change clothes." % [scrap.display_name, scrap.price, stock_note], 4.5)
+	elif scrap == Catalog.BATTERY:
 		hud.say("Bought a battery for PHP %d. You have %d spare and PHP %d left.%s" % [scrap.price, shop.batteries, shop.money, stock_note], 3.5)
 	elif shop.is_upgrade(shop.held()):
 		hud.say("Bought %s for PHP %d. Salamat po!%s\nHold %s on your cart to fit it. You have PHP %d left." % [scrap.display_name, scrap.price, stock_note, Keys.key_name("use"), shop.money], 4.5)
@@ -1324,6 +1362,9 @@ func talk_to(kind: String) -> void:
 		else:
 			hud.flash_warning("The repair is PHP %d. You have PHP %d." % [cost, shop.money])
 			Sfx.play("error")
+		return
+	if kind == "clothes":
+		popups.show_wardrobe(shop)
 		return
 	var greetings := {
 		"supply": "\"LED lights, speakers, solar panels, a horn, batteries for brownouts, and a body shell to turn your cart into a real float!\"",
@@ -1831,6 +1872,10 @@ func toggle_drive() -> void:
 	if driving:
 		dismount()
 		return
+	# Multiplayer: someone else is driving, so you take a seat instead.
+	if Net.on() and not Net.instance.can_drive():
+		_toggle_seat()
+		return
 	if player.global_position.distance_to(cart.global_position) > 4.0:
 		return
 	if weather.depth_at(cart.global_position) > Weather.DANGER_DEPTH:
@@ -1842,6 +1887,8 @@ func toggle_drive() -> void:
 		Sfx.play("error")
 		return
 	driving = true
+	if Net.on():
+		Net.instance.ask_drive(true)
 	_cart_speed = 0.0
 	_chase_yaw = cart.rotation.y
 	_chase_offset = 0.0
@@ -1859,8 +1906,31 @@ func toggle_drive() -> void:
 		Keys.key_name("left"), Keys.key_name("right"), Keys.key_name("ride"), honk_hint], 4.0)
 
 
+## Multiplayer: sit in a free seat on the karosa, or get up again.
+func _toggle_seat() -> void:
+	var net := Net.instance
+	if net.my_seat() >= 0:
+		net.ask_seat(false)
+		player.collision_layer = 1
+		player.collision_mask = 1
+		_stand_at(find_clear_spot(cart.global_position + cart.global_basis.x * 2.0, 4.0), player.rotation.y)
+		hud.say("You got off the karosa.", 2.0)
+		return
+	if player.global_position.distance_to(cart.global_position) > 4.0:
+		return
+	if net.seats.size() >= Net.SEATS.size():
+		hud.flash_warning("Every seat on the karosa is taken.")
+		return
+	net.ask_seat(true)
+	player.collision_layer = 0
+	player.collision_mask = 0
+	hud.say("%s is driving. You sit on the karosa. Press %s to get off." % [net.players.get(net.driver_id, {}).get("name", "Someone"), Keys.key_name("ride")], 4.0)
+
+
 ## Gets off the cart and stands on clear ground beside it.
 func dismount() -> void:
+	if driving and Net.on():
+		Net.instance.ask_drive(false)
 	if not driving:
 		return
 	driving = false
@@ -2281,7 +2351,7 @@ func _parade_day() -> void:
 			get_tree().paused = false
 			_stop_loops()
 			RunState.save()
-			get_tree().change_scene_to_file("res://scenes/parade/parade_run.tscn"), "It's parade day!\nFiesta ng Barangay Karosa", 2.2)
+			get_tree().change_scene_to_file("res://scenes/parade/parade_run.tscn"), "It's parade day!\n%s" % Maps.info().festival, 2.2)
 		return
 	hud.fade_through(func() -> void:
 		shop.new_season()
@@ -2339,6 +2409,7 @@ func _physics_process(delta: float) -> void:
 		_popup_was_open = popups.is_open()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _popup_was_open else Input.MOUSE_MODE_CAPTURED
 	hud.set_prompt("" if driving else ctx.get("text", ""), ctx.get("warn", false))
+	_net_step(delta)
 	_update_hud()
 
 
@@ -2561,7 +2632,7 @@ func _keep_in_bounds(body: CharacterBody3D) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	if not in_bounds(p, 8.0) and now - _edge_warned > 8.0:
 		_edge_warned = now
-		hud.say("This is the edge of Barangay Karosa's land. Turn back toward the provincial road.", 3.5)
+		hud.say("This is the edge of %s. Turn back toward the provincial road." % Maps.info().name, 3.5)
 
 
 func _update_torch(delta: float) -> void:
@@ -3165,3 +3236,116 @@ func _update_hud() -> void:
 			map.player_yaw = cart.rotation.y if driving else player.rotation.y
 			map.cart_pos = cart.global_position
 			map.queue_redraw()
+
+
+# --- Multiplayer ---
+
+func _net_step(delta: float) -> void:
+	if not Net.on():
+		return
+	var net := Net.instance
+	net.tick(delta, player.global_position, player.rotation.y, driving)
+	if net.hosting:
+		_clock_share -= delta
+		if _clock_share <= 0.0:
+			_clock_share = 2.0
+			net.share_clock(shop.hour, shop.day)
+	# Someone else drives: the karosa follows them.
+	var other_driver := net.driver_id != 0 and net.driver_id != net.me()
+	if other_driver and not driving and not net.cart_pose.is_empty():
+		var k := clampf(10.0 * delta, 0.0, 1.0)
+		cart.global_position = cart.global_position.lerp(net.cart_pose.pos, k)
+		cart.rotation.y = lerp_angle(cart.rotation.y, net.cart_pose.yaw, k)
+		_cart_speed = net.cart_pose.speed
+		_steer = net.cart_pose.steer
+	if _driver:
+		_driver.visible = driving or other_driver
+	# In a seat: ride along, looking out from the seat.
+	var seat := net.my_seat()
+	if seat >= 0:
+		player.velocity = Vector3.ZERO
+		player.global_position = cart.to_global(Net.SEATS[seat] + Vector3(0, MeshKit.deck_height(shop.wheels_on) - 1.0, 0))
+	# Up from bed: not sleeping any more.
+	var me: Dictionary = net.players.get(net.me(), {})
+	if me.get("in_bed", false) and player.global_position.distance_to(Town.BED) > 3.5:
+		net.set_bed(false)
+	_update_avatars(delta)
+
+
+func _refresh_avatars() -> void:
+	if not Net.on():
+		return
+	for id: int in _avatars.keys():
+		if not Net.instance.players.has(id):
+			net_player_left(id)
+
+
+func _update_avatars(delta: float) -> void:
+	var net := Net.instance
+	for id: int in net.players:
+		if id == net.me():
+			continue
+		var info: Dictionary = net.players[id]
+		if not _avatars.has(id):
+			var rng := RandomNumberGenerator.new()
+			rng.seed = id
+			var fresh := Person.create(rng, Person.Mood.WALK, false, info.outfit)
+			fresh.name = "Player%d" % id
+			var tag := MeshKit.text(fresh, info.name, Vector3(0, 2.25, 0), 0.006, Color(1, 0.95, 0.5))
+			tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			tag.outline_size = 8
+			add_child(fresh)
+			_avatars[id] = fresh
+		var avatar: Person = _avatars[id]
+		avatar.visible = not info.get("driving", false)
+		var seat: int = info.get("seat", -1)
+		if seat >= 0:
+			avatar.mood = Person.Mood.SIT
+			avatar.global_position = cart.to_global(Net.SEATS[seat] + Vector3(0, MeshKit.deck_height(shop.wheels_on) - 0.45, 0))
+			avatar.rotation.y = cart.rotation.y
+			continue
+		var target: Vector3 = info.get("pos", avatar.global_position)
+		var moving := avatar.global_position.distance_to(target) > 0.05
+		avatar.mood = Person.Mood.WALK
+		avatar.marching = moving
+		avatar.global_position = avatar.global_position.lerp(Vector3(target.x, target.y - 0.0, target.z), clampf(12.0 * delta, 0.0, 1.0))
+		avatar.rotation.y = lerp_angle(avatar.rotation.y, float(info.get("yaw", 0.0)), clampf(10.0 * delta, 0.0, 1.0))
+
+
+func net_player_left(id: int) -> void:
+	if _avatars.has(id):
+		(_avatars[id] as Node).queue_free()
+		_avatars.erase(id)
+		hud.say("A player left the game.", 3.0)
+
+
+func net_outfit(id: int) -> void:
+	net_player_left(id)
+
+
+func net_cart_changed(data: Dictionary) -> void:
+	_net_applying = true
+	Net.apply_cart(shop, data)
+	refresh_cart()
+	_net_applying = false
+
+
+func net_message(text: String) -> void:
+	Sfx.play("cash")
+	hud.say(text, 4.0)
+
+
+## Another player picked something up: it's gone here too.
+func net_taken(id: String, pos: Vector3, daily: int) -> void:
+	for root: Node in [_scrap_root, _dropped_root]:
+		for node in root.get_children():
+			if not node is Node3D or not node.has_meta("scrap"):
+				continue
+			var same_daily := daily >= 0 and int(node.get_meta("daily", -2)) == daily
+			var same_spot := String((node.get_meta("scrap") as ScrapDef).id) == id and (node as Node3D).global_position.distance_to(pos) < 0.8
+			if same_daily or same_spot:
+				if node.has_meta("daily"):
+					_taken.append(int(node.get_meta("daily")))
+				node.queue_free()
+				_refresh_map_scraps.call_deferred()
+				return

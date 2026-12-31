@@ -23,7 +23,7 @@ func _init() -> void:
 	var labels := {}
 	for button: Button in current_scene.find_children("*", "Button", true, false):
 		labels[button.text.get_slice(" ", 0)] = button
-	_check(labels.Multiplayer.disabled and labels.Soapbox.disabled, "menu: multiplayer and derby are locked")
+	_check(not labels.Multiplayer.disabled and labels.Soapbox.disabled and labels.Grand.disabled, "menu: multiplayer opens; the derby and Grand Prix are locked")
 	_check(current_scene.find_child("Continue", true, false) == null, "no Continue button without a save")
 	labels.Singleplayer.pressed.emit()
 	await _frames(3)
@@ -446,6 +446,7 @@ func _init() -> void:
 	await _new_jobs(world, shop)
 
 	await _batch_three(world, shop)
+	await _batch_four(world, shop)
 
 	# Flashlight, brownout and the arrow home.
 	_tap(KEY_T)
@@ -799,10 +800,13 @@ func _menu_tests() -> void:
 	var delete_default: Button = menu.find_child("Delete0", true, false)
 	_check(menu.find_child("Continue", true, false) != null and delete_default.disabled, "the default save is listed and can't be deleted")
 	menu.find_child("Tutorial", true, false).button_pressed = true
+	(menu.find_child("Map", true, false) as OptionButton).select(1)
 	menu.find_child("Start", true, false).pressed.emit()
 	await _frames(10)
 	world = current_scene
 	_check(world.name == "World" and SaveGame.slot == 1 and SaveGame.exists(0) and SaveGame.exists(1), "a new game goes in a second save, the default stays")
+	var signs := world.find_children("*", "Label3D", true, false).map(func(l: Label3D) -> String: return l.text)
+	_check(Maps.current == "baguio" and RunState.workshop.map_id == "baguio" and signs.has("Session Rd.") and signs.has("BAGUIO CITY HALL"), "the second save is on the Baguio map: Session Road and the city hall")
 	await _frames(400)
 	_check(world.tutorial != null and world.tutorial.index == 0, "the tutorial starts after waking up")
 	var click := InputEventMouseButton.new()
@@ -850,7 +854,8 @@ func _menu_tests() -> void:
 		var c: Array = DerbySim.autopilot(race.sim)
 		race.race(1.0 / 60.0, c[0], c[1], c[2])
 		guard += 1
-	await _frames(200)
+	await _frames(480)
+	_check(race._celebration != null, "the finish has its celebration (confetti, the crew%s)" % (", a trophy and fireworks" if race.place() == 1 else ""))
 	_check(race._results.visible and Settings.derby_best > 0.0, "derby results with your time (%.1f s)" % race.sim.total_time())
 	var after: Dictionary = SaveGame.read(0).shop
 	_check(float(after.condition) <= float(before_derby.shop.condition), "the karosa's condition goes home with it (%d%%)" % roundi(float(after.condition)))
@@ -878,6 +883,26 @@ func _menu_tests() -> void:
 	race.find_child("Main", true, false).pressed.emit()
 	await _frames(10)
 	menu = current_scene
+	# The Karosa Grand Prix on the Davao map, one lap against one rival.
+	var money_before := int(SaveGame.read(0).shop.money)
+	menu.find_child("Race", true, false).pressed.emit()
+	await _frames(10)
+	var gp := current_scene
+	_check(gp.name == "RaceRun" and gp.find_child("RaceForm", true, false) != null, "the Grand Prix opens with its entry form")
+	gp.begin(0, 1, "davao", 1, 77)
+	await _frames(5)
+	_check(gp.sim != null and gp.sim.racers.size() == 2 and Maps.current == "davao" and gp.town != null, "racing the default save's karosa through Davao")
+	var steps := 0
+	while not gp.sim.racers[0].finished and steps < 60 * 400:
+		gp.race(1.0 / 60.0, gp.sim.autopilot(0))
+		steps += 1
+	await _frames(420)
+	_check(gp._results.visible and gp.sim.racers[0].finished, "finished the lap: results (place %d, %s)" % [gp.sim.place_of(0), gp.sim.weather_name()])
+	_check(int(SaveGame.read(0).shop.money) == money_before + gp._prize, "the prize (PHP %d) goes into the save" % gp._prize)
+	gp.find_child("Main", true, false).pressed.emit()
+	await _frames(10)
+	Maps.use("karosa")
+	menu = current_scene
 	# Pretend two derby parts came loose: they wait by the carport.
 	var saved := SaveGame.read(0)
 	saved.shop.wreck = [{"id": "plywood", "state": 1, "tint": "ffffffff"}, {"id": "shattered_glass", "state": 0, "tint": "ffffffff"}]
@@ -890,6 +915,40 @@ func _menu_tests() -> void:
 	var by_carport: Array = current_scene._dropped_root.get_children().filter(func(n: Node) -> bool:
 		return n.get_meta("scrap", null) is ScrapDef and (n as Node3D).global_position.distance_to(Town.CART_HOME) < 12.0)
 	_check(RunState.workshop.wreck.is_empty() and by_carport.size() >= 2, "parts from the derby wait by the carport (%d)" % by_carport.size())
+
+
+## The ukay-ukay, graphics levels and solid chickens.
+func _batch_four(world: Node, shop: Workshop) -> void:
+	shop.money += 500
+	var rack := Catalog.stock("clothes", shop.day + shop.seasons * 10)
+	var piece: ScrapDef = rack[0]
+	world.buy(piece, "clothes")
+	await _frames(3)
+	_check(shop.outfit[Wardrobe.ITEMS[String(piece.id)].slot] == String(piece.id) and world.stock_left("clothes", piece) >= 0, "bought %s at the ukay-ukay and put it on" % piece.display_name)
+	world.talk_to("clothes")
+	await _frames(2)
+	_check(world.popups.form != null and world.popups.form.name == "Wardrobe", "Aling Mercy's wardrobe opens")
+	world.popups.wear_chosen.emit("cap_red")
+	world.popups.close()
+	await _frames(2)
+	_check(shop.outfit.hat == "cap_red", "change clothes from the wardrobe")
+	_check(world.town.shops.any(func(e: Dictionary) -> bool: return e.kind == "clothes"), "the ukay-ukay is on the map")
+	# Graphics: Medium and High add the post-process pass; Low removes it.
+	for level in [2, 1, 0]:
+		Settings.graphics = level
+		Graphics.apply(world.sky)
+		await _frames(2)
+		_check((world.sky.get_node_or_null("PostFX") != null) == (level > 0), "%s graphics%s" % [Graphics.NAMES[level], " with the shader pass" if level > 0 else ": the original look"])
+	# Chickens never stand inside the cart.
+	var chickens := world.find_children("*", "Node3D", true, false).filter(func(n: Node) -> bool: return n is Critter and not n.is_dog)
+	if not chickens.is_empty():
+		var hen: Critter = chickens[0]
+		world.cart.global_position = hen.global_position + Vector3(0.2, 0, 0)
+		await _frames(4)
+		var local: Vector3 = world.cart.to_local(hen.global_position)
+		var half: Vector2 = world.cart.get_meta("half")
+		_check(absf(local.x) >= half.x or absf(local.z) >= half.y, "a chicken hops out from under the cart")
+	world.park_cart_at_home()
 
 
 ## Folding the panels, the square minimap, the shelf at home and horns.

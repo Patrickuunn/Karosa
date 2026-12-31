@@ -102,6 +102,9 @@ static func summary(n := -1) -> String:
 	if shop.is_empty():
 		return ""
 	var text := "Day %d of %d, PHP %d" % [int(shop.get("day", 1)), int(shop.get("parade_day", 3)), int(shop.get("money", 0))]
+	var map_id := str(shop.get("map_id", "karosa"))
+	if map_id != "karosa" and Maps.ALL.has(map_id):
+		text = "%s, %s" % [Maps.info(map_id).short.capitalize(), text]
 	var placed: Dictionary = shop.get("placed", {})
 	if placed.size() > 0:
 		text += ", %d part%s" % [placed.size(), "" if placed.size() == 1 else "s"]

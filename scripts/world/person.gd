@@ -41,14 +41,16 @@ var _resume_mood := Mood.IDLE
 var _blocked := false
 var _body: AnimatableBody3D
 var _shape: CollisionShape3D
+## The clothes this person wears (see Wardrobe).
+var outfit_worn := {}
 
 
-static func create(rng: RandomNumberGenerator, mood_value: Mood, child := false) -> Person:
+static func create(rng: RandomNumberGenerator, mood_value: Mood, child := false, outfit := {}) -> Person:
 	var p := Person.new()
 	p.mood = mood_value
 	p._phase = rng.randf() * TAU
 	p.speed = rng.randf_range(1.0, 1.6)
-	p._build(rng, child)
+	p._build(rng, child, outfit)
 	return p
 
 
@@ -60,27 +62,28 @@ func _limb(parent: Node3D, size: Vector3, color: Color, pivot: Vector3) -> Node3
 	return joint
 
 
-func _build(rng: RandomNumberGenerator, child: bool) -> void:
-	var skin: Color = SKIN[rng.randi() % SKIN.size()]
-	var shirt: Color = SHIRTS[rng.randi() % SHIRTS.size()]
-	var bottom: Color = BOTTOMS[rng.randi() % BOTTOMS.size()]
+## Rounded head with eyes and hair, a shirt with details, hands, shorts or
+## long pants and footwear, from an outfit (random if empty).
+func _build(rng: RandomNumberGenerator, child: bool, outfit := {}) -> void:
+	var look: Dictionary = outfit if not outfit.is_empty() else Wardrobe.random_outfit(rng)
+	outfit_worn = look
+	var skin: Color = SKIN[int(look.get("skin", rng.randi() % SKIN.size())) % SKIN.size()]
 	_torso = Node3D.new()
 	_torso.position.y = 0.85
 	add_child(_torso)
-	MeshKit.box(_torso, Vector3(0.42, 0.55, 0.24), Mats.obj("fabric", shirt), Vector3(0, 0.27, 0))
-	MeshKit.box(_torso, Vector3(0.3, 0.3, 0.3), Mats.obj("plain", skin), Vector3(0, 0.72, 0))
-	MeshKit.box(_torso, Vector3(0.32, 0.1, 0.32), Mats.obj("plain", Color(0.07, 0.06, 0.06)), Vector3(0, 0.88, 0.01))
-	var hat := rng.randf()
-	if hat < 0.15:
-		MeshKit.tube(_torso, 0.32, 0.02, 0.16, Mats.obj("nipa", Color(0.9, 0.78, 0.5)), Vector3(0, 0.97, 0))  # salakot
-	elif hat < 0.35:
-		MeshKit.box(_torso, Vector3(0.33, 0.08, 0.33), Mats.obj("fabric", Color.from_hsv(rng.randf(), 0.7, 0.8)), Vector3(0, 0.91, 0))
-		MeshKit.box(_torso, Vector3(0.3, 0.03, 0.18), Mats.obj("fabric", Color.from_hsv(rng.randf(), 0.7, 0.8)), Vector3(0, 0.88, -0.22))
+	Wardrobe.shirt(_torso, Vector3(0.42, 0.55, 0.24), Vector3(0, 0.27, 0), look)
+	MeshKit.box(_torso, Vector3(0.43, 0.06, 0.25), Wardrobe.bottom_mat(look), Vector3(0, 0.02, 0))
+	Wardrobe.head(_torso, 0.52, skin, look)
+	var sleeve: StandardMaterial3D = Mats.obj("fabric", Wardrobe.piece(look, "shirt").color)
+	var long_legs := Wardrobe.long_legs(look)
 	for side: float in [-1.0, 1.0]:
-		var arm := _limb(_torso, Vector3(0.12, 0.5, 0.12), skin, Vector3(side * 0.28, 0.52, 0))
-		MeshKit.box(arm, Vector3(0.14, 0.16, 0.14), Mats.obj("fabric", shirt), Vector3(0, -0.06, 0))
-		var leg := _limb(self, Vector3(0.15, 0.85, 0.15), bottom, Vector3(side * 0.11, 0.85, 0))
-		MeshKit.box(leg, Vector3(0.16, 0.06, 0.24), Mats.obj("plain", Color(0.15, 0.12, 0.1)), Vector3(0, -0.83, -0.04))
+		var arm := _limb(_torso, Vector3(0.11, 0.5, 0.11), skin, Vector3(side * 0.28, 0.52, 0))
+		if Wardrobe.sleeves(look):
+			MeshKit.box(arm, Vector3(0.14, 0.18, 0.14), sleeve, Vector3(0, -0.07, 0))
+		MeshKit.ball(arm, 0.07, Mats.obj("plain", skin), Vector3(0, -0.52, 0))
+		var leg := _limb(self, Vector3(0.14, 0.85, 0.14), skin, Vector3(side * 0.11, 0.85, 0))
+		MeshKit.box(leg, Vector3(0.16, 0.8 if long_legs else 0.4, 0.16), Wardrobe.bottom_mat(look), Vector3(0, -0.4 if long_legs else -0.2, 0))
+		MeshKit.box(leg, Vector3(0.16, 0.07, 0.25), Wardrobe.shoe_mat(look), Vector3(0, -0.83, -0.04))
 		if side < 0:
 			_arm_l = arm
 			_leg_l = leg

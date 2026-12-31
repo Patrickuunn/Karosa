@@ -40,6 +40,10 @@ const WRECK_LANDING := 9.5
 ## A bent axle gives way at a smaller jolt.
 const WRECK_BENT := 7.0
 ## The kicker: this long, rising this high.
+## Above this speed (m/s) the karosa shakes: now and then a part works
+## loose, more often the faster you go.
+const SHAKE_SPEED := 12.5
+const SHAKE_CHANCE := 0.05
 const RAMP_LENGTH := 2.4
 const RAMP_HEIGHT := 0.42
 ## Landing slopes: [drop, length] after a ramp and after a drop.
@@ -88,6 +92,12 @@ var brake_decel := 2.4
 var _tires: Array[float] = [1.0, 1.0, 1.0, 1.0]
 var _wobble := 0.0
 var _hit_cooldown := 0.0
+var _shake_cooldown := 0.0
+var _rattle_in := 0.0
+## Which wheels burst this race (front left, front right, rear left, rear right).
+var burst: Array[bool] = [false, false, false, false]
+## Which axle bent: "front", "rear" or "".
+var bent_which := ""
 var _rng := RandomNumberGenerator.new()
 
 
@@ -113,6 +123,9 @@ func _init(cart := {}, course_seed := 1) -> void:
 	rolling = ROLLING[level] / tire_factor() * (1.0 + (100.0 - integrity) / 200.0)
 	# Top-heavy carts slide out sooner.
 	grip = GRIP[level] * clampf(1.25 - 0.12 * height, 0.7, 1.1) * lerpf(0.6, 1.0, tire_factor())
+	# A wet road grips less.
+	if bool(cart.get("wet", false)):
+		grip *= 0.8
 	y = ground_at(0.0)
 
 
@@ -166,6 +179,16 @@ func _place_features() -> void:
 				at += DROP_LANDING.y
 		k += 1
 		at += _rng.randf_range(45.0, 70.0)
+	# Potholes and stretches of broken road between the big features.
+	at = 50.0
+	while at < finish_s - 30.0:
+		var clear := features.all(func(f: Dictionary) -> bool: return absf(f.s - at) > 12.0)
+		if clear:
+			if _rng.randf() < 0.65:
+				features.append({"kind": "pothole", "s": at, "x": _rng.randf_range(-2.8, 2.8), "half": _rng.randf_range(0.5, 0.85), "height": 0.0, "name": "pothole"})
+			else:
+				features.append({"kind": "cracks", "s": at, "x": 0.0, "half": LANE_HALF, "height": 0.0, "name": "broken road", "length": _rng.randf_range(4.0, 7.0)})
+		at += _rng.randf_range(18.0, 34.0)
 
 
 func tire_factor() -> float:
@@ -189,7 +212,7 @@ func height_at(at_s: float) -> float:
 	var t := clampf(at_s / route.length, 0.0, 1.0)
 	var h := DROP * (1.0 - t) + 1.2 * sin(at_s / 37.0) * sin(t * PI)
 	for f in features:
-		if f.kind != "obstacle" and at_s > f.s:
+		if (f.kind == "ramp" or f.kind == "drop") and at_s > f.s:
 			# The landing slope, then the road carries on lower.
 			h -= f.land * clampf((at_s - f.s) / f.land_len, 0.0, 1.0)
 	return h
@@ -244,7 +267,7 @@ func safe_speed(ahead := 22.0) -> float:
 ## The next ramp or drop within `ahead` metres, or {}.
 func jump_ahead(ahead := 40.0) -> Dictionary:
 	for f in features:
-		if f.kind != "obstacle" and f.s > s and f.s - s < ahead:
+		if (f.kind == "ramp" or f.kind == "drop") and f.s > s and f.s - s < ahead:
 			return f
 	return {}
 
@@ -252,7 +275,7 @@ func jump_ahead(ahead := 40.0) -> Dictionary:
 ## The next obstacle within `ahead` metres, or {}.
 func obstacle_ahead(ahead := 30.0) -> Dictionary:
 	for f in features:
-		if f.kind == "obstacle" and f.s > s - 1.0 and f.s - s < ahead:
+		if (f.kind == "obstacle" or f.kind == "pothole") and f.s > s - 1.0 and f.s - s < ahead:
 			return f
 	return {}
 
@@ -301,6 +324,14 @@ func _roll(delta: float, push: float, brake: float, steer: float) -> void:
 		steer += sin(_wobble * 2.3) * 0.12 * flats()
 	if bent_axle:
 		steer += 0.12
+	# Flat out, the whole karosa shakes and parts can work loose.
+	_shake_cooldown -= delta
+	if speed > SHAKE_SPEED and _shake_cooldown <= 0.0 and _rng.randf() < (speed - SHAKE_SPEED) * SHAKE_CHANCE * delta:
+		_shake_cooldown = 3.0
+		parts_lost += 1
+		news.append("loose")
+		integrity = maxf(integrity - 2.0, 1.0)
+		_event("Too fast! Something rattled loose", 2.2)
 	# The tires can only turn the cart so hard: too fast into a bend and it
 	# runs wide toward the hay bales, however much you steer.
 	var yaw_rate := speed * steer * STEER_RATE
@@ -377,13 +408,20 @@ func _land(impact: float) -> void:
 	if impact >= BAD_LANDING:
 		if not bent_axle and _rng.randf() < 0.6:
 			bent_axle = true
-			text += " The axle bent!"
-		elif _rng.randf() < 0.5:
-			var i := _rng.randi() % 4
-			if _tires[i] >= FLAT_AT:
-				_tires[i] = 0.0
-				news.append("pop")
-				text += " A tire burst!"
+			# A nose-down landing bends the front axle, a flat one the rear.
+			bent_which = "front" if atan2(-vy, maxf(speed, 1.0)) > 0.25 else "rear"
+			text += " The %s axle bent!" % bent_which
+	# Every wheel takes the hit: each can burst on its own.
+	var chance := clampf((impact - HARD_LANDING) / (WRECK_LANDING - HARD_LANDING), 0.0, 1.0) * 0.4
+	var popped := 0
+	for i in 4:
+		if _tires[i] >= FLAT_AT and _rng.randf() < chance * (1.2 if i < 2 else 0.9):
+			_tires[i] = 0.0
+			burst[i] = true
+			popped += 1
+	if popped > 0:
+		news.append("pop")
+		text += " %s burst!" % ("A tire" if popped == 1 else "%d tires" % popped)
 	_event(text, 2.5)
 
 
@@ -404,6 +442,36 @@ func _bales() -> void:
 func _check_obstacles() -> void:
 	if _hit_cooldown > 0.0 or (airborne and y > height_at(s) + 0.9):
 		return
+	_rattle_in -= 1.0 / 60.0
+	for f in features:
+		if airborne:
+			break
+		if f.kind == "pothole" and absf(s - f.s) < f.half and absf(x - f.x) < f.half:
+			_hit_cooldown = 0.6
+			integrity = maxf(integrity - 1.0 - speed * 0.4, 1.0)
+			speed *= 0.86
+			news.append("hit")
+			if speed > 10.0 and _rng.randf() < 0.35:
+				parts_lost += 1
+				news.append("loose")
+			if speed > 9.0 and _rng.randf() < 0.25:
+				var i := _rng.randi() % 4
+				if _tires[i] >= FLAT_AT:
+					_tires[i] = 0.0
+					burst[i] = true
+					news.append("pop")
+			_event("Lubak! Pothole", 1.6)
+			return
+		if f.kind == "cracks" and s > f.s and s < f.s + f.length:
+			if _rattle_in <= 0.0:
+				_rattle_in = 0.3
+				speed *= 0.97
+				integrity = maxf(integrity - 0.3, 1.0)
+				news.append("rattle")
+				if speed > 12.0 and _rng.randf() < 0.12:
+					parts_lost += 1
+					news.append("loose")
+				_event("Broken road! Rattling", 1.0)
 	for f in features:
 		if f.kind == "obstacle" and absf(s - f.s) < 0.9 and absf(x - f.x) < f.half:
 			_hit_cooldown = 1.0
@@ -417,7 +485,20 @@ func _check_obstacles() -> void:
 			if speed > 12.0 and _rng.randf() < 0.4:
 				var i := _rng.randi() % 4
 				_tires[i] = 0.0
+				burst[i] = true
 				news.append("pop")
+			# A big hit at speed: the axle bends, or a bent one gives way.
+			if speed > 13.0:
+				if bent_axle and _rng.randf() < 0.5:
+					wrecked = true
+					finished = true
+					integrity = 0.0
+					news.append("wreck")
+					_event("CRASH! The karosa breaks apart!", 4.0)
+					return
+				elif not bent_axle and _rng.randf() < 0.4:
+					bent_axle = true
+					bent_which = "front"
 			speed *= 0.45
 			x += signf(x - f.x + 0.01) * 0.8
 			_event("Smashed through the %s! +%.0f s" % [f.name, HIT_PENALTY], 2.2)
@@ -446,13 +527,13 @@ const RIVALS := [["BRGY. %s", 150.0, 1.0, 0, 3], ["BRGY. %s", 210.0, 1.4, 1, 2],
 
 
 ## Race times for the three rival barangays' soapboxes on this course.
-static func rival_times(course_seed := 1, names := PackedStringArray()) -> Array[Dictionary]:
+static func rival_times(course_seed := 1, names := PackedStringArray(), wet := false) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if names.is_empty():
 		names = RivalNames.pick(3, course_seed)
 	for k in RIVALS.size():
 		var rival: Array = RIVALS[k]
-		var sim := DerbySim.new({"mass": rival[1], "height": rival[2], "wheel_level": rival[3], "brake": rival[4]}, course_seed)
+		var sim := DerbySim.new({"mass": rival[1], "height": rival[2], "wheel_level": rival[3], "brake": rival[4], "wet": wet}, course_seed)
 		var guard := 0
 		while not sim.finished and guard < 20000:
 			var c := autopilot(sim)

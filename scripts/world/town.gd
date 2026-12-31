@@ -154,6 +154,7 @@ func _build(with_life: bool) -> void:
 	signboard(SAVINGS_BOARD, 0.0, "IPON\n(savings board)", 0.005, Color(0.3, 0.55, 0.3), Color(1, 1, 0.9), 1.0)
 	# After the poles, so the banderitas can be tied to them.
 	_parade_dressing()
+	_festival_dressing()
 	b.commit(root)
 	if with_life:
 		_life()
@@ -178,7 +179,7 @@ static func parade_layout(variant := 0) -> Dictionary:
 		judge_s.append(r.nearest_s(Vector3(p.x, 0, p.y)))
 	# Gusts sweep across the open plaza: [start, end, push].
 	var gusts: Array[Vector3] = [Vector3(judge_s[0] + 14.0, judge_s[0] + 24.0, 38.0), Vector3(judge_s[1] + 18.0, judge_s[1] + 30.0, -42.0)]
-	return {"route": r, "finish_s": finish, "potholes": holes, "judge_s": judge_s, "gusts": gusts, "name": plan.name, "variant": variant}
+	return {"route": r, "finish_s": finish, "potholes": holes, "judge_s": judge_s, "gusts": gusts, "name": Maps.route_name(variant), "variant": variant}
 
 
 static func _route_s_near(r: Route, p: Vector2, from_s: float) -> float:
@@ -301,7 +302,7 @@ static func near_outer_road(p: Vector2, reach: float) -> bool:
 # --- Ground, roads and potholes ---
 
 func _ground_and_streets() -> void:
-	b.cube(Vector3(0, -0.5, 0), Vector3(OUTER * 2 + 160, 1.0, OUTER * 2 + 160), w("grass"))
+	b.cube(Vector3(0, -0.5, 0), Vector3(OUTER * 2 + 160, 1.0, OUTER * 2 + 160), w("grass"), Maps.info().grass)
 	b.add_collision(Transform3D(Basis(), Vector3(0, -0.5, 0)), Vector3(OUTER * 2 + 160, 1.0, OUTER * 2 + 160), false)
 	for i in STREETS.size():
 		var c: float = STREETS[i]
@@ -543,14 +544,15 @@ func _parade_dressing() -> void:
 		lbox(arch, Vector3(side * (ROAD_HALF + 0.8), 0, 0), Vector3(0.7, 6.5, 0.7), "bamboo", Color(0.9, 0.8, 0.5), true)
 	lbox(arch, Vector3(0, 5.6, 0), Vector3(ROAD_HALF * 2 + 2.4, 1.2, 0.4), "fabric", Color(0.9, 0.15, 0.2))
 	# Floats arrive from the +Z side, so FINISH faces them.
-	var finish_sign := sign_text(arch, Vector3(0, 6.2, 0.25), "FINISH - FIESTA NG KAROSA", 0.0085, Color(1, 0.92, 0.3))
+	var finish_sign := sign_text(arch, Vector3(0, 6.2, 0.25), Maps.info().finish, 0.0085, Color(1, 0.92, 0.3))
 	finish_sign.rotation.y += PI
 	sign_text(arch, Vector3(0, 6.2, -0.25), "MABUHAY!", 0.014, Color(1, 0.92, 0.3))
 	# Start banner near the player's house.
 	var start := route.sample(PARADE_START_S + 8.0)
 	var gate := lot(start.pos, start.yaw)
 	lbox(gate, Vector3(0, 5.8, 0), Vector3(ROAD_HALF * 2 + 1.5, 0.9, 0.1), "fabric", Color(0.15, 0.35, 0.85))
-	var start_sign := sign_text(gate, Vector3(0, 6.25, 0.08), "PARADA NG KARO - SIMULA", 0.0085, Color.WHITE)
+	var start_words: String = "PARADA NG KARO - SIMULA" if Maps.info().start == "" else "START - %s" % Maps.info().start
+	var start_sign := sign_text(gate, Vector3(0, 6.25, 0.08), start_words, 0.0085, Color.WHITE)
 	start_sign.rotation.y += PI
 	for side: float in [-1.0, 1.0]:
 		lbox(gate, Vector3(side * (ROAD_HALF + 0.75), 0, 0), Vector3(0.25, 6.7, 0.25), "bamboo", Color.WHITE, true)
@@ -1192,7 +1194,7 @@ func barangay_hall(xf: Transform3D) -> void:
 	lbox(xf, Vector3(0, 3.2, -1.0), Vector3(5.0, 0.2, 2.2), "concrete")
 	lbox(xf, Vector3(0, 3.4, -2.0), Vector3(5.0, 0.8, 0.06), "metal", Color(0.2, 0.2, 0.22))
 	lbox(xf, Vector3(0, 5.3, -0.08), Vector3(9.0, 0.8, 0.1), "plain", Color(0.15, 0.3, 0.7))
-	sign_text(xf, Vector3(0, 5.72, -0.15), "BARANGAY HALL - BRGY. KAROSA", 0.0065, Color(1, 0.95, 0.6))
+	sign_text(xf, Vector3(0, 5.72, -0.15), Maps.info().hall, 0.0065, Color(1, 0.95, 0.6))
 	_flagpole(xf * Vector3(5.5, 0, -2.5))
 
 
@@ -1235,7 +1237,7 @@ func basketball_court(centre: Vector3) -> void:
 		b.cube(pole + Vector3(0, 3.6, -side * 1.25), Vector3(1.8, 1.05, 0.06), w("plain"), Color(0.97, 0.97, 0.97))
 		b.cylinder(Transform3D(Basis(), pole + Vector3(0, 3.2, -side * 1.55)), 0.23, 0.23, 0.03, w("plain"), Color(0.95, 0.4, 0.1), 10)
 	var label := Label3D.new()
-	label.text = "BRGY. KAROSA"
+	label.text = Maps.info().short
 	label.font_size = 96
 	label.pixel_size = 0.03
 	label.modulate = Color(1, 0.9, 0.3)
@@ -1291,9 +1293,23 @@ func _block(x0: float, z0: float, x1: float, z1: float, skip := [], specials := 
 
 func _plaza_block() -> void:
 	var e := LOT_EDGE + 0.8
-	basketball_court(Vector3(-35, 0, -36))
+	match Maps.current:
+		"baguio":
+			burnham_lake(Vector3(-35, 0, -36))
+			baguio_cathedral(lot(Vector3(-70 + e, 0, -33), PI / 2.0))
+		"bacolod":
+			bandstand_plaza(Vector3(-35, 0, -36))
+			san_sebastian(lot(Vector3(-70 + e, 0, -33), PI / 2.0))
+		"davao":
+			peoples_park(Vector3(-35, 0, -36))
+			san_pedro_cathedral(lot(Vector3(-70 + e, 0, -33), PI / 2.0))
+		_:
+			basketball_court(Vector3(-35, 0, -36))
+			chapel(lot(Vector3(-70 + e, 0, -33), PI / 2.0))
 	barangay_hall(lot(Vector3(-35, 0, -70 + e), 0.0))
-	chapel(lot(Vector3(-70 + e, 0, -33), PI / 2.0))
+	# The ukay-ukay: second-hand clothes, a new rack every morning.
+	store(lot(Vector3(-e, 0, -34), -PI / 2.0), "clothes", "UKAY-UKAY NI ALING MERCY", Color(0.98, 0.93, 0.78), Color(0.55, 0.25, 0.65))
+	no_scrap.append(Rect2(-17.5, -40.0, 11.0, 12.0))
 	karinderya(lot(Vector3(-e, 0, -53), -PI / 2.0))
 	sari_sari(lot(Vector3(-e, 0, -15), -PI / 2.0), "ALING NENA")
 	b.cube(Vector3(-35, 0.04, -14), Vector3(40, 0.05, 10), w("tile"), Color(0.85, 0.78, 0.7))
@@ -1354,7 +1370,7 @@ func _outskirts() -> void:
 			bahay_kubo(lot(p, rng.randf() * TAU))
 	_kanal(101.0)
 	# Rice field to the south, a tree line around the edge, hills beyond.
-	b.cube(Vector3(0, 0.02, 112), Vector3(200, 0.04, 16), w("rice"))
+	_field(Vector3(0, 0.02, 112), Vector3(200, 0.04, 16))
 	for k in 70:
 		var a := TAU * k / 70.0
 		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(118, 126)
@@ -1368,7 +1384,9 @@ func _outskirts() -> void:
 		var a := TAU * k / 26.0 + rng.randf() * 0.2
 		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(300, 360)
 		var r := rng.randf_range(45, 85)
-		b.cylinder(Transform3D(Basis(), p + Vector3(0, r * 0.35, 0)), r, r * 0.25, r * 0.7, w("foliage"), Color(0.45, 0.62, 0.5).darkened(rng.randf() * 0.2), 9)
+		var tall := 1.6 if Maps.current == "baguio" else 1.0
+		b.cylinder(Transform3D(Basis(), p + Vector3(0, r * 0.35 * tall, 0)), r, r * 0.25, r * 0.7 * tall, w("foliage"), (Maps.info().hills as Color).darkened(rng.randf() * 0.2), 9)
+	_far_landmark()
 	for x: float in [-OUTER, OUTER]:
 		b.add_collision(Transform3D(Basis(), Vector3(x, 2, 0)), Vector3(2, 4, OUTER * 2 + 4), false)
 		b.add_collision(Transform3D(Basis(), Vector3(0, 2, x)), Vector3(OUTER * 2 + 4, 4, 2), false)
@@ -1444,7 +1462,7 @@ func _provincial_road() -> void:
 			lbox(arch, Vector3(side * (ROAD_HALF + 0.9), 0, 0), Vector3(0.6, 6.0, 0.6), "concrete", Color(0.95, 0.92, 0.85), true)
 		lbox(arch, Vector3(0, 5.2, 0), Vector3(ROAD_HALF * 2 + 2.4, 1.3, 0.4), "plain", Color(0.15, 0.4, 0.8))
 		for face: float in [-1.0, 1.0]:
-			var label := sign_text(arch, Vector3(0, 5.85, face * 0.22), "MALIGAYANG PAGDATING\nBARANGAY KAROSA", 0.0065, Color(1, 0.92, 0.3), Color(0.1, 0.1, 0.3))
+			var label := sign_text(arch, Vector3(0, 5.85, face * 0.22), Maps.info().welcome, 0.0065, Color(1, 0.92, 0.3), Color(0.1, 0.1, 0.3))
 			if face > 0.0:
 				label.rotation.y += PI
 	# Lamps, houses and potholes along the way.
@@ -1486,6 +1504,9 @@ func _provincial_road() -> void:
 		d += rng.randf_range(20.0, 30.0)
 		k += 1
 func _palm(p: Vector3) -> void:
+	if Maps.info().trees == "pine":
+		_pine(p)
+		return
 	var height := rng.randf_range(6.0, 9.0)
 	var lean := Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12))
 	var top := p
@@ -1511,6 +1532,9 @@ func _palm(p: Vector3) -> void:
 
 
 func _mango(p: Vector3) -> void:
+	if Maps.info().trees == "pine":
+		_pine(p)
+		return
 	b.post(p, 0.3, 2.6, w("bark"), Color(0.7, 0.6, 0.5), 7, true)
 	for c in 4:
 		var off := Vector3(rng.randf_range(-1.2, 1.2), rng.randf_range(0, 1.0), rng.randf_range(-1.2, 1.2))
@@ -1601,7 +1625,7 @@ func _street_furniture() -> void:
 		for j in STREETS.size():
 			var p := Vector3(STREETS[i] + LOT_EDGE - 0.5, 0, STREETS[j] + LOT_EDGE - 0.5)
 			b.post(p, 0.05, 3.0, w("metal"), Color(0.5, 0.5, 0.5), 6, true)
-			for blade: Array in [[STREET_NAMES_X[i], 2.85, PI / 2.0], [STREET_NAMES_Z[j], 2.5, 0.0]]:
+			for blade: Array in [[Maps.info().streets_x[i], 2.85, PI / 2.0], [Maps.info().streets_z[j], 2.5, 0.0]]:
 				var name_text: String = blade[0]
 				var blade_w := name_text.length() * 0.2 + 0.3
 				var bx := lot(p, blade[2])
@@ -1745,3 +1769,209 @@ func _life() -> void:
 		c.home = home
 		c.position = home
 		people.add_child(c)
+
+
+# --- Festival maps: landmarks, trees, fields and decorations ---
+
+## A Benguet pine: a tall trunk and stacked dark-green cones.
+func _pine(p: Vector3) -> void:
+	var height := rng.randf_range(8.0, 12.0)
+	b.post(p, 0.22, height * 0.35, w("bark"), Color(0.55, 0.42, 0.32), 7, true)
+	for k in 4:
+		var y := height * (0.3 + k * 0.17)
+		var r := lerpf(2.0, 0.6, k / 3.0)
+		b.cylinder(Transform3D(Basis(), p + Vector3(0, y + 1.0, 0)), r, 0.05, 2.4, w("foliage"), Color(0.25, 0.45, 0.3).darkened(rng.randf() * 0.15), 8)
+
+
+## The farm strip south of town: rice, strawberries, sugarcane or bananas.
+func _field(centre: Vector3, size: Vector3) -> void:
+	match Maps.info().field:
+		"rice":
+			b.cube(centre, size, w("rice"))
+		"strawberry":
+			b.cube(centre, size, w("dirt"), Color(0.55, 0.4, 0.3))
+			for row in 7:
+				for k in 40:
+					var p := centre + Vector3(-95 + k * 4.8, 0.15, -6 + row * 2.0)
+					b.box(Transform3D(Basis(), p), Vector3(1.6, 0.3, 0.6), w("foliage"), Color(0.35, 0.65, 0.3))
+					if k % 2 == 0:
+						b.box(Transform3D(Basis(), p + Vector3(0.3, 0.2, 0)), Vector3(0.12, 0.12, 0.12), w("plain"), Color(0.9, 0.1, 0.15))
+		"sugarcane":
+			b.cube(centre, size, w("dirt"), Color(0.6, 0.5, 0.35))
+			for row in 6:
+				for k in 50:
+					var p := centre + Vector3(-98 + k * 4.0 + rng.randf() * 1.2, 1.3, -6.5 + row * 2.6)
+					b.box(Transform3D(Basis(Vector3.UP, rng.randf() * PI), p), Vector3(0.12, 2.6, 0.12), w("bamboo"), Color(0.6, 0.75, 0.35))
+					b.box(Transform3D(Basis(Vector3.UP, rng.randf() * PI), p + Vector3(0, 1.2, 0)), Vector3(1.0, 0.04, 0.2), w("foliage"), Color(0.55, 0.8, 0.4))
+		"banana":
+			b.cube(centre, size, w("grass"), Color(0.9, 1.0, 0.85))
+			for k in 45:
+				_banana(centre + Vector3(-96 + k * 4.4, 0, rng.randf_range(-6.0, 6.0)))
+
+
+## Far away: Mt. Apo (Davao), Mt. Kanlaon (Bacolod) or the Cordillera (Baguio).
+func _far_landmark() -> void:
+	match Maps.current:
+		"davao":
+			var p := Vector3(-260, 0, -330)
+			b.cylinder(Transform3D(Basis(), p + Vector3(0, 70, 0)), 160.0, 18.0, 140.0, w("foliage"), Color(0.3, 0.45, 0.4), 12)
+			b.cylinder(Transform3D(Basis(), p + Vector3(0, 146, 0)), 18.0, 4.0, 14.0, w("concrete"), Color(0.6, 0.6, 0.62), 10)
+		"bacolod":
+			var p := Vector3(330, 0, -250)
+			b.cylinder(Transform3D(Basis(), p + Vector3(0, 60, 0)), 150.0, 22.0, 120.0, w("foliage"), Color(0.35, 0.45, 0.4), 12)
+			b.sphere(p + Vector3(0, 130, 0), Vector3(14, 8, 14), w("plain"), Color(0.85, 0.85, 0.88), 3, 8)
+		"baguio":
+			for k in 5:
+				var a := -0.6 + k * 0.35
+				var p := Vector3(sin(a), 0, -cos(a)) * 360.0
+				b.cylinder(Transform3D(Basis(), p + Vector3(0, 55, 0)), 110.0, 20.0, 110.0 + k * 10.0, w("foliage"), Color(0.2, 0.38, 0.3), 12)
+
+
+## Burnham Park's lake with swan boats, ringed by pines (Baguio).
+func burnham_lake(centre: Vector3) -> void:
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.25, 0.45, 0.55, 0.9)
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.roughness = 0.08
+	water.metallic = 0.3
+	b.cube(centre + Vector3(0, 0.05, 0), Vector3(16.0, 0.1, 27.0), w("concrete"), Color(0.7, 0.68, 0.65))
+	b.cube(centre + Vector3(0, 0.11, 0), Vector3(14.6, 0.02, 25.6), water)
+	b.add_collision(Transform3D(Basis(), centre + Vector3(0, 0.6, 0)), Vector3(14.6, 1.2, 25.6))
+	for k in 5:
+		var p := centre + Vector3(rng.randf_range(-5, 5), 0.25, rng.randf_range(-10, 10))
+		b.box(Transform3D(Basis(Vector3.UP, rng.randf() * TAU), p), Vector3(1.0, 0.35, 1.8), w("plain"), Color(0.97, 0.97, 0.97))
+		b.sphere(p + Vector3(0, 0.55, 0.7), Vector3(0.15, 0.4, 0.15), w("plain"), Color(0.97, 0.97, 0.97), 3, 6)
+	for k in 10:
+		var a := TAU * k / 10.0
+		_pine(centre + Vector3(cos(a) * 10.5, 0, sin(a) * 16.0))
+	signboard(centre + Vector3(8.8, 0, 14.0), PI, "BURNHAM PARK", 0.006, Color(0.2, 0.4, 0.3), Color(1, 1, 0.9), 1.4)
+	# A giant sunflower, Panagbenga style.
+	var f := centre + Vector3(-8.5, 0, 14.5)
+	b.post(f, 0.15, 4.0, w("foliage"), Color(0.35, 0.6, 0.25), 6)
+	for petal in 12:
+		var a := TAU * petal / 12.0
+		b.box(Transform3D(Basis(Vector3.FORWARD, a), f + Vector3(cos(a) * 0.9, 4.6 + sin(a) * 0.9, 0)), Vector3(0.5, 0.9, 0.08), w("fabric"), Color(1.0, 0.8, 0.1))
+	b.cylinder(Transform3D(Basis(Vector3.RIGHT, PI / 2.0), f + Vector3(0, 4.6, 0)), 0.6, 0.6, 0.15, w("plain"), Color(0.4, 0.25, 0.1), 12)
+
+
+## Baguio Cathedral: pink walls, twin square towers with pointed roofs.
+func baguio_cathedral(xf: Transform3D) -> void:
+	var pink := Color(0.95, 0.72, 0.75)
+	lbox(xf, Vector3(0, 0, 10.0), Vector3(11.0, 8.0, 16.0), "plaster", pink, true)
+	b.gable(at(xf, Vector3(0, 8.0, 10.0)), 12.0, 3.5, 16.8, w("roof"), Color(0.55, 0.15, 0.2))
+	for x: float in [-4.2, 4.2]:
+		lbox(xf, Vector3(x, 0, 0.6), Vector3(2.8, 13.0, 2.8), "plaster", pink, true)
+		b.cylinder(at(xf, Vector3(x, 15.0, 0.6)), 1.8, 0.1, 4.0, w("roof"), Color(0.55, 0.15, 0.2), 4)
+		b.box(at(xf, Vector3(x, 10.5, -0.82)), Vector3(1.0, 1.6, 0.05), w("plain"), Color(0.15, 0.15, 0.18))
+	lbox(xf, Vector3(0, 0, -0.05), Vector3(2.4, 3.8, 0.1), "wood", Color(0.45, 0.25, 0.12))
+	b.box(at(xf, Vector3(0, 6.0, -0.05)), Vector3(2.2, 2.2, 0.06), Mats.window_glow, Color(1.0, 0.7, 0.8))
+	for k in 6:
+		lbox(xf, Vector3(0, 0, -1.0 - k * 0.5), Vector3(7.0, 0.3 - k * 0.04, 0.5), "concrete")
+	sign_text(xf, Vector3(0, 8.3, -0.1), "OUR LADY OF ATONEMENT CATHEDRAL", 0.006, Color(0.4, 0.1, 0.15), Color(1, 1, 1))
+
+
+## Bacolod Public Plaza: a round bandstand, paths and benches.
+func bandstand_plaza(centre: Vector3) -> void:
+	b.cube(centre + Vector3(0, 0.04, 0), Vector3(15.0, 0.06, 26.0), w("tile"), Color(0.88, 0.84, 0.78))
+	b.cylinder(Transform3D(Basis(), centre + Vector3(0, 0.5, 0)), 4.5, 4.5, 1.0, w("concrete"), Color(0.95, 0.93, 0.88), 16)
+	b.add_collision(Transform3D(Basis(), centre + Vector3(0, 0.5, 0)), Vector3(8.5, 1.0, 8.5))
+	for k in 8:
+		var a := TAU * k / 8.0
+		b.post(centre + Vector3(cos(a) * 4.0, 1.0, sin(a) * 4.0), 0.18, 3.2, w("plaster"), Color(0.97, 0.97, 0.95), 8)
+	b.cylinder(Transform3D(Basis(), centre + Vector3(0, 5.0, 0)), 5.2, 0.4, 2.2, w("roof"), Color(0.2, 0.45, 0.35), 16)
+	for k in 6:
+		var side := -1.0 if k % 2 == 0 else 1.0
+		b.block(centre + Vector3(side * 6.0, 0, -10.0 + floori(k / 2.0) * 10.0), Vector3(0.5, 0.45, 1.8), w("wood"), Color(0.6, 0.4, 0.25), true)
+	signboard(centre + Vector3(6.8, 0, 12.5), PI, "BACOLOD PUBLIC PLAZA", 0.006, Color(0.75, 0.15, 0.2), Color(1, 1, 0.9), 1.4)
+
+
+## San Sebastian Cathedral: grey coral-stone front with two belfries.
+func san_sebastian(xf: Transform3D) -> void:
+	var stone := Color(0.7, 0.68, 0.62)
+	lbox(xf, Vector3(0, 0, 10.0), Vector3(12.0, 9.0, 16.0), "concrete", stone, true)
+	b.gable(at(xf, Vector3(0, 9.0, 10.0)), 13.0, 3.0, 16.8, w("roof"), Color(0.35, 0.35, 0.38))
+	for x: float in [-4.6, 4.6]:
+		lbox(xf, Vector3(x, 0, 0.6), Vector3(2.8, 14.0, 2.8), "concrete", stone.darkened(0.05), true)
+		b.cylinder(at(xf, Vector3(x, 15.2, 0.6)), 1.4, 1.2, 2.4, w("concrete"), stone, 8)
+		b.sphere(at(xf, Vector3(x, 16.8, 0.6)).origin, Vector3(1.1, 0.9, 1.1), w("metal"), Color(0.5, 0.5, 0.52), 4, 8)
+	lbox(xf, Vector3(0, 0, -0.05), Vector3(2.6, 4.2, 0.1), "wood", Color(0.4, 0.22, 0.1))
+	b.box(at(xf, Vector3(0, 6.6, -0.05)), Vector3(1.8, 1.8, 0.06), Mats.window_glow, Color(1.0, 0.85, 0.6))
+	sign_text(xf, Vector3(0, 9.2, -0.1), "SAN SEBASTIAN CATHEDRAL", 0.006, Color(0.25, 0.2, 0.15), Color(1, 1, 1))
+
+
+## Davao's People's Park: lawn, a durian-shaped dome and flower beds.
+func peoples_park(centre: Vector3) -> void:
+	b.cube(centre + Vector3(0, 0.03, 0), Vector3(15.0, 0.05, 26.0), w("grass"), Color(0.85, 1.0, 0.8))
+	var dome := centre + Vector3(0, 0, -4.0)
+	b.sphere(dome + Vector3(0, 2.4, 0), Vector3(3.2, 2.8, 3.2), w("plain"), Color(0.55, 0.62, 0.25), 5, 10)
+	b.add_collision(Transform3D(Basis(), dome + Vector3(0, 2.0, 0)), Vector3(5.6, 4.0, 5.6))
+	for k in 30:
+		var a := TAU * k / 30.0
+		var up := rng.randf_range(-0.6, 1.0)
+		var dir := Vector3(cos(a) * sqrt(1.0 - up * up), up, sin(a) * sqrt(1.0 - up * up))
+		b.cylinder(Transform3D(Basis(Vector3.UP.cross(dir).normalized(), Vector3.UP.angle_to(dir)) if absf(up) < 0.99 else Basis(), dome + Vector3(0, 2.4, 0) + dir * Vector3(3.2, 2.8, 3.2)), 0.25, 0.02, 0.6, w("plain"), Color(0.5, 0.55, 0.2), 4)
+	for k in 8:
+		var p := centre + Vector3(rng.randf_range(-6, 6), 0.1, rng.randf_range(3, 12))
+		b.cube(p, Vector3(2.0, 0.2, 1.2), w("dirt"), Color(0.45, 0.32, 0.2))
+		for f in 5:
+			b.sphere(p + Vector3(-0.8 + f * 0.4, 0.25, 0), Vector3(0.2, 0.2, 0.2), w("fabric"), Color.from_hsv(rng.randf(), 0.8, 1.0), 3, 6)
+	signboard(centre + Vector3(6.8, 0, 12.5), PI, "RIZAL PARK / PEOPLE'S PARK", 0.0055, Color(0.15, 0.45, 0.3), Color(1, 1, 0.9), 1.4)
+
+
+## San Pedro Cathedral: a white, sweeping modern front like a ship's prow.
+func san_pedro_cathedral(xf: Transform3D) -> void:
+	lbox(xf, Vector3(0, 0, 8.0), Vector3(12.0, 7.0, 16.0), "plaster", Color(0.97, 0.97, 0.95), true)
+	b.gable(at(xf, Vector3(0, 7.0, 8.0)), 13.0, 2.0, 16.8, w("roof"), Color(0.75, 0.75, 0.78))
+	for k in 6:
+		var h := 14.0 - k * 1.8
+		lbox(xf, Vector3(-5.0 + k * 2.0, 0, 0.3), Vector3(1.6, h, 0.6), "plaster", Color(0.98, 0.98, 0.97), true)
+	lbox(xf, Vector3(5.5, 14.0, 0.3), Vector3(0.2, 2.2, 0.2), "metal", Color(0.9, 0.8, 0.3))
+	lbox(xf, Vector3(5.5, 15.4, 0.3), Vector3(1.0, 0.2, 0.2), "metal", Color(0.9, 0.8, 0.3))
+	lbox(xf, Vector3(0, 0, -0.05), Vector3(2.4, 3.6, 0.1), "wood", Color(0.45, 0.28, 0.15))
+	sign_text(xf, Vector3(0, 7.3, -0.1), "SAN PEDRO CATHEDRAL", 0.006, Color(0.2, 0.25, 0.4), Color(1, 1, 1))
+
+
+## Festival decorations along the parade route for the festival maps.
+func _festival_dressing() -> void:
+	if not Maps.is_festival():
+		return
+	var s := 12.0
+	var k := 0
+	while s < route.length - 8.0:
+		if route.max_curvature(s - 3.0, 6.0) == 0.0:
+			var side := -1.0 if k % 2 == 0 else 1.0
+			var at_s := route.sample(s)
+			var base: Vector3 = at_s.pos + at_s.right * side * (ROAD_HALF + 1.1)
+			if not b.is_blocked(Vector2(base.x, base.z), 0.6):
+				b.post(base, 0.07, 3.4, w("metal"), Color(0.3, 0.3, 0.32), 6)
+				match Maps.current:
+					"baguio":
+						# Flower baskets on the posts.
+						b.cylinder(Transform3D(Basis(), base + Vector3(0, 3.5, 0)), 0.35, 0.5, 0.4, w("wood"), Color(0.55, 0.38, 0.22), 8)
+						for f in 6:
+							var a := TAU * f / 6.0
+							b.sphere(base + Vector3(cos(a) * 0.35, 3.85, sin(a) * 0.35), Vector3(0.2, 0.2, 0.2), w("fabric"), [Color(1.0, 0.3, 0.5), Color(1.0, 0.85, 0.2), Color(0.95, 0.4, 0.2)][f % 3], 3, 6)
+					"bacolod":
+						# A smiling MassKara mask with feathers.
+						var face := base + Vector3(0, 3.8, 0)
+						var hue := rng.randf()
+						b.sphere(face, Vector3(0.6, 0.7, 0.2), w("plain"), Color.from_hsv(hue, 0.7, 1.0), 4, 8)
+						b.box(Transform3D(Basis(), face + Vector3(0, -0.2, -0.18)), Vector3(0.6, 0.1, 0.05), w("plain"), Color(1, 1, 1))
+						for e: float in [-0.22, 0.22]:
+							b.box(Transform3D(Basis(), face + Vector3(e, 0.15, -0.18)), Vector3(0.18, 0.1, 0.05), w("plain"), Color(0.05, 0.05, 0.08))
+						for f in 5:
+							b.box(Transform3D(Basis(Vector3.FORWARD, -0.6 + f * 0.3), face + Vector3(-0.5 + f * 0.25, 0.75, 0.05)), Vector3(0.12, 0.8, 0.03), w("fabric"), Color.from_hsv(fmod(hue + f * 0.15, 1.0), 0.9, 1.0))
+					"davao":
+						# Fruit and orchids: durian, pomelo, bananas and waling-waling.
+						b.sphere(base + Vector3(0, 3.7, 0), Vector3(0.35, 0.4, 0.35), w("plain"), Color(0.55, 0.6, 0.2), 3, 7)
+						b.sphere(base + Vector3(0.35, 3.55, 0), Vector3(0.25, 0.25, 0.25), w("plain"), Color(0.7, 0.85, 0.3), 3, 6)
+						for f in 4:
+							b.sphere(base + Vector3(-0.3, 3.5 + f * 0.12, 0.1), Vector3(0.12, 0.08, 0.12), w("fabric"), Color(0.85, 0.3, 0.75), 3, 6)
+		s += 18.0
+		k += 1
+	# A big festival sign over the route start.
+	var start := route.sample(PARADE_START_S + 20.0)
+	var gate := lot(start.pos, start.yaw)
+	lbox(gate, Vector3(0, 7.3, 0), Vector3(ROAD_HALF * 2 + 1.5, 0.8, 0.1), "fabric", Color(0.85, 0.2, 0.45) if Maps.current == "baguio" else Color(0.1, 0.1, 0.12) if Maps.current == "bacolod" else Color(0.95, 0.6, 0.1))
+	var words := sign_text(gate, Vector3(0, 7.7, 0.08), Maps.info().festival.to_upper(), 0.008, Color(1, 0.95, 0.4))
+	words.rotation.y += PI

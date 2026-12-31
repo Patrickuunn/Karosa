@@ -20,9 +20,11 @@ static func ensure() -> Workshop:
 ## Starts over from Day 1 with an empty cart and starting money, in the
 ## current save slot. `tutorial` plays the first-day tour.
 ## (Singleplayer only. Multiplayer will not offer a restart.)
-static func new_game(days := Workshop.DEFAULT_DAYS, tutorial := false) -> Workshop:
+static func new_game(days := Workshop.DEFAULT_DAYS, tutorial := false, map_id := "karosa") -> Workshop:
 	chosen_days = days
 	workshop = Workshop.new(SlotGrid.new(load("res://data/chassis/starter.tres")), days)
+	workshop.map_id = map_id if Maps.ALL.has(map_id) else "karosa"
+	Maps.use(workshop.map_id)
 	workshop.tutorial_pending = tutorial
 	workshop.fresh_start = true
 	# Codes redeemed before there was any save go to the first new game.
@@ -44,7 +46,8 @@ static func reset() -> void:
 
 ## Saves the workshop and, from free roam, the world around it.
 static func save(world := {}) -> bool:
-	if workshop == null:
+	# Guests in a multiplayer game play on the host's world: nothing to save.
+	if workshop == null or (Net.on() and not Net.instance.hosting):
 		return false
 	var ok := SaveGame.write({"shop": workshop.to_dict(), "chosen_days": chosen_days, "world": world})
 	if ok:
@@ -61,6 +64,7 @@ static func load_saved(n := -1) -> bool:
 	if data.is_empty() or not data.has("shop"):
 		return false
 	workshop = Workshop.from_dict(data.shop, load("res://data/chassis/starter.tres"))
+	Maps.use(workshop.map_id)
 	grid = workshop.grid
 	chosen_days = int(data.get("chosen_days", workshop.parade_day))
 	world_state = data.get("world", {})
