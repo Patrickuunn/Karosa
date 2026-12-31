@@ -142,110 +142,72 @@ Sources: https://pia.gov.ph/news/mindanao/dr/thousands-witness-kadayawans-indak-
 ## Review basis: graphics, ideas and multiplayer (assistant's answer)
 
 ~~~~markdown
-Found 10 search result(s):
+## Graphics
 
-[
-  {
-    "title": "Overview of renderers — Godot Engine (latest) documentation in English",
-    "url": "https://docs.godotengine.org/en/latest/tutorials/rendering/renderers.html",
-    "snippet": "The Compatibility renderer runs on the OpenGL driver. The Forward+ and Mobile renderers run on RenderingDevice, which can use Vulkan, Direct3D 12, or Metal as a rendering driver.](",
-    "publishedDate": null,
-    "id": "1",
-    "domain": "godotengine.org",
-    "maxVerbatimWordLimit": 30,
-    "publicDomain": true
-  },
-  {
-    "title": "Internal rendering architecture — Godot Engine (4.4) documentation in English",
-    "url": "https://docs.godotengine.org/en/4.4/contributing/development/core_and_modules/internal_rendering_architecture.html",
-    "snippet": "Godot's renderers are built entirely on OpenGL and RenderingDevice, which is our abstraction over Vulkan/Direct3D 12/Metal.\nRendering methods\nForward+\nThis is a forward renderer that uses a clustered approach to lighting.\nClustered lighting uses a compute shader to group lights into a 3D frustum aligned grid. Then, at render time, pixels can lookup what lights affect the grid cell they are in and only run light calculations for lights that might affect that pixel.",
-    "publishedDate": null,
-    "id": "2",
-    "domain": "godotengine.org",
-    "maxVerbatimWordLimit": 30,
-    "publicDomain": true
-  },
-  {
-    "title": "Internal rendering architecture — Godot Engine (4.2) documentation in English",
-    "url": "https://docs.godotengine.org/en/4.2/contributing/development/core_and_modules/internal_rendering_architecture.html",
-    "snippet": "Clustered lighting uses a compute shader to group lights into a 3D frustum aligned grid. Then, at render time, pixels can lookup what lights affect the grid cell they are in and only run light calculations for lights that might affect that pixel.",
-    "publishedDate": null,
-    "id": "3",
-    "domain": "godotengine.org",
-    "maxVerbatimWordLimit": 30,
-    "publicDomain": true
-  },
-  {
-    "title": "Internal rendering architecture — Godot Engine (4.3) documentation in English",
-    "url": "https://docs.godotengine.org/en/4.3/contributing/development/core_and_modules/internal_rendering_architecture.html",
-    "snippet": "Mobile GPUs have a very different architecture compared to desktop GPUs due to their unique constraints around battery usage, heat, and overall bandwidth limitations of reading and writing data. Compute shaders also have very limited support or aren't supported at all.",
-    "publishedDate": null,
-    "id": "4",
-    "domain": "godotengine.org",
-    "maxVerbatimWordLimit": 30,
-    "publicDomain": true
-  },
-  {
-    "title": "https://raw.githubusercontent.com/jame581/GodotPrompter/HEAD/skills/rendering-pipeline/SKILL.md",
-    "url": "https://raw.githubusercontent.com/jame581/GodotPrompter/HEAD/skills/rendering-pipeline/SKILL.md",
-    "snippet": "Project-level rendering decisions: which renderer runs where, how the lighting is built for it, how edges are smoothed, what resolution 3D renders at, and how to measure the result. All examples target Godot 4.3+ with no deprecated APIs. GDScript is shown first, then C#.\nThis skill picks the strategy; **3d-essentials** holds the per-node recipes (materials, light properties, GI setup, fog, decals).\n> **Related skills:** **3d-essentials** for materials, lights, environment and GI node setup, **2d-essentials** for 2D lights and shadows, **shader-basics** for post-processing, compositor effects and the Shader Baker, **godot-optimization** for profiling CPU/GPU bottlenecks, **web-export** for the Compatibility-only browser target.\n---\n## 1. Pick the Renderer First\nThe renderer decides which lighting features exist at all, so choose it before building the look.\n| Renderer | `rendering_method` | Use for | Missing compared to Forward+ |\n|---|---|---|---|\n| **Forward+** | `forward_plus` | Desktop and console, high-end visuals | —",
-    "publishedDate": null,
-    "id": "5",
-    "domain": "raw.githubusercontent.com",
-    "maxVerbatimWordLimit": 30,
-    "publicDomain": true
-  },
-  {
-    "title": "Is Godot Good for 3D? What Godot 4.8 Can Do (2026)",
-    "url": "https://godotawesome.com/is-godot-good-for-3d/",
-    "snippet": "No. Mobile and Compatibility do not support SDFGI, VoxelGI or volumetric fog.",
-    "publishedDate": 1797206400000,
-    "id": "6",
-    "domain": "godotawesome.com",
-    "maxVerbatimWordLimit": 30,
-    "publicDomain": true
-  },
-  {
-    "title": "Godot 3d Rendering (Grade A) - Claude Skill",
-    "url": "https://www.skillsdirectory.com/skills/el4cteo-godot-3d-rendering",
-    "snippet": "3D look in Godot 4.7 - renderer choice (Forward+/Mobile/Compatibility matrix), Environment (AgX, glow, fog, SSAO/SSR/SDFGI), lights incl. AreaLight3D, GI (SDFGI, VoxelGI, LightmapGI), HDR output, materials, glTF/Blender import suffixes, LOD and occlusion culling.",
-    "publishedDate": 1795302065000,
-    "id": "7",
-    "domain": "skillsdirectory.com",
-    "maxVerbatimWordLimit": 30,
-    "publicDomain": true
-  },
-  {
-    "title": "Volumetric fog and fog volumes — Dokumentacja Godot Engine (4.x) w języku polskim",
-    "url": "https://docs.godotengine.org/pl/4.x/tutorials/3d/volumetric_fog.html",
-    "snippet": "Volumetric fog is only supported in the Forward+ renderer, not the Mobile or Compatibility renderers.",
-    "publishedDate": null,
-    "id": "8",
-    "domain": "godotengine.org",
-    "maxVerbatimWordLimit": 30,
-    "publicDomain": true
-  },
-  {
-    "title": "(DEV) Volumetric fog and fog volumes — Godot Engine (latest) 简体中文文档",
-    "url": "https://static.oschina.net/trytry/godot-cn-doc/tutorials/3d/volumetric_fog.html",
-    "snippet": "Volumetric fog is only supported in the Clustered Forward rendering backend, not Forward Mobile or Compatibility.",
-    "publishedDate": null,
-    "id": "9",
-    "domain": "oschina.net",
-    "maxVerbatimWordLimit": 30,
-    "publicDomain": true
-  },
-  {
-    "title": "List of features — Godot Engine (stable) documentation in English",
-    "url": "https://docs.godotengine.org/en/stable/about/list_of_features.html",
-    "snippet": "Windows (x86 and ARM, 64-bit and 32-bit).\nmacOS (x86 and ARM, 64-bit only).\nLinux (x86 and ARM, 64-bit and 32-bit).\nBinaries are statically linked and can run on any distribution if compiled on an old enough base distribution.\nOfficial binaries are compiled using the Godot Engine buildroot, allowing for binaries that work across common Linux distributions.\nAndroid (editor support is experimental).\nWeb browsers. Experimental in 4.0, using Godot 3.x is recommended instead when targeting HTML5.\nNote\nLinux supports rv64 (RISC-V), ppc64 & ppc32 (PowerPC), and loongarch64. However you must compile the editor for that platform (as well as export templates) yourself, no official downloads are currently provided. RISC-V compiling instructions can be found on the Compiling for Linux, *BSD page.",
-    "publishedDate": 1041465600000,
-    "id": "10",
-    "domain": "godotengine.org",
-    "maxVerbatimWordLimit": 30,
-    "publicDomain": true
-  }
-]
+**Keep the blocky characters, and make the quality setting change the rendering, not the art.** The blocky people, carts and town match each other. Smoother characters would clash unless everything else were remade, and that means real 3D modelling on a zero budget.
+
+| Setting | Low (weak laptops) | Medium (about what you have now) | High |
+|---|---|---|---|
+| 3D resolution | 70% | 100% | 100% |
+| Shadows | off | current | sharper, farther |
+| Glow, edge smoothing | off | current | stronger |
+| Crowd, rain, people | fewer | current | more |
+| Extras | none | none | water reflections, wind in leaves, faces that blink |
+
+I'd call your current look Medium and add a Low *below* it, since weak devices gain nothing if Low is what you have now.
+
+Stay on the current "Compatibility" renderer for now. Effects such as [volumetric fog need Godot's Forward+ renderer](https://docs.godotengine.org/pl/4.x/tutorials/3d/volumetric_fog.html), and supporting two renderers means checking every visual twice. I haven't measured performance, so your frame rate in town and in the parade should come first.
+
+## Making it last
+
+Your screenshot shows PHP 1747 on day 2 of 3, enough to buy the garage. **Money comes too easily**, and more content won't feel rewarding until that's tighter.
+
+My best ideas, in order:
+1. **A fiesta career:** barangay, then town, province and a grand festival. Each has a theme inspired by Pahiyas, MassKara or Panagbenga, its own judges and tougher rivals, and unlocks parts.
+2. **One-day mode:** "Isang Araw", with a set budget, one day to build, then the parade. This covers finishing the game in a day, while the career covers long play.
+3. **Theme commissions:** a sponsor asks for an all-flower or recycled float and pays extra.
+4. **A crew:** recruit neighbours who dance, lean or repair, and improve as you befriend them.
+5. **Moving float parts:** spinning parols, waving figures, your choice of parade music.
+6. **A float album:** a photo of every karosa you've paraded, with its score.
+7. **More modes:** more derby courses, a delivery time trial, flood rescue survival, street games at the fiesta.
+
+On the Mario Kart worry: keep the parade as a show, judged on your float and how you drive it. Put items, bumping and racing into the Derby.
+
+## Multiplayer
+
+This is the biggest thing you've asked for. The game has no network code, and it assumes one player, one backpack and one cart throughout. The main world script alone is about 3,000 lines.
+
+**Design:** one player hosts, and their save is the shared world. The host's game decides everything, and the others send requests such as "I want to pick this up". That stops two people taking the same item.
+
+**Connecting:**
+- Start on the same Wi-Fi, or over a free virtual network such as Tailscale.
+- Room codes over the internet need some go-between service. Options include [Epic Online Services, a hosted service, or a small server running noray](https://ziva.sh/blogs/godot-multiplayer-without-server). Steam's relay is another, but listing a game there costs a fee.
+
+**Build order**, testing each stage before the next:
+1. Separate the game rules from the single player's controls, with no visible change.
+2. Two to four players walking around together.
+3. Shared items, shops and money.
+4. Riding together.
+5. Co-op parade: one steers, one leans the crew, one performs.
+6. Internet room codes and reconnecting.
+
+**Preparing for breakage:**
+- Give multiplayer its own save slot, so your default save can't be damaged, and keep backups.
+- Block players whose game versions differ.
+- Decide what happens when someone disconnects while carrying or driving.
+- Test two copies automatically with fake lag and dropped messages.
+
+**What I need you to decide:**
+- How many players?
+- Shared money or separate?
+- One karosa or one each?
+- Does everyone have to be in bed to end the day?
+
+My suggestion is four players, shared money, one karosa, and a day that ends when everyone is in bed.
+
+## What I'd do next
+
+Merge PR #13 (still open) and playtest it. Then balance the money, add the graphics settings, and build the fiesta career. Start multiplayer after that, because every feature added later also has to work online.
 ~~~~
 
 ## Remarks: the owner's prompts, unaltered
