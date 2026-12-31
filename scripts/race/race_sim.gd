@@ -23,8 +23,14 @@ const GRIP := [4.6, 5.4, 6.0, 7.0]
 const PEDAL := 3.2
 const STEER_RATE := 0.32
 const CURB_PENALTY := 0.6
-## How close two karosas get before they bump.
-const BUMP := Vector2(1.9, 3.6)
+## Two karosas bump only when their bodies touch: about 1.7 m apart side
+## to side (each is about 1.8 m wide) and 3.6 m nose to tail.
+const BUMP := Vector2(1.7, 3.6)
+## Classes: everyone in a race is in the same class, so nobody is much faster.
+## Pedal (no motor) and E-bike (a working motor). Your gears and upgrades
+## only add a few percent; potholes, curbs and corners decide the race.
+const CLASSES := {"pedal": {"name": "Pedal class", "top": 8.5}, "ebike": {"name": "E-bike class", "top": 10.5}}
+var race_class := "pedal"
 
 var circuit := 0
 var route: Route
@@ -92,14 +98,17 @@ func add_racer(cart: Dictionary) -> int:
 		tire += lerpf(0.55, 1.0, clampf(float(p), 0.0, 1.0))
 	tire /= maxf(tires.size(), 1.0)
 	var condition := clampf(float(cart.get("condition", 100.0)), 1.0, 100.0)
-	var top: float = TOP_SPEED[level] * float(cart.get("gear_top", 1.0)) * (0.6 + 0.4 * condition / 100.0) * tire
-	if bool(cart.get("motor", false)):
-		top += 1.5
+	# Class speed, plus a small edge for better gears and wheels (at most +6%),
+	# minus wear and soft tires. AI rivals vary a little with their skill.
+	var edge := 1.0 + clampf((float(cart.get("gear_top", 1.0)) - 1.0) * 0.1 + level * 0.01, 0.0, 0.06)
+	if bool(cart.get("ai", true)):
+		edge = lerpf(0.94, 1.02, clampf(float(cart.get("skill", 0.9)), 0.0, 1.0))
+	var top: float = float(CLASSES[race_class].top) * edge * (0.75 + 0.25 * condition / 100.0) * tire
 	var slot := racers.size()
 	racers.append({
 		"name": str(cart.get("name", "Racer")), "ai": bool(cart.get("ai", true)), "skill": float(cart.get("skill", 0.9)),
 		"s": -4.0 - floori(slot / 2.0) * 5.0, "x": -1.6 if slot % 2 == 0 else 1.6, "heading": 0.0, "speed": 0.0,
-		"top": top, "pull": float(cart.get("gear_pull", 1.0)), "grip": GRIP[level] * tire * WEATHER_GRIP[weather],
+		"top": top, "pull": float(cart.get("gear_pull", 1.0)), "grip": GRIP[1] * tire * WEATHER_GRIP[weather],
 		"brake": Workshop.BRAKES[clampi(int(cart.get("brake", 0)), 0, Workshop.BRAKES.size() - 1)].decel + 1.5,
 		"integrity": condition, "finished": false, "time": 0.0, "hits": {}, "events": [], "curbs": 0, "flats": 0,
 		"remote": bool(cart.get("remote", false)), "wobble": 0.0,
@@ -285,8 +294,12 @@ func autopilot(i: int) -> Array:
 			bend_sign = signf(c)
 			break
 	var want_x := bend_sign * 1.8 if ahead > 0.0 else 0.0
-	for h in hazards:
+	for k in hazards.size():
+		var h: Dictionary = hazards[k]
 		var gap: float = h.s - at
+		# Rivals don't always see a pothole in time: a chance to overtake.
+		if hash([k, i, floori(r.s / lap_length)]) % 100 > int(float(r.skill) * 70.0):
+			continue
 		if gap > 0.0 and gap < 16.0 and absf(h.x - want_x) < h.r + 1.1:
 			want_x = h.x + (h.r + 1.4) * (1.0 if h.x < 0.0 else -1.0)
 			break
