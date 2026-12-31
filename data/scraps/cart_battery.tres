@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"cart_battery"
+display_name = "Karosa Battery (12V)"
+tags = PackedStringArray("upgrade", "cart_battery")
+mass = 0.0
+rarity = 0.0
+blurb = "A motorcycle battery that sits under your seat. Electric horns need it."
+shop = &"supply"
+price = 180

@@ -93,7 +93,7 @@ static func _make(sound: String) -> AudioStreamWAV:
 	var length: float = {"pickup": 0.18, "error": 0.35, "saw": 0.5, "drill": 0.6, "brush": 0.6, "thud": 0.35,
 		"screw": 0.12, "horn": 0.7, "cheer": 2.5, "crickets": 2.0, "step": 0.08, "wipeout": 1.0,
 		"fanfare": 2.4, "drum": 0.2, "music": 16.0, "click": 0.05, "murmur": 3.0, "cash": 0.5, "aww": 0.7, "whistle": 1.2, "crash": 0.6, "rattle": 0.25,
-		"rain": 2.0, "wind": 3.0, "thunder": 2.8, "splash": 0.25, "hiss": 1.0, "horn_old": 0.9, "pop": 0.18,
+		"rain": 2.0, "wind": 3.0, "thunder": 2.8, "splash": 0.25, "hiss": 1.0, "horn_old": 0.9, "torotot": 0.8, "pop": 0.18,
 		"talk0": 1.4, "talk1": 1.6, "talk2": 1.2, "talk3": 1.5, "excuse": 1.0, "scream": 1.3, "sting": 1.6, "laugh": 2.0, "screech": 1.1}.get(sound, 0.2)
 	if sound.begins_with("talk"):
 		return _wav(_babble(int(sound.substr(4)), length))
@@ -209,6 +209,12 @@ static func _make(sound: String) -> AudioStreamWAV:
 				var noise := rng.randf_range(-1, 1)
 				smooth = lerpf(smooth, noise, 0.6)
 				v = (noise - smooth) * 0.45 * minf(u * 8.0, 1.0) * minf((1.0 - u) * 6.0, 1.0)
+			"torotot":
+				# A paper party horn: a buzzy reed that wobbles and rises.
+				var reed := 330.0 * (1.0 + 0.25 * u) * (1.0 + 0.03 * sin(TAU * 7.0 * t))
+				var buzz := fmod(reed * t, 1.0) * 2.0 - 1.0
+				var env := minf(1.0, t * 30.0) * minf(1.0, (1.0 - u) * 5.0)
+				v = (buzz * 0.18 + (1.0 if sin(TAU * reed * 2.0 * t) > 0.0 else -1.0) * 0.05) * env
 			"horn_old":
 				# A tired jeepney air horn: low and a little out of tune.
 				var wobble := 1.0 + 0.01 * sin(TAU * 6.0 * t)

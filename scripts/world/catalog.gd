@@ -73,6 +73,8 @@ const SHOPS := {
 		preload("res://data/scraps/ebike_motor_wp.tres"),
 		preload("res://data/scraps/solar_panel_wp.tres"),
 		preload("res://data/scraps/seal_kit.tres"),
+		preload("res://data/scraps/torotot.tres"),
+		preload("res://data/scraps/cart_battery.tres"),
 	],
 	"flowers": [
 		preload("res://data/scraps/sampaguita.tres"),
@@ -199,6 +201,11 @@ static func stock(kind: String, day_seed: int) -> Array[ScrapDef]:
 	if kind == "supply" and not BATTERY in pool.slice(0, count):
 		pool.erase(BATTERY)
 		pool.insert(0, BATTERY)
+	# ...or torotots: the cheapest horn is always there.
+	var torotot := find(&"torotot")
+	if kind == "supply" and torotot and not torotot in pool.slice(0, count):
+		pool.erase(torotot)
+		pool.insert(1, torotot)
 	pool.resize(count)
 	return pool
 

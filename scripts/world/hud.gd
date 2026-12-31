@@ -48,6 +48,13 @@ var carry := Label.new()
 var home_angle := 0.0
 var home_distance := 0.0
 var map: TownMap
+## The info panels (top left and top right, not the minimap). When
+## folded, only a one-line summary shows. Toggled with Tab.
+var _info_left: PanelContainer
+var _info_right: PanelContainer
+var _left_detail: Array[Control] = []
+var compact_line := Label.new()
+var _right_tab := Label.new()
 var _message_time := 0.0
 var _prompt_flash := 0.0
 var _shake := 0.0
@@ -107,6 +114,7 @@ func _ready() -> void:
 	top_left.add_theme_stylebox_override("panel", panel_style())
 	top_left.position = Vector2(14, 12)
 	root.add_child(top_left)
+	_info_left = top_left
 	var column := VBoxContainer.new()
 	top_left.add_child(column)
 	column.add_child(outlined(clock, 22))
@@ -114,6 +122,9 @@ func _ready() -> void:
 	money.add_theme_color_override("font_color", Color(0.55, 1.0, 0.55))
 	column.add_child(outlined(objective, 16))
 	column.add_child(outlined(carry, 15))
+	column.add_child(outlined(compact_line, 14))
+	compact_line.modulate = Color(1, 1, 1, 0.75)
+	_left_detail = [objective, carry]
 	carry.add_theme_color_override("font_color", Color(0.8, 0.9, 1.0))
 	objective.add_theme_color_override("font_color", Color(1, 0.88, 0.45))
 
@@ -126,10 +137,19 @@ func _ready() -> void:
 	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(right)
 	minimap = TownMap.new(true)
+	# Square, at its own size, on the right edge.
+	minimap.size_flags_horizontal = Control.SIZE_SHRINK_END
+	minimap.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	right.add_child(minimap)
 	var top_right := PanelContainer.new()
 	top_right.add_theme_stylebox_override("panel", panel_style())
+	top_right.size_flags_horizontal = Control.SIZE_SHRINK_END
 	right.add_child(top_right)
+	_info_right = top_right
+	outlined(_right_tab, 14)
+	_right_tab.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_right_tab.modulate = Color(1, 1, 1, 0.75)
+	right.add_child(_right_tab)
 	var stats_box := VBoxContainer.new()
 	top_right.add_child(stats_box)
 	stats_box.add_child(outlined(stats, 15))
@@ -239,6 +259,23 @@ func _ready() -> void:
 	title.modulate.a = 0.0
 	root.add_child(title)
 	_build_pause(root)
+	set_compact(Settings.hud_compact)
+
+
+## Folds the info panels to one line each (the minimap stays), or opens them.
+func set_compact(on: bool) -> void:
+	Settings.hud_compact = on
+	for node in _left_detail:
+		node.visible = not on
+	_info_right.visible = not on
+	_right_tab.visible = on
+	_right_tab.text = "%s: cart info" % Keys.hint("panels")
+	compact_line.text = "%s: %s the info panels" % [Keys.hint("panels"), "open" if on else "fold"]
+	_info_left.reset_size()
+
+
+func is_compact() -> bool:
+	return Settings.hud_compact
 
 
 func _build_pause(root: Control) -> void:
@@ -486,7 +523,7 @@ class TownMap extends Control:
 	var small := false
 	## Day, afternoon, evening and night colours, set by the world.
 	var time_tint := Color.WHITE
-	## Trisikad job: the line along the streets and where it ends.
+	## Karosa job: the line along the streets and where it ends.
 	var route := PackedVector3Array()
 	var job := Vector3.INF
 	var time_name := ""

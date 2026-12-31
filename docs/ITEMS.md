@@ -80,6 +80,8 @@ Generated from `data/scraps/`. Shops put out a random selection every morning, w
 | Waterproof E-bike Motor | E-bike motor (upgrade) | motor, waterproof | PHP 1400 |
 | Waterproof Solar Panel | Decoration | electric, metal, solar, waterproof | PHP 420 |
 | Rubber Seal Kit | Seal kit (upgrade) | seal | PHP 80 |
+| Torotot (party horn) | Horn (upgrade), no battery needed, always in stock | horn | PHP 25 |
+| Karosa Battery (12V) | Cart battery (upgrade), powers electric horns | cart_battery | PHP 180 |
 
 ## Dangwa Flower Shop
 
@@ -127,13 +129,15 @@ The cart starts with 28T x 20T. Top speed +12%, +25% and +40%; push-off 7%, 14% 
 
 | What | Where | Cost or pay |
 |---|---|---|
-| Trisikad permit | Barangay hall permit window | Filing fee PHP 100 to 200 (changes by day) |
+| Karosa permit | Barangay hall permit window | Filing fee PHP 100 to 200 (changes by day) |
 | Deliveries: blocks of ice (3-6), water jugs (2-5), sacks of rice (2-3) | Bigasan at Yelo ni Aling Pacing, south road | About PHP 110 to 220, +50% if nothing falls off. Ice drops to half pay if you take too long |
 | Requests board | Beside the barangay hall | PHP 60 to 300 each, three a day |
 | Flood rescue | Anywhere in a storm flood (not neck-deep) | PHP 150 to 260 |
 | Repair stall: monobloc chair / electric fan | Your yard fence, 8 AM to 6 PM | PHP 25-45 / 40-75 |
 | Night market table | East road, fiesta nights from 6 PM | Things you found and painted: PHP 30 + 5 per hype point. Shop goods: half their price. 6 a night |
 | Bigger garage | Savings board at home | PHP 1500 |
+| Storage shelf: 6 slots, then 10 / 15 / 20 | Inside your house | Free, then PHP 150 / 300 / 500 |
+| Tanod fine | Caught after curfew | Warning, then PHP 50 / 100 / 150 / 200 / 250 (resets each fiesta) |
 | Roofed float chassis | Savings board at home | PHP 3000 |
 
 ## Cart spots

@@ -563,6 +563,19 @@ static func scrap(data: ScrapDef, state: int = SlotGrid.State.RAW, tint := Color
 					_:
 						box(root, Vector3(0.14, 0.12, 0.02), Mats.obj("plain", Color(0.85, 0.1, 0.15), 0.3), top, Vector3(0.3, a, 0))
 						tube(root, 0.012, 0.01, 0.1, Mats.obj("plain", Color(1, 0.9, 0.3)), top + Vector3(0, 0.05, -0.02), Vector3(-0.4, a, 0))
+		"torotot":
+			# A striped paper cone with a wooden mouthpiece.
+			var cone := tube(root, 0.09, 0.015, 0.42, Mats.obj("fabric", Color(0.9, 0.15, 0.2)), Vector3(0, 0.1, 0), Vector3(-PI / 2.0, 0, 0), 10)
+			for k in 3:
+				tube(root, 0.075 - k * 0.022, 0.07 - k * 0.022, 0.04, Mats.obj("fabric", Color(1.0, 0.85, 0.2)), Vector3(0, 0.1, 0.12 - k * 0.12), Vector3(-PI / 2.0, 0, 0), 10)
+			tube(root, 0.018, 0.018, 0.08, Mats.obj("wood", Color(0.8, 0.6, 0.35)), Vector3(0, 0.1, 0.25), Vector3(-PI / 2.0, 0, 0), 6)
+			cone.name = "Cone"
+		"cart_battery":
+			box(root, Vector3(0.3, 0.2, 0.18), Mats.obj("plain", Color(0.12, 0.12, 0.13)), Vector3(0, 0.1, 0))
+			box(root, Vector3(0.3, 0.03, 0.18), Mats.obj("plain", Color(0.85, 0.3, 0.1)), Vector3(0, 0.215, 0))
+			for x: float in [-0.09, 0.09]:
+				tube(root, 0.02, 0.02, 0.04, Mats.obj("plain", Color(0.85, 0.15, 0.15) if x > 0 else Color(0.15, 0.15, 0.15)), Vector3(x, 0.25, 0))
+			text(root, "12V", Vector3(0, 0.1, -0.095), 0.0016, Color(1, 0.9, 0.3), Vector3(0, PI, 0))
 		"gear_36", "gear_44", "gear_48":
 			# A chainring and a sprocket on a little card.
 			var teeth: Array = {"gear_36": [36, 18], "gear_44": [44, 17], "gear_48": [48, 15]}[String(data.id)]
@@ -835,6 +848,8 @@ static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0, covered := f
 	var s := chassis_scale(size_level)
 	var root := Node3D.new()
 	root.name = "CartModel"
+	root.set_meta("battery", look.get("battery", false))
+	root.set_meta("horn_id", look.get("horn_id", &""))
 	var running := Node3D.new()
 	running.name = "Running"
 	root.add_child(running)
@@ -1101,6 +1116,21 @@ static func _controls(body: Node3D, root: Node3D, deck_top: float, wheels_on: bo
 	var column_foot := Vector3(0, deck_top + 0.04, -0.85)
 	rod(body, column_foot, wheel_at, 0.025, dark)
 	box(body, Vector3(0.16, 0.06, 0.16), dark, column_foot)
+	# A karosa battery under the seat, wired to the horn.
+	if root.get_meta("battery", false):
+		var cell := scrap(Catalog.find(&"cart_battery"))
+		cell.position = Vector3(0, deck_top, 0.3)
+		cell.scale = Vector3.ONE * 0.9
+		body.add_child(cell)
+	# Your flashlight, clipped to the steering column like a bike light.
+	# Shown only while it's on and you're riding.
+	var lamp := flashlight()
+	lamp.name = "Lamp"
+	lamp.position = column_foot.lerp(wheel_at, 0.5) + Vector3(0, 0.0, -0.05)
+	lamp.rotation.x = -0.12
+	lamp.visible = false
+	box(lamp, Vector3(0.07, 0.05, 0.04), dark, Vector3(0, -0.02, 0.04))
+	body.add_child(lamp)
 	var axis := (wheel_at - column_foot).normalized()
 	var up := (Vector3.UP - axis * Vector3.UP.dot(axis)).normalized()
 	var steering := Node3D.new()
@@ -1112,6 +1142,13 @@ static func _controls(body: Node3D, root: Node3D, deck_top: float, wheels_on: bo
 	spin.name = "Spin"
 	steering.add_child(spin)
 	steering_wheel(spin, design)
+	if root.get_meta("horn_id", &"") == &"torotot":
+		var toot := scrap(Catalog.find(&"torotot"))
+		toot.name = "Torotot"
+		toot.scale = Vector3.ONE * 0.7
+		toot.position = Vector3(0.18, 0.0, 0.08)
+		toot.rotation = Vector3(0, 0.3, 0)
+		steering.add_child(toot)
 	# Pedal crank: fixed gear, so it turns whenever the rear wheels do.
 	var crank := Node3D.new()
 	crank.name = "Crank"
@@ -1310,7 +1347,9 @@ static func bounds(node: Node3D) -> AABB:
 
 
 ## A rival barangay's float for the parade.
-static func rival_float(theme: int, banner: String, seed_value: int) -> Node3D:
+## `level` grows each time you win: more props, lights and a taller
+## centrepiece, so every fiesta's rivals look tougher.
+static func rival_float(theme: int, banner: String, seed_value: int, level := 0) -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var root := Node3D.new()
@@ -1352,11 +1391,35 @@ static func rival_float(theme: int, banner: String, seed_value: int) -> Node3D:
 			for i in 8:
 				var a := TAU * i / 8.0
 				prism(body, Vector3(0.35, 0.7, 0.1), gold, Vector3(sin(a) * 1.05, 2.1 + cos(a) * 1.05, 0), Vector3(0, 0, -a))
-	for i in 4:
+	var count := mini(4 + level * 2, 12)
+	for i in count:
 		var sample: ScrapDef = Catalog.SCRAPS[rng.randi() % Catalog.SCRAPS.size()]
 		var prop := scrap(sample, SlotGrid.State.PAINTED_LIT, Color.from_hsv(rng.randf(), 0.6, 1.0))
-		prop.position = Vector3(-0.85 if i % 2 else 0.85, 0.9, -2.0 if i < 2 else 2.0)
+		var row := floori(i / 2.0)
+		prop.position = Vector3(-0.85 if i % 2 else 0.85, 0.9, -2.0 + row * (4.0 / maxf(ceilf(count / 2.0) - 1.0, 1.0)))
+		prop.scale = Vector3.ONE * 0.8
 		body.add_child(prop)
+	if level >= 1:
+		# Glowing bulbs along both edges.
+		for i in 10:
+			for x: float in [-1.25, 1.25]:
+				ball(body, 0.07, Mats.obj("plain", Color.from_hsv(float(i) / 10.0, 0.6, 1.0), 3.0), Vector3(x, 1.05, -2.3 + i * 0.5))
+	if level >= 2:
+		# A bamboo arch with a banner over the whole float.
+		var arch_mat := Mats.obj("bamboo", Color(0.9, 0.78, 0.45))
+		for z: float in [-1.6, 1.6]:
+			for x: float in [-1.1, 1.1]:
+				tube(body, 0.05, 0.05, 2.4 + level * 0.2, arch_mat, Vector3(x, 0.9 + (2.4 + level * 0.2) / 2.0, z))
+		box(body, Vector3(2.4, 0.08, 3.4), Mats.obj("fabric", skirt_color.lightened(0.3)), Vector3(0, 3.3 + level * 0.2, 0))
+	if level >= 3:
+		# Fireworks-style spinners on top.
+		for z: float in [-1.2, 1.2]:
+			var star := Node3D.new()
+			star.position = Vector3(0, 3.6 + level * 0.2, z)
+			star.add_to_group("spin")
+			body.add_child(star)
+			for k in 6:
+				box(star, Vector3(0.06, 0.5, 0.06), Mats.obj("plain", Color(1.0, 0.85, 0.2), 2.5), Vector3(0, 0.25, 0).rotated(Vector3.FORWARD, TAU * k / 6.0), Vector3(0, 0, -TAU * k / 6.0))
 	var banner_board := box(body, Vector3(2.2, 0.45, 0.06), Mats.obj("fabric", Color(0.98, 0.96, 0.9)), Vector3(0, 1.25, -2.56))
 	text(banner_board, banner, Vector3(0, 0, -0.04), 0.0035, Color(0.7, 0.1, 0.15), Vector3(0, PI, 0))
 	return root
@@ -1396,6 +1459,37 @@ static func hand() -> MeshInstance3D:
 	node.mesh = mesh
 	node.material_override = Mats.obj("plain", Color(0.76, 0.55, 0.4))
 	return node
+
+
+## A plastic flashlight pointing along -Z, with the lens at the front.
+## "Lens" glows when it's on (see `light_flashlight`); a SpotLight3D put
+## at "Beam" shines from the lens.
+static func flashlight() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Flashlight"
+	var shell := Mats.obj("plain", Color(0.95, 0.75, 0.12))
+	var grip := Mats.obj("plain", Color(0.12, 0.12, 0.13))
+	tube(root, 0.026, 0.026, 0.17, shell, Vector3(0, 0, 0.02), Vector3(PI / 2.0, 0, 0), 10)
+	for z: float in [0.04, 0.07, 0.1]:
+		tube(root, 0.028, 0.028, 0.012, grip, Vector3(0, 0, z), Vector3(PI / 2.0, 0, 0), 10)
+	tube(root, 0.029, 0.042, 0.06, shell, Vector3(0, 0, -0.09), Vector3(-PI / 2.0, 0, 0), 12)
+	tube(root, 0.045, 0.045, 0.012, Mats.obj("metal", Color(0.8, 0.8, 0.82)), Vector3(0, 0, -0.122), Vector3(PI / 2.0, 0, 0), 12)
+	var lens := tube(root, 0.038, 0.038, 0.006, Mats.obj("plain", Color(0.75, 0.75, 0.7)), Vector3(0, 0, -0.127), Vector3(PI / 2.0, 0, 0), 12)
+	lens.name = "Lens"
+	box(root, Vector3(0.016, 0.012, 0.03), Mats.obj("plain", Color(0.85, 0.12, 0.12)), Vector3(0, 0.028, -0.02))
+	tube(root, 0.02, 0.02, 0.01, grip, Vector3(0, 0, 0.11), Vector3(PI / 2.0, 0, 0), 8)
+	var beam := Node3D.new()
+	beam.name = "Beam"
+	beam.position = Vector3(0, 0, -0.14)
+	root.add_child(beam)
+	return root
+
+
+## Makes the lens glow (on) or go dull (off).
+static func light_flashlight(node: Node3D, on: bool) -> void:
+	var lens := node.get_node_or_null("Lens") as MeshInstance3D
+	if lens:
+		lens.material_override = Mats.obj("plain", Color(1.0, 0.97, 0.8), 4.0) if on else Mats.obj("plain", Color(0.75, 0.75, 0.7))
 
 
 # --- Night scares ---

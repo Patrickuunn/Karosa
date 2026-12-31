@@ -9,6 +9,6 @@ display_name = "Electric Horn (busina)"
 tags = PackedStringArray("upgrade", "horn")
 mass = 0.0
 rarity = 0.0
-blurb = "Beep beep! Fit it on your cart, then press Space while riding."
+blurb = "Beep beep! Needs a Karosa Battery on the cart. Press Space while riding."
 shop = &"supply"
 price = 120

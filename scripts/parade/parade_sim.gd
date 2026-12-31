@@ -77,6 +77,18 @@ var _thump := 0.0
 ## Potholes only puncture tires when the cart came from free roam (the
 ## rules tests use a perfect cart).
 var _punctures_on := false
+## This fiesta's weather: "clear", "rain" or "flood".
+var weather := "clear"
+## A float ahead stalls in deep water (or a downpour): it pulls to the curb
+## and turns see-through, so you can drive straight past it.
+var breakdown_s := INF
+var parked := false
+var parked_s := 0.0
+## Seconds left where falling behind doesn't cost flow (after a stall).
+var _flow_grace := 0.0
+var _motor_waterproof := false
+var motor_drowned := false
+var _drown_at := INF
 
 var _stats: BuildStats
 var _breakable: Array[SlotDef] = []
@@ -123,6 +135,15 @@ func _init(grid: SlotGrid, stats: BuildStats, layout: Dictionary, wheel_level :=
 			_breakable.append(slot)
 	# Highest props break first.
 	_breakable.sort_custom(func(a: SlotDef, b: SlotDef) -> bool: return a.local_pos.y > b.local_pos.y)
+	_motor_waterproof = bool(cart.get("motor_waterproof", false))
+	weather = str(cart.get("weather", "clear"))
+	if cart.has("seed"):
+		dice.seed = int(cart.seed)
+	var stall_chance := 0.85 if weather == "flood" else 0.4 if weather == "rain" else 0.0
+	if dice.randf() < stall_chance:
+		breakdown_s = dice.randf_range(Town.PARADE_START_S + 60.0, maxf(finish_s - 70.0, Town.PARADE_START_S + 80.0))
+	if weather == "flood" and _motor and not _motor_waterproof:
+		_drown_at = dice.randf_range(20.0, 70.0)
 
 
 ## Top-heavy floats rock more: 0.5 for a bare cart, up to 2.
@@ -134,7 +155,12 @@ func height_factor() -> float:
 ## lower it, just like in free roam.
 func max_speed() -> float:
 	var top: float = (MAX_SPEED + [0.0, 1.2, 1.6, 2.0][clampi(_wheel_level, 0, 3)]) * _gear_top
-	return top * tire_factor() * (0.6 + 0.4 * integrity / 100.0)
+	return top * tire_factor() * (0.6 + 0.4 * integrity / 100.0) * weather_drag()
+
+
+## Rain makes the street slick; flood water holds everyone back.
+func weather_drag() -> float:
+	return 0.6 if weather == "flood" else 0.92 if weather == "rain" else 1.0
 
 
 ## 1.0 with every tire at the right pressure, lower as they go soft.
@@ -217,6 +243,7 @@ func step(delta: float, throttle: float, steer: float, perform: bool, balance :=
 	_step_convoy(delta)
 	_step_potholes()
 	_step_tires(delta)
+	_step_weather()
 	_step_sway(delta, clampf(steer, -1.0, 1.0), perform, clampf(balance, -1.0, 1.0))
 	_step_damage(delta)
 	_step_score(delta, perform)
@@ -277,7 +304,7 @@ func _step_drive(delta: float, throttle: float, steer: float) -> void:
 
 
 func _step_convoy(delta: float) -> void:
-	var target := CRUISE + 0.6 * sin(elapsed * 0.4)
+	var target := (CRUISE + 0.6 * sin(elapsed * 0.4)) * weather_drag()
 	if route.max_curvature(lead_s + 2.0, 12.0) > 0.0:
 		target = 3.2
 	if lead_s > route.length - 6.0:
@@ -294,6 +321,9 @@ func _step_convoy(delta: float) -> void:
 	var behind_target := minf(CRUISE + 0.5, maxf(0.0, (follow_gap() - 7.0) * 0.8 + speed))
 	follow_s = minf(follow_s + behind_target * delta, s - FLOAT_LENGTH - 2.0)
 	var in_flow := gap() >= FLOW_GAP.x and gap() <= FLOW_GAP.y
+	_flow_grace = maxf(_flow_grace - delta, 0.0)
+	if _flow_grace > 0.0 and gap() > FLOW_GAP.y:
+		in_flow = true
 	flow = clampf(flow + (10.0 if in_flow else -12.0) * delta, 0.0, 100.0)
 	if follow_gap() < 2.5 and speed < 1.0:
 		flow = maxf(flow - 4.0 * delta, 0.0)
@@ -333,6 +363,22 @@ func _step_potholes() -> void:
 
 ## Punctured tires leak; flat ones thump every turn of the wheel, rock the
 ## deck and wear the float down.
+## The motor drowning, and a float ahead stalling.
+func _step_weather() -> void:
+	if elapsed >= _drown_at and _motor:
+		_motor = false
+		motor_drowned = true
+		_drown_at = INF
+		_event("Flood water got into your e-bike motor! Pedal it the old way", 4.0)
+	if not parked and lead_s >= breakdown_s:
+		parked = true
+		parked_s = lead_s
+		# The next float in the convoy is now the one ahead of you.
+		lead_s += FLOAT_LENGTH + 8.0
+		_flow_grace = 8.0
+		_event("The float ahead stalled! It's see-through: drive right past it", 4.0)
+
+
 func _step_tires(delta: float) -> void:
 	for i in 4:
 		if punctured[i] and tires[i] > 0.0:
@@ -354,7 +400,7 @@ func _step_tires(delta: float) -> void:
 func _step_sway(delta: float, steer: float, perform: bool, balance: float) -> void:
 	var tall := height_factor()
 	var turning := speed * speed * steer * STEER_RATE
-	var push := -turning * LEAN_GAIN * tall
+	var push := -turning * LEAN_GAIN * tall * (1.15 if weather != "clear" else 1.0)
 	push += gust_at(s) * tall
 	push += _stats.com.x * 40.0
 	if perform:

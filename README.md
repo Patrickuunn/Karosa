@@ -28,11 +28,17 @@ Your cart has 15 decoration spots plus 7 wall and roof spots: drill plywood, yer
 - **Repair stall** at your yard fence: from 8 AM to 6 PM neighbours queue on the sidewalk with broken chairs and fans. Hold E at the stall to fix the one in front.
 - **Night market** on the east road out of town: on fiesta nights (no curfew) it opens at 6 PM. Sell things you found, sawed and painted at your table (6 a night).
 
+**Storage shelf (estante):** inside your house by the left wall. Press E at it to put spare parts from your backpack on it and take them back later. It starts with 6 slots; pay PHP 150, 300 and 500 for 10, 15 and 20.
+
+**Horns:** the torotot (PHP 25, always at Fiesta Supply) works on its own. The electric horn and the old jeepney horn need a **Karosa Battery** (PHP 180, Fiesta Supply) fitted to the cart.
+
+**Curfew:** pass out on the street and a thief takes either everything or only your most valuable thing (it's random). If the tanod catches you, the first time is a warning, then fines of PHP 50, 100, 150, 200 and at most 250, reset each fiesta. If you can't pay it all, they keep your most valuable thing.
+
 **Savings goals:** the IPON board by your front door. A **bigger garage** (PHP 1500: faster tools, half-price bench repairs, tires keep their air overnight in it), then a **roofed float chassis** (PHP 3000: a canopy roof, more hype and a sturdier float in the parade, passengers pay 10% more).
 
 **Upgrades:** three steering wheels at the tire shop, side mirrors, and an e-bike motor that runs off a solar panel. Floods can break a motor or panel unless you buy waterproof ones; a seal kit only lowers the risk. The tire shop's **GEARS** rack sells bigger fixie gears (36T x 18T, 44T x 17T, 48T x 15T), fitted one step at a time: each raises your top speed (+12%, +25%, +40%) but you push off a little slower. The cart also has four flower boxes on its sides (flowers only) and four more roof spots on the corners.
 
-**Parade:** your karosa goes to the parade the way it is. A worn cart is slower, flat tires pull to one side, thump and wear it down, and a pothole can puncture a tire mid-parade. Whatever state it finishes in comes home with you.
+**Parade:** every fiesta picks one of three routes (Plaza Loop, South Barrio Loop, Junk Yard Run), a time (morning, afternoon, sunset or night) and the weather. In rain the crowd holds umbrellas and the street is slick; in a flood everyone crawls, a rival float may stall (it pulls to the curb and turns see-through so you can drive past), and an e-bike motor that isn't waterproof or sealed can drown. Each time you win, the rival barangays come back with bigger floats and higher scores. Your karosa goes to the parade the way it is. A worn cart is slower, flat tires pull to one side, thump and wear it down, and a pothole can puncture a tire mid-parade. Whatever state it finishes in comes home with you.
 
 **Weather and nights:** flood water stays for hours and leaves mud behind. Severe storms flood neck-deep, and you have to leave the cart. Some nights have no curfew; if you don't sleep, you're dizzy the next day.
 
@@ -57,11 +63,12 @@ Press **O** in game to see every key. All keys can be changed in **Controls** (m
 | O | Show key binds |
 | P | Skip to parade day (needs wheels and 3 parts) |
 | U | Unstuck: moves you to clear ground and brings your karosa if it's far away or stuck (press twice: you and the cart go home) |
-| T | Flashlight |
+| T | Flashlight: in your hand on foot, clipped to the steering column while riding |
 | H | Arrow pointing home |
 | Space (riding) | Horn, once you've fitted one |
 | C (riding) | Camera: behind the cart or first person from the seat |
 | Backspace | Skip the whole tutorial |
+| Tab | Fold or open the info panels (top left and top right). The minimap stays |
 | Right mouse (riding, parade) | Hold and move the mouse to look all around |
 | Esc | Pause: Resume, Controls, Settings, Save game, Unstuck, Restart, Main menu |
 

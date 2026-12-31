@@ -56,6 +56,8 @@ const MARKET_TABLE := Vector3(138.0, 0, -11.0)
 ## Your repair stall at the yard fence, and the queue on the sidewalk.
 const REPAIR_STALL := Vector3(39.5, 0, 8.4)
 const REPAIR_QUEUE := Vector3(39.5, 0.12, 6.3)
+## Your storage shelf, against the left wall inside the house.
+const STORAGE := Vector3(25.55, 0, 25.6)
 ## The savings board by your front door.
 const SAVINGS_BOARD := Vector3(26.6, 0, 21.9)
 ## Climbable heaps of junk behind the junk yard: [centre, radius, height].
@@ -68,6 +70,15 @@ const ROUTE_POINTS := [Vector2(98, 0), Vector2(0, 0), Vector2(0, -70), Vector2(-
 const ROUTE_RADIUS := 9.0
 const PARADE_START_S := 30.0
 const FINISH_POINT := Vector2(-22, 0)
+## Every fiesta picks one of these routes. All start east of home on
+## Del Pilar St. { name, points, finish, judges } (judges are street spots).
+const ROUTES := [
+	{"name": "Plaza Loop", "points": ROUTE_POINTS, "finish": FINISH_POINT, "judges": [Vector2(0, -40), Vector2(-56, -70), Vector2(-34, 0)]},
+	{"name": "South Barrio Loop", "points": [Vector2(98, 0), Vector2(70, 0), Vector2(70, 70), Vector2(0, 70), Vector2(0, 0), Vector2(-70, 0), Vector2(-70, -92)],
+		"finish": Vector2(-70, -25), "judges": [Vector2(70, 38), Vector2(0, 40), Vector2(-38, 0)]},
+	{"name": "Junk Yard Run", "points": [Vector2(98, 0), Vector2(70, 0), Vector2(70, -70), Vector2(0, -70), Vector2(0, 0), Vector2(-70, 0), Vector2(-70, 92)],
+		"finish": Vector2(-70, 25), "judges": [Vector2(70, -36), Vector2(36, -70), Vector2(-38, 0)]},
+]
 
 var route: Route
 var finish_s := 0.0
@@ -100,8 +111,13 @@ var root: Node3D
 var rng := RandomNumberGenerator.new()
 
 
-static func build(parent: Node3D, with_life := true) -> Town:
+## Which parade route the dressing and judges' stands follow.
+var route_variant := 0
+
+
+static func build(parent: Node3D, with_life := true, variant := 0) -> Town:
 	var town := Town.new()
+	town.route_variant = clampi(variant, 0, ROUTES.size() - 1)
 	town.root = Node3D.new()
 	town.root.name = "Town"
 	parent.add_child(town.root)
@@ -112,7 +128,7 @@ static func build(parent: Node3D, with_life := true) -> Town:
 func _build(with_life: bool) -> void:
 	rng.seed = 20261230
 	Mats.night_materials()
-	var layout := parade_layout()
+	var layout := parade_layout(route_variant)
 	route = layout.route
 	finish_s = layout.finish_s
 	potholes = layout.potholes
@@ -142,9 +158,10 @@ func _build(with_life: bool) -> void:
 
 ## The parade route, finish, potholes, judges and gusts, without building
 ## anything. Used by the parade rules and their tests.
-static func parade_layout() -> Dictionary:
-	var r := Route.new(PackedVector2Array(ROUTE_POINTS), ROUTE_RADIUS)
-	var finish := _route_s_near(r, FINISH_POINT, r.length * 0.6)
+static func parade_layout(variant := 0) -> Dictionary:
+	var plan: Dictionary = ROUTES[clampi(variant, 0, ROUTES.size() - 1)]
+	var r := Route.new(PackedVector2Array(plan.points), ROUTE_RADIUS)
+	var finish := _route_s_near(r, plan.finish, r.length * 0.6)
 	var dice := RandomNumberGenerator.new()
 	dice.seed = 4242
 	var holes: Array[Dictionary] = []
@@ -154,11 +171,11 @@ static func parade_layout() -> Dictionary:
 			holes.append({"s": s, "x": dice.randf_range(-2.6, 2.6), "r": dice.randf_range(0.55, 0.9)})
 		s += dice.randf_range(14.0, 26.0)
 	var judge_s: Array[float] = []
-	for p: Vector2 in [Vector2(0, -40), Vector2(-56, -70), Vector2(-34, 0)]:
+	for p: Vector2 in plan.judges:
 		judge_s.append(r.nearest_s(Vector3(p.x, 0, p.y)))
 	# Gusts sweep across the open plaza: [start, end, push].
 	var gusts: Array[Vector3] = [Vector3(judge_s[0] + 14.0, judge_s[0] + 24.0, 38.0), Vector3(judge_s[1] + 18.0, judge_s[1] + 30.0, -42.0)]
-	return {"route": r, "finish_s": finish, "potholes": holes, "judge_s": judge_s, "gusts": gusts}
+	return {"route": r, "finish_s": finish, "potholes": holes, "judge_s": judge_s, "gusts": gusts, "name": plan.name, "variant": variant}
 
 
 static func _route_s_near(r: Route, p: Vector2, from_s: float) -> float:
@@ -441,6 +458,21 @@ func _parade_dressing() -> void:
 		s += 9.0
 	# Judges' stands.
 	for judge in judges:
+		# On whichever side of the street has room for the stand, sliding
+		# along the street a little if neither side does.
+		var placed := false
+		var slides: Array[float] = [0.0]
+		for k in range(1, 13):
+			slides.append_array([k * 3.0, -k * 3.0])
+		for slide: float in slides:
+			for side_try: float in [-1.0, 1.0]:
+				if _stand_fits(judge.s + slide, side_try):
+					judge.s += slide
+					judge.side = side_try
+					placed = true
+					break
+			if placed:
+				break
 		var js: float = judge.s
 		var side: float = judge.side
 		var at_s := route.sample(js)
@@ -475,6 +507,30 @@ func _parade_dressing() -> void:
 		lbox(gate, Vector3(side * (ROAD_HALF + 0.75), 0, 0), Vector3(0.25, 6.7, 0.25), "bamboo", Color.WHITE, true)
 
 
+## True if a judges' stand fits beside the route at s on `side`.
+func _stand_fits(at_s: float, side: float) -> bool:
+	if route.max_curvature(at_s - 5.0, 10.0) > 0.0:
+		return false
+	var probe := route.sample(at_s)
+	for along: float in [-3.5, -1.75, 0.0, 1.75, 3.5]:
+		for across: float in [-1.5, 0.0, 1.5]:
+			var q: Vector3 = probe.pos + probe.right * side * (LOT_EDGE + 1.6 + across) + probe.forward * along
+			if b.is_blocked(Vector2(q.x, q.z), 0.3):
+				return false
+	return true
+
+
+## True if p is on the parade route's roadway (within `reach` of its lane).
+func _on_route(p: Vector3, reach: float) -> bool:
+	var along := 0.0
+	while along < route.length:
+		var q := route.point(along)
+		if Vector2(q.x - p.x, q.z - p.z).length() < ROAD_HALF + reach * 0.5:
+			return true
+		along += 1.0
+	return false
+
+
 ## Where a string of banderitas is tied: the nearest utility pole within
 ## 2.5 m, otherwise a new bamboo pole at `base`.
 func _tie_point(base: Vector3, height: float) -> Vector3:
@@ -504,7 +560,7 @@ func _permit_window() -> void:
 	for x: float in [-0.85, 0.85]:
 		lbox(xf, Vector3(x, 0.95, 0.2), Vector3(0.07, 1.4, 0.07), "metal", Color(0.3, 0.3, 0.3))
 	lbox(xf, Vector3(0, 2.3, 0.2), Vector3(2.0, 0.55, 0.07), "plain", Color(0.97, 0.95, 0.85))
-	sign_text(xf, Vector3(0, 2.58, 0.14), "PERMIT WINDOW\nTRISIKAD / PASSENGERS", 0.0028, Color(0.1, 0.2, 0.55), Color(1, 1, 1))
+	sign_text(xf, Vector3(0, 2.58, 0.14), "PERMIT WINDOW\nKAROSA / PASSENGERS", 0.0028, Color(0.1, 0.2, 0.55), Color(1, 1, 1))
 
 
 ## A corkboard beside the barangay hall with today's requests.
@@ -649,6 +705,14 @@ func _home() -> void:
 	lbox(bed, Vector3(0, 0.6, -0.3), Vector3(1.45, 0.06, 1.3), "fabric", Color(0.95, 0.5, 0.6))
 	lbox(home, Vector3(-3.8, 0, 2.5), Vector3(1.6, 2.0, 0.7), "wood", Color(0.5, 0.32, 0.2), true)
 	lbox(home, Vector3(-1.5, 0, 1.0), Vector3(1.4, 0.75, 0.9), "wood", Color(0.62, 0.42, 0.25), true)
+	# The storage shelf (estante): four boards on a wooden frame.
+	var shelf_xf := lot(STORAGE, -PI / 2.0)
+	for x: float in [-1.05, 1.05]:
+		lbox(shelf_xf, Vector3(x, 0, 0), Vector3(0.08, 2.0, 0.55), "wood", Color(0.5, 0.33, 0.2), true)
+	lbox(shelf_xf, Vector3(0, 0, 0.26), Vector3(2.1, 2.0, 0.04), "wood", Color(0.45, 0.3, 0.18))
+	for k in 4:
+		lbox(shelf_xf, Vector3(0, 0.1 + k * 0.5, 0), Vector3(2.1, 0.04, 0.55), "wood", Color(0.62, 0.42, 0.25))
+	signboard(STORAGE + Vector3(0.1, 0, 0), -PI / 2.0, "ESTANTE (storage)", 0.003, Color(0.95, 0.9, 0.8), Color(0.3, 0.15, 0.1), 2.05, false)
 	lbox(home, Vector3(-0.6, 0.75, 3.25), Vector3(0.8, 0.6, 0.05), "plain", Color(0.15, 0.2, 0.3))
 	sign_text(home, Vector3(-0.6, 1.05, 3.2), "Home Sweet\nHome", 0.0016, Color(1, 0.95, 0.85))
 	signboard(Vector3(BED.x, 0, 30.26), 0.0, "KAMA (bed)", 0.004, Color(0.95, 0.9, 0.8), Color(0.3, 0.15, 0.4), 1.4, false)
@@ -1480,12 +1544,15 @@ func _street_furniture() -> void:
 					var label := sign_text(bx, Vector3(0, blade[1], face * 0.03), name_text, 0.0045, Color.WHITE, Color(0.05, 0.3, 0.1))
 					if face > 0.0:
 						label.rotation.y += PI
-	# Parked vehicles, away from the parade route.
-	jeepney(lot(Vector3(70 - 2.8, 0, 32), 0.0), "KAROSA - POBLACION\nVIA BAYAN")
-	jeepney(lot(Vector3(70 + 2.8, 0, -40), PI), "SAN ISIDRO EXPRESS")
-	jeepney(lot(Vector3(-30, 0, 70 - 2.8), PI / 2.0), "BARANGAY KING")
+	# Parked vehicles, away from this fiesta's parade route.
+	for spot: Array in [[Vector3(70 - 2.8, 0, 32), 0.0, "KAROSA - POBLACION\nVIA BAYAN"], [Vector3(70 + 2.8, 0, -40), PI, "SAN ISIDRO EXPRESS"],
+			[Vector3(-30, 0, 70 - 2.8), PI / 2.0, "BARANGAY KING"]]:
+		if not _on_route(spot[0], 5.0):
+			jeepney(lot(spot[0], spot[1]), spot[2])
 	for k in 4:
-		tricycle(lot(Vector3(70 - 3.0, 0, 46 + k * 2.6), 0.0))
+		var trike := Vector3(70 - 3.0, 0, 46 + k * 2.6)
+		if not _on_route(trike, 2.0):
+			tricycle(lot(trike, 0.0))
 	b.block(Vector3(70 - 6.5, 0, 50), Vector3(0.5, 0.2, 0.5), w("plain"))
 	signboard(Vector3(70 - 6.8, 0, 50), -PI / 2.0, "TODA TERMINAL", 0.006, Color(0.15, 0.35, 0.75), Color(1, 0.9, 0.2), 1.9)
 	_scrap_spots()

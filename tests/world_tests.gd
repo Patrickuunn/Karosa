@@ -242,6 +242,7 @@ func _init() -> void:
 	world.player.global_position = Vector3(-30, 0.15, 5.5)
 	await _look_at(world, Town.PERMIT_DESK + Vector3(0, 0.9, 0), Vector3(0, 0, -1.8))
 	_check(world.aim.get("kind") == "permit", "aims at the permit window")
+	_check("karosa permit" in world.context().get("text", ""), "it's called a karosa permit")
 	_tap(KEY_E)
 	await _frames(3)
 	_check(shop.permit_wait > 100.0 and shop.permit_wait <= 180.0, "request filed, 2 to 3 minutes")
@@ -442,11 +443,27 @@ func _init() -> void:
 
 	await _new_jobs(world, shop)
 
+	await _batch_three(world, shop)
+
 	# Flashlight, brownout and the arrow home.
 	_tap(KEY_T)
 	await _frames(30)
 	_check(world._torch.visible and shop.flashlight_charge < 100.0, "T turns on the flashlight and drains the battery")
+	_check(world._hand_light.visible and world._torch.get_parent().get_parent() == world._hand_light, "you hold the flashlight in your hand and the beam comes from it")
+	world.cart.global_position = world.player.global_position + Vector3(2.5, 0, 0)
+	world.cart.rotation = Vector3.ZERO
+	await _frames(2)
+	_tap(KEY_G)
+	await _frames(3)
+	var lamp: Node3D = world._cart_model.find_child("Lamp", true, false)
+	_check(world.driving and lamp.visible and not world._hand_light.visible and world._cart_torch.global_position.distance_to(lamp.global_position) < 0.3,
+		"riding: the flashlight is clipped to the steering column")
+	_tap(KEY_G)
+	await _frames(5)
+	_check(not lamp.visible and world._hand_light.visible, "off the cart: back in your hand")
 	_tap(KEY_T)
+	await _frames(2)
+	_check(not world._hand_light.visible, "T again puts it away")
 	world.brownout = Vector2(20.0, 23.0)
 	shop.hour = 20.5
 	await _frames(40)
@@ -474,7 +491,7 @@ func _init() -> void:
 	await _frames(3)
 	shop.hour = Workshop.CURFEW_HOUR - 0.001
 	await _frames(400)
-	_check(shop.day == 2 and shop.backpack.is_empty(), "caught by the tanod: next day, items confiscated")
+	_check(shop.day == 2 and shop.tanod_strikes == 1 and "warning" in world.hud.title.text, "caught by the tanod the first time: a warning")
 	_check(world.player.global_position.distance_to(Town.TANOD_WAKE) < 6.0, "you wake up at the tanod outpost")
 	_check(not world.get_children().any(func(n: Node) -> bool: return n is Person and n != world._tanod_station and n.find_child("Torch", true, false) != null and n.is_inside_tree() and not n.is_queued_for_deletion() and n.get_parent() == world), "the tanod leaves after the scene")
 	# Parade day with a flat tire: it stays flat for the parade.
@@ -492,6 +509,9 @@ func _init() -> void:
 		return
 	var parade := current_scene
 	_check(parade.sim.tires[0] < ParadeSim.FLAT_AT and parade.sim.flats() >= 1 and parade.sim.tire_factor() < 1.0 and parade.sim.punctured[0], "the flat tire comes to the parade and slows you (%s %s)" % [str(parade.sim.tires), str(parade.sim.punctured)])
+	_check(parade.town.route_variant == parade.twist.route and is_equal_approx(parade.sky.hour, parade.twist.hour) and
+		(parade.twist.weather == "clear") == (parade.weather == null) and parade.crowd.umbrellas == (parade.twist.weather != "clear"),
+		"this fiesta's parade: %s, %s, %s" % [parade.twist.route_name, parade.twist.time_name, parade.twist.weather])
 	parade._view = 1
 	parade._state = "countdown"
 	parade._clock = 0.0
@@ -822,6 +842,61 @@ func _menu_tests() -> void:
 	menu.find_child("Continue", true, false).pressed.emit()
 	await _frames(10)
 	_check(current_scene.name == "World" and SaveGame.slot == 0 and RunState.workshop.money >= 500, "continue the default save, with the code money")
+
+
+## Folding the panels, the square minimap, the shelf at home and horns.
+func _batch_three(world: Node, shop: Workshop) -> void:
+	await _frames(2)
+	var square: Vector2 = world.hud.minimap.size
+	_check(absf(square.x - square.y) < 1.0, "the minimap is square (%.0f x %.0f)" % [square.x, square.y])
+	var was: bool = world.hud.is_compact()
+	_tap(KEY_TAB)
+	await _frames(3)
+	_check(world.hud.is_compact() != was and world.hud._info_right.visible == was and world.hud.minimap.visible, "Tab folds the info panels; the minimap stays")
+	_check(absf(world.hud.minimap.size.x - world.hud.minimap.size.y) < 1.0, "still square when folded")
+	_tap(KEY_TAB)
+	await _frames(3)
+	_check(world.hud.is_compact() == was, "Tab again opens them")
+	# The storage shelf.
+	shop.backpack.clear()
+	shop.pick_up(load("res://data/scraps/paper_flower.tres"))
+	shop.pick_up(Catalog.find(&"chrome_horse"))
+	await _look_at(world, Town.STORAGE + Vector3(0, 1.0, 0), Vector3(1.8, 0, 0))
+	_check(world.aim.get("kind") == "storage", "aims at the storage shelf in the house")
+	_tap(KEY_E)
+	await _frames(3)
+	_check(world.popups.form != null and world.popups.form.name == "Storage", "the shelf form opens")
+	world.popups.form.find_child("Store1", true, false).pressed.emit()
+	await _frames(3)
+	_check(shop.storage.size() == 1 and shop.backpack.size() == 1 and world._shelf_root.get_child_count() == 1, "a part goes on the shelf, and you can see it there")
+	world.popups.form.find_child("Take0", true, false).pressed.emit()
+	await _frames(3)
+	_check(shop.storage.is_empty() and shop.backpack.size() == 2, "and comes back")
+	world.popups.close()
+	await _frames(2)
+	shop.backpack.clear()
+	# Horns.
+	shop.horn = &"electric_horn"
+	shop.cart_battery = false
+	world.refresh_cart()
+	world.cart.global_position = Town.CART_HOME
+	world.cart.rotation = Vector3.ZERO
+	world.player.global_position = Town.CART_HOME + Vector3(-2.5, 0.1, 0)
+	await _frames(2)
+	_tap(KEY_G)
+	await _frames(3)
+	_tap(KEY_SPACE)
+	await _frames(2)
+	_check("needs power" in world.hud.message.text, "an electric horn without a battery says so")
+	shop.horn = &"torotot"
+	world.refresh_cart()
+	world.hud.message.text = ""
+	_tap(KEY_SPACE)
+	await _frames(2)
+	_check(world._cart_model.find_child("Torotot", true, false) != null and not "needs power" in world.hud.message.text, "the torotot toots, tied to the steering wheel")
+	_tap(KEY_G)
+	await _frames(3)
+	shop.horn = &""
 
 
 func _done() -> void:

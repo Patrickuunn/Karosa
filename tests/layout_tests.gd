@@ -78,6 +78,34 @@ func _init() -> void:
 	_check(town.stores.all(func(st: Dictionary) -> bool: return not town.b.is_blocked(Vector2(st.pos.x, st.pos.z), 0.3)), "every delivery drop-off is clear")
 	var potholes := town.bumps.filter(func(bump: Dictionary) -> bool: return bump.kind == "pothole").size()
 	_check(potholes >= 15 and town.bumps.size() > potholes, "potholes, manholes and rough patches on the roads")
+	# Every parade route: clear of solid things, stands not on buildings,
+	# and the parade is about as long as the original.
+	for v in range(1, Town.ROUTES.size()):
+		var other_holder := Node3D.new()
+		root.add_child(other_holder)
+		var other := Town.build(other_holder, false, v)
+		var hits := 0
+		var at := 0.0
+		while at < other.route.length:
+			for x: float in [-4.2, -2.0, 0.0, 2.0, 4.2]:
+				var q := other.route.point(at, x)
+				if other.b.is_blocked(Vector2(q.x, q.z), 0.0):
+					hits += 1
+			at += 1.0
+		var name: String = Town.ROUTES[v].name
+		_check(hits == 0, "%s: nothing solid on the route (%d hits)" % [name, hits])
+		var bad := 0
+		var all_solids: Array[Rect2] = other.b.solids
+		var stand_rects := all_solids.filter(func(r: Rect2) -> bool: return r.size.is_equal_approx(Vector2(7.0, 3.0)) or r.size.is_equal_approx(Vector2(3.0, 7.0)))
+		for st: Rect2 in stand_rects:
+			for r: Rect2 in all_solids:
+				if r != st and r.get_area() > 6.0 and st.intersection(r).get_area() > 1.5:
+					bad += 1
+		_check(stand_rects.size() == 3 and bad == 0, "%s: three judges' stands, none on a building (%d overlaps)" % [name, bad])
+		var layout := Town.parade_layout(v)
+		_check(layout.finish_s - Town.PARADE_START_S > 250.0 and layout.finish_s - Town.PARADE_START_S < 420.0 and layout.route.length - layout.finish_s > 50.0,
+			"%s: a parade-length route (%.0f m to the finish)" % [name, layout.finish_s - Town.PARADE_START_S])
+		other_holder.free()
 	print("FAILED: %d" % _failures if _failures else "ALL TESTS PASSED")
 	quit(1 if _failures else 0)
 
