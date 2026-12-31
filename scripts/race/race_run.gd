@@ -35,6 +35,9 @@ var _results := PanelContainer.new()
 var _remote_index := {}
 var _send_in := 0.0
 var _prize := 0
+var _pause := PanelContainer.new()
+var _look_yaw := 0.0
+var _look_pitch := 0.0
 
 
 func _ready() -> void:
@@ -292,7 +295,14 @@ func _place_rigs(delta: float) -> void:
 			var body := deck.get_node("Body")
 			var crank: Node3D = body.get_node("Crank")
 			crank.rotation.x -= speed * delta / 0.4 * 0.6
-			MeshKit.pose_driver(deck, driver, crank, body.get_node("SteeringWheel/Spin"), _steer if i == 0 else 0.0)
+			# Steer the front wheels and the steering wheel with the rider's hands.
+			var steer := _steer if i == 0 else -float(sim.autopilot(i)[2]) * 0.3 if not sim.racers[i].remote else 0.0
+			for node in rig.find_children("*", "Node3D", true, false):
+				if node.is_in_group("steer"):
+					node.rotation.y = steer
+			var spin: Node3D = body.get_node("SteeringWheel/Spin")
+			spin.rotation.z = steer * 3.0
+			MeshKit.pose_driver(deck, driver, crank, spin, steer)
 
 
 # --- UI ---
@@ -321,6 +331,64 @@ func _build_ui() -> void:
 	_results.grow_vertical = Control.GROW_DIRECTION_BOTH
 	_results.visible = false
 	_ui.add_child(_results)
+	# Pause menu (Esc, or the II button on touch screens).
+	_pause.name = "Pause"
+	_pause.add_theme_stylebox_override("panel", Hud.panel_style(Color(0.08, 0.06, 0.12, 0.93), 16))
+	_pause.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_pause.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_pause.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_pause.process_mode = Node.PROCESS_MODE_ALWAYS
+	_pause.visible = false
+	_ui.add_child(_pause)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 10)
+	box.theme = Fonts.theme()
+	_pause.add_child(box)
+	box.add_child(Hud.title_label("Paused", 40))
+	var note := Hud.outlined(Label.new(), 14)
+	note.name = "PauseNote"
+	box.add_child(note)
+	for entry: Array in [["Resume", toggle_pause], ["Restart race", _restart], ["Main menu", _to_menu]]:
+		var button := MainMenu.fiesta_button(entry[0])
+		button.name = entry[0].get_slice(" ", 0)
+		button.pressed.connect(entry[1])
+		box.add_child(button)
+	var catcher := PauseCatcher.new()
+	catcher.process_mode = Node.PROCESS_MODE_ALWAYS
+	catcher.on_escape = toggle_pause
+	add_child(catcher)
+
+
+## Catches Esc even while the game is paused.
+class PauseCatcher extends Node:
+	var on_escape: Callable
+
+	func _unhandled_input(event: InputEvent) -> void:
+		if event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			on_escape.call()
+
+
+## Pauses or resumes. In multiplayer the race keeps going for everyone else,
+## so only the menu opens.
+func toggle_pause() -> void:
+	if _state in ["form", "results"]:
+		return
+	var on := not _pause.visible
+	_pause.visible = on
+	(_pause.find_child("PauseNote", true, false) as Label).text = "Multiplayer: the race keeps going while this menu is open." if Net.on() else ""
+	if not Net.on():
+		get_tree().paused = on
+	Sfx.hold_music("pause", on)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+
+
+func _restart() -> void:
+	get_tree().paused = false
+	Sfx.hold_music("pause", false)
+	Sfx.stop_cue(0.2)
+	Sfx.stop_music()
+	get_tree().reload_current_scene()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -328,8 +396,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		skip_intro()
 	elif Keys.is_event(event, "camera"):
 		_view = (_view + 1) % VIEWS.size()
-	elif event is InputEventKey and event.pressed and event.physical_keycode == KEY_ESCAPE and _state in ["race", "countdown", "intro"]:
-		_to_menu()
+		_look_yaw = 0.0
+		_look_pitch = 0.0
+		_cam_pos = Vector3.ZERO
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var look := 0.0025 * Settings.mouse_scale
+		_look_yaw = clampf(_look_yaw - event.relative.x * look, -1.8, 1.8)
+		_look_pitch = clampf(_look_pitch - event.relative.y * look, -0.6, 0.8)
 
 
 func skip_intro() -> void:
@@ -343,6 +416,7 @@ func skip_intro() -> void:
 
 func _to_menu() -> void:
 	get_tree().paused = false
+	Sfx.hold_music("pause", false)
 	Sfx.stop_cue(0.3)
 	Sfx.stop_music()
 	if Net.on():
@@ -475,7 +549,7 @@ func _show_results() -> void:
 	var body := Hud.outlined(Label.new(), 17)
 	body.text = "\n".join(lines)
 	box.add_child(body)
-	for entry: Array in [["Race again", func() -> void: get_tree().reload_current_scene()], ["Main menu", _to_menu]]:
+	for entry: Array in [["Race again", _restart], ["Main menu", _to_menu]]:
 		var button := MainMenu.fiesta_button(entry[0])
 		button.name = entry[0].get_slice(" ", 0)
 		button.pressed.connect(entry[1])
@@ -495,16 +569,32 @@ func _camera(delta: float) -> void:
 	var forward := -rig.global_basis.z
 	var target := rig.global_position + Vector3(0, 1.4, 0)
 	var want := target - forward * 8.0 + Vector3(0, 3.4, 0)
+	var swipe := TouchControls.take_look()
+	_look_yaw = clampf(_look_yaw - swipe.x, -1.8, 1.8)
+	_look_pitch = clampf(_look_pitch - swipe.y, -0.6, 0.8)
+	var driver := rig.find_child("Driver", true, false) as Node3D
+	# Your own head is hidden in first person, so it doesn't fill the view.
+	if driver:
+		(driver.get_node("Torso/Head") as Node3D).visible = VIEWS[_view] != "First person"
 	match VIEWS[_view]:
 		"First person":
-			var driver := rig.find_child("Driver", true, false) as Node3D
+			# The same seat view as free roam: the mouse turns your head and it
+			# drifts back to the road.
 			var eye := (driver.get_node("Torso") as Node3D).to_global(Vector3(0, 0.8, 0.02)) if driver else target
+			if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+				_look_yaw = move_toward(_look_yaw, 0.0, 0.8 * delta)
+				_look_pitch = move_toward(_look_pitch, 0.0, 0.8 * delta)
+			camera.fov = 82.0
 			camera.global_position = eye
-			camera.look_at(eye + forward * 10.0 + Vector3(0, -1.5, 0))
-			_cam_pos = eye
+			var flat := Vector3(forward.x, 0, forward.z).normalized().rotated(Vector3.UP, _look_yaw)
+			flat = flat.rotated(flat.cross(Vector3.UP).normalized(), _look_pitch - 0.3)
+			camera.look_at(eye + flat * 10.0)
+			_cam_pos = Vector3.ZERO
 			return
 		"Side":
 			want = target + rig.global_basis.x * 8.0 - forward * 2.0 + Vector3(0, 1.6, 0)
+	camera.fov = 72.0
+	want = target + (want - target).rotated(Vector3.UP, _look_yaw)
 	_cam_pos = _cam_pos.lerp(want, clampf(5.0 * delta, 0.0, 1.0)) if _cam_pos != Vector3.ZERO else want
 	camera.global_position = _cam_pos
 	camera.look_at(target)

@@ -9,7 +9,9 @@
 ## Start here
 Continue my game **Karosa** (`Patrickuunn/Karosa`, branch `main`). Read this, the other files in `.kiro/steering/` and the code before changing anything. Where this file and the code disagree, the code is right. Don't rebuild what exists. Ask me what to work on if I haven't said.
 
-PR #16 (`feature/maps-multiplayer-graphics`: maps, multiplayer, graphics, Grand Prix, clothes, derby upgrades) is open. If it's merged, branch from `main`; if not, ask the owner first.
+PR #17 (`feature/pause-mobile-story`: Grand Prix pause and first-person fix, cutscene music, touch controls with a layout editor, family story) is open. If it's merged, branch from `main`; if not, ask the owner first.
+
+**Moving to Claude or Gemini:** `CLAUDE.md` and `GEMINI.md` in the repo root are generated from this file by `python tools/make_ai_handoff.py`. Rerun it after editing this file.
 
 **The owner has limited tokens.** Be brief, avoid re-reading whole files, and don't start work that wasn't asked for.
 
@@ -53,6 +55,7 @@ Design rules: parts snap into fixed sockets with hard caps; no freeform cutting 
 - **Derby upgrades (PR #16):** intro wheels spin, cutscene music, rain and time of day, course dressed per map, potholes and broken road, random parts rattling loose above 45 km/h, every tire can burst, front/rear axle, suspension bounce, trophy and fireworks.
 - **Traffic upgrades (PR #16):** own horns (torotot too), back up and U-turn out of jams, leave the road beyond 95 m and come back 45-80 m away out of the camera's view.
 - **Animals (PR #16):** chickens and dogs are solid: they keep out of each other, people, walls, items and carts.
+- **PR #17:** Grand Prix pause menu (Esc or the touch II button; multiplayer doesn't pause the tree); Grand Prix first person hides your head, mouse/touch look, steering wheel and front wheels turn. Cutscene cues now hold the background music (`Sfx.cue` holds "cue", `stop_cue` releases). Touch controls: autoload `TouchLayer` (`scripts/core/touch_controls.gd`) sends the same key events as the keyboard (joystick = WASD, buttons = action keys, right-side drag = look via `TouchControls.take_look()`), Controls menu: device picker and "Edit touch layout" (drag, Smaller/Bigger, see-through, reset), saved in Settings. Family story (`scripts/world/story.gd`): 5 cards with camera shots on new games (checkbox on the new-game screen), epilogue line on the first parade win. Story: Lolo Pedro built Bituin; Tatay and Nanay won three times; a typhoon wrecked it; Tatay works abroad and left a letter; he comes home on parade day.
 - **Music (PR #16):** cue tracks "transition" (day cards) and "cutscene" (derby and race intros), "race" loop.
 - **Fixes in PR #12 (merged):** getting off or pressing Unstuck on the provincial road no longer sends you home (an old bound only allowed the barangay); Unstuck brings the cart if it's far or stuck; the map edge is clamped; falling through sends you to your last safe spot; music pauses in menus and fades.
 - Every item and where to get it: `docs/ITEMS.md`. Controls: `README.md`.
@@ -82,7 +85,7 @@ godot --headless --script res://tests/parade_tests.gd
 godot --headless --script res://tests/layout_tests.gd
 godot --headless --fixed-fps 60 --script res://tests/world_tests.gd
 ```
-All five passed with 0 debugger warnings at PR #16 (run_tests 286, parade 24, layout 59, net 14, world 210). Also run `godot --headless --script res://tests/net_tests.gd` (a real ENet host and guest in one process). `world_tests.gd` turns traffic off (`Traffic.enabled = false`); `run_tests.gd` tests it.
+All five passed with 0 debugger warnings at PR #17 (run_tests 286, parade 24, layout 59, net 14, world 222). Also run `godot --headless --script res://tests/net_tests.gd` (a real ENet host and guest in one process). `world_tests.gd` turns traffic off (`Traffic.enabled = false`); `run_tests.gd` tests it.
 
 ## Sandbox notes
 - Godot isn't preinstalled. Download `Godot_v4.8-stable_linux.x86_64.zip` from the `godotengine/godot` release `4.8-stable` with `gh api` (header `Accept: application/octet-stream`) into `/projects/sandbox/.tools/`. Set `HOME=/projects/sandbox/.tools/home`.
@@ -102,6 +105,8 @@ All five passed with 0 debugger warnings at PR #16 (run_tests 286, parade 24, la
 - Real art, voice and music recordings.
 
 ## To playtest
+From PR #17: Grand Prix pause and first person, cutscene music (the day tune should stop during derby/race intros and day cards), touch controls on a phone or touchscreen (needs an Android export: Godot > Editor > Manage Export Templates, then Project > Export > Android), the layout editor, the family story and the ending line after a first parade win.
+
 From PR #16: each festival map (does it feel like the city?), the graphics levels and their frame rate, the ukay-ukay and outfits, the new faces, multiplayer on two PCs (host, join, seats, giving money, bedtime), the Grand Prix (too long? AI too easy?), derby breakage now that parts rattle loose at speed, the win celebration, traffic U-turns and despawning, solid chickens, the new music cues.
 
 From PR #15: traffic (do they stop for you, take turns at crossings, get stuck?), the canals (too harsh? easy to see?), brakes in free roam (knees feel too weak?) and the derby, the headlight and taillights at night, the windshield, longer and wider chassis in the parade and derby, the registry and names on the cart, the derby entry form, intro, crew push, ramps and drops (too easy to wreck?), a wreck and rebuilding from the carport, random rival names.
@@ -150,6 +155,7 @@ Sources: https://pia.gov.ph/news/mindanao/dr/thousands-witness-kadayawans-indak-
 3. Foldable panels and square map, storage shelf, tanod fines, horns, parade twists and tougher rivals, random street theft. PR #13.
 4. Asked (no changes) about graphics, ideas and multiplayer. The full answer is below.
 5. Asked (no changes) for this compilation, parade maps, derby rework, naming, characters.
+8. Built in PR #17: Grand Prix pause and first-person fixes, cutscene-only music, mobile touch controls with an editor, the family storyline, CLAUDE.md and GEMINI.md for moving to Claude or Gemini.
 7. Built in PR #16: multiplayer draft, derby win animation and physics (all-wheel bursts, rattling loose), festival maps with every shop, graphics settings with shaders and wet weather, derby intro wheels and music, derby potholes and broken road, clothes store and people remodel, solid chickens and dogs, traffic horns, U-turns and despawning, transition and cutscene music, the Karosa Grand Prix lap mode, bug check. The prompt isn't copied here.
 6. Big batch, built in PR #15: AI karosas on the roads with right of way; naming your karosa and team; houses along the derby hill; Red Bull style obstacles, ramps and drops with bent axles, burst tires and wrecks that break the karosa apart into a breakdown menu; a contract to sign and a rivals' intro with the crew pushing; accurate downhill physics with knees as the only stock brake and buyable brakes up to car brakes; wreck parts waiting at home to rebuild, glass shattered; windshield, headlight and taillights; roadside canals; random rival barangay names; a longer or wider chassis; multiplayer decisions (above). The prompt itself isn't copied here to keep this file short.
 
@@ -158,6 +164,7 @@ Sources: https://pia.gov.ph/news/mindanao/dr/thousands-witness-kadayawans-indak-
 - Offered, not chosen yet: reputation and tips.
 
 ## Past batches (newest first)
+- PR #17: Grand Prix pause and first person, cutscene music, touch controls and layout editor, family story, CLAUDE.md / GEMINI.md.
 - PR #16: maps (Baguio, Bacolod, Davao + original), graphics levels, multiplayer beta, Karosa Grand Prix, ukay-ukay and outfits, derby upgrades, traffic and animal fixes, new music cues.
 - PR #15: traffic, derby rework (contract, intro, crew, random courses, ramps, drops, landings, wrecks saved to the karosa's save), brakes, glass parts and headlight, chassis length and width, karosa and team names, canals, random rival names.
 - PR #13: trisikad renamed to karosa permit; a visible flashlight; foldable HUD panels and a square minimap; storage shelf; torotot and karosa battery; tanod fines and random street theft; parade route, time and weather twists, stalled see-through floats, tougher rivals after wins.

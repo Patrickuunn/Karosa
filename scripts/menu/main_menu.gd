@@ -284,6 +284,12 @@ func _fill_saves(panel: PanelContainer) -> void:
 	tutorial.button_pressed = saved.is_empty()
 	tutorial.add_theme_font_size_override("font_size", 16)
 	box.add_child(tutorial)
+	var story := CheckBox.new()
+	story.name = "Story"
+	story.text = "Play the story: why you have a karosa (about a minute; you can skip it)"
+	story.button_pressed = true
+	story.add_theme_font_size_override("font_size", 16)
+	box.add_child(story)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
@@ -296,7 +302,7 @@ func _fill_saves(panel: PanelContainer) -> void:
 		if slot < 0:
 			return
 		SaveGame.use_slot(slot)
-		RunState.new_game(int(slider.value), tutorial.button_pressed, Maps.ORDER[map_pick.selected])
+		RunState.new_game(int(slider.value), tutorial.button_pressed, Maps.ORDER[map_pick.selected], story.button_pressed)
 		RunState.save()
 		get_tree().change_scene_to_file("res://scenes/world/world.tscn"))
 	row.add_child(start)

@@ -23,6 +23,27 @@ func _ready() -> void:
 	hint.text = "Click an action, then press the key you want. Esc cancels."
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(hint)
+	# Phones and tablets: on-screen joystick and buttons, with a layout editor.
+	var device_row := HBoxContainer.new()
+	device_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	device_row.add_theme_constant_override("separation", 8)
+	box.add_child(device_row)
+	var device := OptionButton.new()
+	device.name = "Device"
+	device.add_item("Keyboard and mouse (PC / laptop)")
+	device.add_item("Touch: joystick and buttons (mobile)")
+	device.selected = 1 if Settings.touch else 0
+	device.item_selected.connect(func(i: int) -> void:
+		Settings.touch = i == 1
+		Settings.save()
+		if TouchControls.instance:
+			TouchControls.instance.refresh())
+	device_row.add_child(device)
+	var edit_layout := Button.new()
+	edit_layout.name = "EditTouch"
+	edit_layout.text = "Edit touch layout"
+	edit_layout.pressed.connect(func() -> void: TouchControls.show_editor())
+	device_row.add_child(edit_layout)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(520, 380)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED

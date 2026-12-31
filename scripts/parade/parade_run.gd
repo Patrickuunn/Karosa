@@ -761,6 +761,10 @@ func _show_results() -> void:
 	lines.append("and repair your cart at the saw bench (condition %d%%)." % roundi(shop.condition))
 	lines.append("Route: %s   %s   %s" % [twist.route_name, twist.time_name, {"clear": "Clear", "rain": "Rain", "flood": "Flood"}[twist.weather]])
 	if _place == 1 and not sim.wiped_out:
+		if shop.parade_wins == 1:
+			# The end of the family story.
+			lines.append("Tatay is in the crowd, waving his cap. \"Anak... that's Bituin. You brought her back.\"")
+			lines.append("Lola Ising is crying, Nanay is on the phone telling everyone. Lolo would be proud.")
 		lines.append("The other barangays are going home to build bigger floats. Next fiesta will be tougher!")
 	if shop.punctures() > 0:
 		lines.append("You have %d punctured tire%s: Mang Dado at the vulcanizing shop can patch them." % [shop.punctures(), "" if shop.punctures() == 1 else "s"])

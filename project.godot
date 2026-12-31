@@ -7,6 +7,10 @@ config/description="Build a float from scrap and win the barangay fiesta."
 run/main_scene="res://scenes/menu/main_menu.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
+[autoload]
+
+TouchLayer="*res://scripts/core/touch_controls.gd"
+
 [display]
 
 window/size/viewport_width=1280

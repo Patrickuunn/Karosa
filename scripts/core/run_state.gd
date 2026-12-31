@@ -20,13 +20,14 @@ static func ensure() -> Workshop:
 ## Starts over from Day 1 with an empty cart and starting money, in the
 ## current save slot. `tutorial` plays the first-day tour.
 ## (Singleplayer only. Multiplayer will not offer a restart.)
-static func new_game(days := Workshop.DEFAULT_DAYS, tutorial := false, map_id := "karosa") -> Workshop:
+static func new_game(days := Workshop.DEFAULT_DAYS, tutorial := false, map_id := "karosa", story := false) -> Workshop:
 	chosen_days = days
 	workshop = Workshop.new(SlotGrid.new(load("res://data/chassis/starter.tres")), days)
 	workshop.map_id = map_id if Maps.ALL.has(map_id) else "karosa"
 	Maps.use(workshop.map_id)
 	workshop.tutorial_pending = tutorial
 	workshop.fresh_start = true
+	workshop.story_pending = story
 	# Codes redeemed before there was any save go to the first new game.
 	var pending := Settings.take_pending_codes()
 	for code: String in pending:

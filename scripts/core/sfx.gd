@@ -22,6 +22,7 @@ static func setup(root: Node) -> void:
 	_music_track = ""
 	_holds.clear()
 	_cue_player = null
+	_cue_wanted = ""
 	# Make the short cue tracks ahead of time, in the background.
 	for track: String in ["transition", "cutscene"]:
 		_prepare(track)
@@ -412,6 +413,9 @@ const NIGHT_TUNE := [[71, 67], [72, 76], [74, 71], [69, 66], [71, 74], [76, 72],
 ## A second player for short cues over the music: the black-screen day
 ## cards ("transition") and the derby and race intros ("cutscene").
 static var _cue_player: AudioStreamPlayer
+## The cue asked for while it was still being made (it starts when ready).
+static var _cue_wanted := ""
+static var _cue_offset := 0.0
 
 ## Tests turn music off so they run fast.
 static var music_enabled := true
@@ -467,10 +471,19 @@ static func _prepare(track: String) -> void:
 static func cue(track: String, volume_offset := 0.0) -> void:
 	if not music_enabled or _root == null or not is_instance_valid(_root) or not _root.is_inside_tree():
 		return
+	_cue_wanted = track
+	_cue_offset = volume_offset
 	if not _streams.has("music_" + track):
 		_prepare(track)
+		hold_music("cue", true)
 		return
-	stop_cue(0.2)
+	if _cue_player and is_instance_valid(_cue_player):
+		var old := _cue_player
+		var fade := old.create_tween()
+		fade.tween_property(old, "volume_db", -60.0, 0.2)
+		fade.tween_callback(old.queue_free)
+	# Only the cue plays: the background music waits until it's over.
+	hold_music("cue", true)
 	var player := AudioStreamPlayer.new()
 	player.stream = _streams["music_" + track]
 	player.volume_db = music_db() + volume_offset
@@ -481,6 +494,8 @@ static func cue(track: String, volume_offset := 0.0) -> void:
 
 
 static func stop_cue(seconds := 0.8) -> void:
+	_cue_wanted = ""
+	hold_music("cue", false)
 	if _cue_player and is_instance_valid(_cue_player):
 		var old := _cue_player
 		var fade := old.create_tween()
@@ -495,6 +510,8 @@ static func _music_ready(track: String, made: AudioStreamWAV) -> void:
 	ResourceSaver.save(made, "user://music_%s_v%d.res" % [track, MUSIC_VERSION])
 	if track == _music_track:
 		_start_music(track)
+	if track == _cue_wanted:
+		cue(track, _cue_offset)
 
 
 static func music_db() -> float:

@@ -31,6 +31,7 @@ func _init() -> void:
 	_check(new_game.visible, "singleplayer asks for the deadline")
 	new_game.find_child("Days", true, false).value = 3
 	new_game.find_child("Tutorial", true, false).button_pressed = false
+	new_game.find_child("Story", true, false).button_pressed = false
 	new_game.find_child("Start", true, false).pressed.emit()
 	await _frames(10)
 	var world := current_scene
@@ -807,6 +808,15 @@ func _menu_tests() -> void:
 	_check(world.name == "World" and SaveGame.slot == 1 and SaveGame.exists(0) and SaveGame.exists(1), "a new game goes in a second save, the default stays")
 	var signs := world.find_children("*", "Label3D", true, false).map(func(l: Label3D) -> String: return l.text)
 	_check(Maps.current == "baguio" and RunState.workshop.map_id == "baguio" and signs.has("Session Rd.") and signs.has("BAGUIO CITY HALL"), "the second save is on the Baguio map: Session Road and the city hall")
+	# The family story plays first.
+	await _frames(5)
+	_check(world.story != null and world.story.camera.current and world._busy, "a new game opens with the family story")
+	world.story.next_page()
+	await _frames(2)
+	_check(world.story != null and world.story.index == 1, "next: the second card")
+	_tap(KEY_BACKSPACE)
+	await _frames(3)
+	_check(world.story == null and not RunState.workshop.story_pending, "Backspace skips the story; you wake up in bed")
 	await _frames(400)
 	_check(world.tutorial != null and world.tutorial.index == 0, "the tutorial starts after waking up")
 	var click := InputEventMouseButton.new()
@@ -892,6 +902,13 @@ func _menu_tests() -> void:
 	gp.begin(0, 1, "davao", 1, 77)
 	await _frames(5)
 	_check(gp.sim != null and gp.sim.racers.size() == 2 and Maps.current == "davao" and gp.town != null, "racing the default save's karosa through Davao")
+	gp._view = 1
+	gp.race(1.0 / 60.0, [1.0, 0.0, 0.5])
+	var head: Node3D = gp.rigs[0].find_child("Driver", true, false).get_node("Torso/Head")
+	_check(not head.visible and gp.camera.global_position.distance_to(gp.rigs[0].global_position) < 2.5, "Grand Prix first person: from the seat, your own head hidden")
+	gp._view = 0
+	gp.race(1.0 / 60.0, [1.0, 0.0, 0.0])
+	_check(head.visible, "chase view: your rider is whole again")
 	var steps := 0
 	while not gp.sim.racers[0].finished and steps < 60 * 400:
 		gp.race(1.0 / 60.0, gp.sim.autopilot(0))
@@ -899,6 +916,12 @@ func _menu_tests() -> void:
 	await _frames(420)
 	_check(gp._results.visible and gp.sim.racers[0].finished, "finished the lap: results (place %d, %s)" % [gp.sim.place_of(0), gp.sim.weather_name()])
 	_check(int(SaveGame.read(0).shop.money) == money_before + gp._prize, "the prize (PHP %d) goes into the save" % gp._prize)
+	gp._state = "race"
+	gp.toggle_pause()
+	_check(paused and gp._pause.visible, "Esc pauses the Grand Prix")
+	gp.toggle_pause()
+	_check(not paused and not gp._pause.visible, "and resumes it")
+	gp._state = "results"
 	gp.find_child("Main", true, false).pressed.emit()
 	await _frames(10)
 	Maps.use("karosa")
@@ -917,8 +940,43 @@ func _menu_tests() -> void:
 	_check(RunState.workshop.wreck.is_empty() and by_carport.size() >= 2, "parts from the derby wait by the carport (%d)" % by_carport.size())
 
 
-## The ukay-ukay, graphics levels and solid chickens.
+## The ukay-ukay, graphics levels, solid chickens and touch controls.
 func _batch_four(world: Node, shop: Workshop) -> void:
+	# Touch: buttons press the same keys as the keyboard; the stick walks.
+	var touch := TouchControls.instance if TouchControls.instance else TouchControls.new()
+	if touch.get_parent() == null:
+		root.add_child(touch)
+		await _frames(2)
+	Settings.touch = true
+	touch.refresh()
+	touch._press("flashlight", 3, true)
+	await _frames(2)
+	touch._press("flashlight", 3, false)
+	await _frames(2)
+	_check(touch.visible and world._torch_on, "touch: the Light button works the flashlight")
+	world.toggle_flashlight()
+	var start_at: Vector3 = world.player.global_position
+	touch._stick_touch = 9
+	touch._stick_centre = Vector2(100, 500)
+	touch._move_stick(Vector2(100, 400))
+	await _frames(30)
+	touch._stick_touch = -1
+	touch._move_stick(touch._stick_centre)
+	await _frames(2)
+	_check(world.player.global_position.distance_to(start_at) > 0.5 and not Input.is_physical_key_pressed(KEY_W), "touch: the joystick walks, and lets go")
+	TouchControls.look = Vector2(0.4, 0.0)
+	var yaw_before: float = world.player.rotation.y
+	await _frames(2)
+	_check(absf(world.player.rotation.y - yaw_before) > 0.2, "touch: dragging on the right looks around")
+	touch._set_editing(true)
+	touch._selected = "use"
+	touch._resize(0.3)
+	_check(absf(float(Settings.touch_layout.use[2]) - 1.3) < 0.01 and touch._edit_bar.visible, "the layout editor resizes a button")
+	touch._reset_layout()
+	touch._set_editing(false)
+	Settings.touch = false
+	touch.refresh()
+	_check(not touch.visible, "touch controls hide on keyboard and mouse")
 	shop.money += 500
 	var rack := Catalog.stock("clothes", shop.day + shop.seasons * 10)
 	var piece: ScrapDef = rack[0]

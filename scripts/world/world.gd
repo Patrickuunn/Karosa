@@ -330,6 +330,8 @@ func _ready() -> void:
 				# You left during the tour: it picks up again.
 				_busy = true
 				_start_tutorial()
+		elif shop.fresh_start and shop.story_pending:
+			play_story()
 		elif shop.fresh_start:
 			_wake_in_bed()
 		else:
@@ -1495,6 +1497,23 @@ func _build_garage() -> void:
 
 ## A new game starts with you waking up in bed: lying down, sitting up,
 ## then standing beside it. The tutorial follows if it was chosen.
+## The family story, then you wake up in bed.
+var story: Story
+
+
+func play_story() -> void:
+	shop.story_pending = false
+	_busy = true
+	hud.fade.modulate.a = 0.0
+	story = Story.new()
+	add_child(story)
+	story.start(self)
+	story.finished.connect(func() -> void:
+		story = null
+		camera.current = true
+		_wake_in_bed())
+
+
 func _wake_in_bed() -> void:
 	shop.fresh_start = false
 	_busy = true
@@ -2368,6 +2387,10 @@ func _physics_process(delta: float) -> void:
 		float(Input.is_physical_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_DOWN)))
 	if look != Vector2.ZERO:
 		_look(look.x * 2.2 * delta, look.y * 1.6 * delta)
+	# Touch: the drag area on the right looks around (or swings the ride camera).
+	var swipe := TouchControls.take_look()
+	if swipe != Vector2.ZERO:
+		_look(-swipe.x, -swipe.y)
 	if not _busy:
 		_update_clock(delta)
 		_autosave_in -= delta
