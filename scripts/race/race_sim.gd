@@ -44,8 +44,15 @@ func _init(race_seed := 1, lap_count := 3) -> void:
 	seed_value = race_seed
 	laps = maxi(lap_count, 1)
 	_rng.seed = hash([race_seed, "grand prix"])
-	circuit = _rng.randi() % CIRCUITS.size()
+	# Festival maps add their own big provincial road as a circuit.
+	circuit = _rng.randi() % (CIRCUITS.size() + (1 if Maps.is_festival() else 0))
 	weather = _rng.randi() % WEATHERS.size()
+	if circuit >= CIRCUITS.size():
+		laps = mini(laps, 2)
+		route = Route.new(Maps.ring(), Town.RING_RADIUS)
+		lap_length = route.length
+		_place_hazards()
+		return
 	var pts: Array = CIRCUITS[circuit].points
 	# Start in the middle of the last straight so every corner is rounded.
 	var start: Vector2 = (pts[pts.size() - 1] + pts[0]) / 2.0
@@ -59,7 +66,7 @@ func _init(race_seed := 1, lap_count := 3) -> void:
 
 
 func circuit_name() -> String:
-	return CIRCUITS[circuit].name
+	return CIRCUITS[circuit].name if circuit < CIRCUITS.size() else "%s Provincial Road" % Maps.info().short.capitalize()
 
 
 func weather_name() -> String:

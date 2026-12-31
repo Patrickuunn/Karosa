@@ -807,7 +807,7 @@ func _menu_tests() -> void:
 	world = current_scene
 	_check(world.name == "World" and SaveGame.slot == 1 and SaveGame.exists(0) and SaveGame.exists(1), "a new game goes in a second save, the default stays")
 	var signs := world.find_children("*", "Label3D", true, false).map(func(l: Label3D) -> String: return l.text)
-	_check(Maps.current == "baguio" and RunState.workshop.map_id == "baguio" and signs.has("Session Rd.") and signs.has("BAGUIO CITY HALL"), "the second save is on the Baguio map: Session Road and the city hall")
+	_check(Maps.current == "baguio" and RunState.workshop.map_id == "baguio" and signs.has("Session Rd.") and signs.has("BAGUYO CITY HALL"), "the second save is on the Baguio map: Session Road and the city hall")
 	# The family story plays first.
 	await _frames(5)
 	_check(world.story != null and world.story.camera.current and world._busy, "a new game opens with the family story")

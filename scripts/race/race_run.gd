@@ -53,7 +53,7 @@ func _ready() -> void:
 		var data: Dictionary = pending
 		pending = {}
 		shop = RunState.workshop if RunState.workshop else Workshop.new(SlotGrid.new(load("res://data/chassis/starter.tres")))
-		_setup(int(data.seed), int(data.laps), Maps.current, 3)
+		_setup(int(data.seed), int(data.laps), str(data.get("map", Maps.current)), int(data.get("rivals", 3)))
 		return
 	_show_form()
 
@@ -140,7 +140,7 @@ func begin(n: int, lap_count := 3, map_id := "karosa", rival_count := 3, race_se
 	var seed_value := race_seed if race_seed > 0 else randi_range(1, 99999)
 	if Net.on() and Net.instance.hosting:
 		Maps.use(map_id)
-		Net.instance.start_race(seed_value, lap_count)
+		Net.instance.start_race(seed_value, lap_count, map_id, rival_count)
 	_setup(seed_value, lap_count, map_id, rival_count)
 
 

@@ -39,22 +39,34 @@ static func write(data: Dictionary, n := -1) -> bool:
 	data["version"] = VERSION
 	data["saved_at"] = Time.get_datetime_string_from_system()
 	var target := path if n < 0 else path_for(n)
-	var file := FileAccess.open(target, FileAccess.WRITE)
+	# Write a new file first, so a crash mid-save can't ruin the old one,
+	# and keep the previous save as a backup.
+	var temp := target + ".tmp"
+	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if file == null:
 		push_warning("Could not save the game to %s" % target)
 		return false
 	file.store_string(JSON.stringify(data))
-	return true
+	file.close()
+	if FileAccess.file_exists(target):
+		DirAccess.copy_absolute(target, target + ".bak")
+	return DirAccess.rename_absolute(temp, target) == OK
 
 
 ## The saved data, or {} if there is none or it can't be read.
 static func read(n := -1) -> Dictionary:
 	if not exists(n):
 		return {}
-	var text := FileAccess.get_file_as_string(path if n < 0 else path_for(n))
-	var parsed: Variant = JSON.parse_string(text)
-	if parsed is Dictionary and int(parsed.get("version", 0)) == VERSION:
-		return parsed
+	var target := path if n < 0 else path_for(n)
+	for file_path: String in [target, target + ".bak"]:
+		if not FileAccess.file_exists(file_path):
+			continue
+		var json := JSON.new()
+		if json.parse(FileAccess.get_file_as_string(file_path)) != OK:
+			continue
+		var parsed: Variant = json.data
+		if parsed is Dictionary and int(parsed.get("version", 0)) == VERSION:
+			return parsed
 	return {}
 
 

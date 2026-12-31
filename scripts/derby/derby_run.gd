@@ -73,7 +73,8 @@ func _ready() -> void:
 	course_seed = randi_range(1, 99999)
 	var dice := RandomNumberGenerator.new()
 	dice.seed = course_seed
-	wet = dice.randf() < 0.3
+	# Rain is likelier in misty Baguyo and on the Dabao coast.
+	wet = dice.randf() < {"baguio": 0.5, "davao": 0.4}.get(Maps.current, 0.3)
 	sim = DerbySim.new({"wet": wet}, course_seed)
 	sky = DayNight.new()
 	sky.lamps = []
@@ -196,16 +197,18 @@ func sign_contract(n: int) -> void:
 	shop = Workshop.from_dict(data.get("shop", {}), chassis)
 	var stats := StatCalculator.calculate(shop.grid, Catalog.SYNERGIES)
 	# The hill is dressed for the save's map: rebuild it if that differs.
-	if shop.map_id != Maps.current:
-		Maps.use(shop.map_id)
+	var rebuild := shop.map_id != Maps.current
+	Maps.use(shop.map_id)
+	sim = DerbySim.new({"mass": stats.total_mass, "height": stats.height, "covered": shop.covered, "wheel_level": shop.wheel_level,
+		"tires": shop.tires, "condition": shop.condition, "brake": shop.brake, "bent_axle": shop.bent_axle, "wet": wet}, course_seed)
+	rivals = DerbySim.rival_times(course_seed, PackedStringArray(), wet)
+	# The hill's shape and dressing belong to the save's map: rebuild it.
+	if rebuild:
 		var old := get_node_or_null("Course")
 		if old:
 			old.name = "OldCourse"
 			old.queue_free()
 		_build_course()
-	sim = DerbySim.new({"mass": stats.total_mass, "height": stats.height, "covered": shop.covered, "wheel_level": shop.wheel_level,
-		"tires": shop.tires, "condition": shop.condition, "brake": shop.brake, "bent_axle": shop.bent_axle, "wet": wet}, course_seed)
-	rivals = DerbySim.rival_times(course_seed, PackedStringArray(), wet)
 	if contract:
 		contract.queue_free()
 		contract = null

@@ -718,6 +718,38 @@ func _new_feature_tests(chassis: ChassisDef) -> void:
 	Maps.use("baguio")
 	_check(Town.parade_layout(0).name == "Session Road Grand Float Parade", "Baguio's parade runs down Session Road")
 	Maps.use("karosa")
+	var shapes := {}
+	var lengths := []
+	for id: String in Maps.ORDER:
+		Maps.use(id)
+		shapes[str(Maps.ring())] = true
+		lengths.append(DerbySim.course_points(5).size())
+	Maps.use("baguio")
+	var big := Town.OUTER
+	Maps.use("karosa")
+	_check(shapes.size() == 4 and big > 300.0 and Town.OUTER == 215.0, "each map has its own road shape; the festival maps are bigger (%.0f m)" % big)
+	_check(lengths[1] != lengths[2] and lengths[2] != lengths[3], "each map's derby hill has its own shape (%s)" % str(lengths))
+	Maps.use("davao")
+	var ring_race := false
+	for n in 30:
+		var gp_try := RaceSim.new(n + 1, 3)
+		if gp_try.circuit >= RaceSim.CIRCUITS.size():
+			ring_race = gp_try.laps <= 2 and gp_try.circuit_name().contains("Provincial")
+			break
+	Maps.use("karosa")
+	_check(ring_race, "the Grand Prix can race the festival map's provincial road")
+	# Saves keep a backup and survive a broken file.
+	var old_path := SaveGame.path
+	SaveGame.path = "user://test_backup.json"
+	SaveGame.write({"shop": {"money": 1}})
+	SaveGame.write({"shop": {"money": 2}})
+	var broken := FileAccess.open("user://test_backup.json", FileAccess.WRITE)
+	broken.store_string("{broken")
+	broken.close()
+	_check(int(SaveGame.read().shop.money) == 1, "a broken save falls back to the backup")
+	DirAccess.remove_absolute("user://test_backup.json")
+	DirAccess.remove_absolute("user://test_backup.json.bak")
+	SaveGame.path = old_path
 
 	# Graphics: Low is the original; higher levels round things off.
 	Settings.graphics = 0
