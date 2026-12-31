@@ -19,6 +19,8 @@ static var pending_codes := {}
 static var derby_best := 0.0
 ## The HUD info panels are folded to one line each.
 static var hud_compact := false
+## Graphics quality: 0 Low (original), 1 Medium, 2 High.
+static var graphics := 0
 static var _loaded := false
 
 
@@ -39,6 +41,7 @@ static func load_once() -> void:
 	pending_codes = pending if pending is Dictionary else {}
 	derby_best = maxf(float(cfg.get_value("derby", "best", 0.0)), 0.0)
 	hud_compact = bool(cfg.get_value("video", "hud_compact", false))
+	graphics = clampi(int(cfg.get_value("video", "graphics", 0)), 0, 2)
 	for row: Array in Keys.ACTIONS:
 		Keys.bindings[row[0]] = int(cfg.get_value("keys", row[0], row[2]))
 
@@ -53,6 +56,7 @@ static func save() -> void:
 	cfg.set_value("game", "pending_codes", pending_codes)
 	cfg.set_value("derby", "best", derby_best)
 	cfg.set_value("video", "hud_compact", hud_compact)
+	cfg.set_value("video", "graphics", graphics)
 	for action: String in Keys.bindings:
 		cfg.set_value("keys", action, Keys.bindings[action])
 	cfg.save(PATH)

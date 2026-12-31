@@ -9,14 +9,14 @@
 ## Start here
 Continue my game **Karosa** (`Patrickuunn/Karosa`, branch `main`). Read this, the other files in `.kiro/steering/` and the code before changing anything. Where this file and the code disagree, the code is right. Don't rebuild what exists. Ask me what to work on if I haven't said.
 
-PR #15 (`feature/traffic-derby-brakes`: traffic, derby rework, brakes, glass, naming, canals, chassis width) is open. If it's merged, branch from `main`; if not, ask the owner first.
+PR #16 (`feature/maps-multiplayer-graphics`: maps, multiplayer, graphics, Grand Prix, clothes, derby upgrades) is open. If it's merged, branch from `main`; if not, ask the owner first.
 
 **The owner has limited tokens.** Be brief, avoid re-reading whole files, and don't start work that wasn't asked for.
 
 Keep this file up to date at the end of every batch: what was added, the open PR, and what to playtest.
 
 ## The game
-A Philippine fiesta float-parade and barangay life game. Godot 4.8 stable, GDScript only, about 17,000 lines. All art and sound are made in code. Zero budget. No AI models inside the game.
+A Philippine fiesta float-parade and barangay life game. Godot 4.8 stable, GDScript only, about 20,500 lines. All art and sound are made in code. Zero budget. No AI models inside the game.
 
 Design rules: parts snap into fixed sockets with hard caps; no freeform cutting or physics attachment; no per-prop ragdolls; breakaway props don't change collision.
 
@@ -45,6 +45,15 @@ Design rules: parts snap into fixed sockets with hard caps; no freeform cutting 
 - **Traffic:** 6 AI karosas on the barangay grid (`traffic.gd`), right-hand lane, U-turn at street ends, one at a time through crossings (first come; together, the one on the right goes first), stop for you, your cart, people and each other, honk if you block them. Off at night and on parade day.
 - **Canals:** 9 open stretches of roadside canal (missing grates) on the barangay streets; a wheel in one jolts the cart to a stop, damages it, may pop a tire or knock a part off. On foot you splash and slow down.
 - **Rival names:** made-up barangay names each fiesta and derby (`rival_names.gd`).
+- **Maps (PR #16):** chosen on the new-game screen, saved as `map_id`: Barangay Karosa, Baguio (Panagbenga), Bacolod (MassKara), Davao (Kadayawan). Same street grid and positions on all (every shop and job works); real street names, parade start/finish signs, landmarks (Burnham lake, Baguio Cathedral; Public Plaza bandstand, San Sebastian; People's Park durian dome, San Pedro Cathedral; Mt. Apo, Kanlaon), trees (pines), fields, fog, festival decorations along the route. `maps.gd`, landmarks at the end of `town.gd`.
+- **Graphics (PR #16):** Settings > Graphics quality, Low (original) / Medium / High: MSAA, shadow distance and splits, ACES tonemap, saturation, contrast, bloom, rounder meshes (`Graphics.sides`), anisotropic textures, wet roads, more rain, post-process shader (`shaders/post_fx.gdshader`, CanvasLayer -1). Compatibility renderer kept.
+- **Multiplayer beta (PR #16):** `scripts/net/net.gd`, ENet LAN, port 24680, 4 players, host's save is the world. Shared karosa build (`Net.cart_dict`/`apply_cart`), one driver, 4 seats, separate money with gifts, bedtime vote, clock and pickups synced, outfits, races. Guests don't save. Lobby in the main menu.
+- **Karosa Grand Prix (PR #16):** `scripts/race/`: lap races on 3 street circuits of any map, AI rivals and network racers, hazards, random weather, prizes into the save, the winner's celebration (also in the derby).
+- **Clothes (PR #16):** Ukay-ukay in the plaza block, 8 random pieces a day (`wardrobe.gd`), worn by your rider and avatar; people remodelled (rounded head, eyes, hair, hands, outfits).
+- **Derby upgrades (PR #16):** intro wheels spin, cutscene music, rain and time of day, course dressed per map, potholes and broken road, random parts rattling loose above 45 km/h, every tire can burst, front/rear axle, suspension bounce, trophy and fireworks.
+- **Traffic upgrades (PR #16):** own horns (torotot too), back up and U-turn out of jams, leave the road beyond 95 m and come back 45-80 m away out of the camera's view.
+- **Animals (PR #16):** chickens and dogs are solid: they keep out of each other, people, walls, items and carts.
+- **Music (PR #16):** cue tracks "transition" (day cards) and "cutscene" (derby and race intros), "race" loop.
 - **Fixes in PR #12 (merged):** getting off or pressing Unstuck on the provincial road no longer sends you home (an old bound only allowed the barangay); Unstuck brings the cart if it's far or stuck; the map edge is clamped; falling through sends you to your last safe spot; music pauses in menus and fades.
 - Every item and where to get it: `docs/ITEMS.md`. Controls: `README.md`.
 
@@ -73,7 +82,7 @@ godot --headless --script res://tests/parade_tests.gd
 godot --headless --script res://tests/layout_tests.gd
 godot --headless --fixed-fps 60 --script res://tests/world_tests.gd
 ```
-All four passed with 0 debugger warnings at PR #15 (run_tests 265 checks, parade 24, layout 49, world 196). `world_tests.gd` turns traffic off (`Traffic.enabled = false`); `run_tests.gd` tests it.
+All five passed with 0 debugger warnings at PR #16 (run_tests 286, parade 24, layout 59, net 14, world 210). Also run `godot --headless --script res://tests/net_tests.gd` (a real ENet host and guest in one process). `world_tests.gd` turns traffic off (`Traffic.enabled = false`); `run_tests.gd` tests it.
 
 ## Sandbox notes
 - Godot isn't preinstalled. Download `Godot_v4.8-stable_linux.x86_64.zip` from the `godotengine/godot` release `4.8-stable` with `gh api` (header `Accept: application/octet-stream`) into `/projects/sandbox/.tools/`. Set `HOME=/projects/sandbox/.tools/home`.
@@ -87,12 +96,14 @@ All four passed with 0 debugger warnings at PR #15 (run_tests 265 checks, parade
 - Suspension system (requested for later).
 - Traffic on the provincial road, and jeepneys, tricycles and motorcycles (only karosas drive the barangay grid now).
 - Narrow alleyways in Barangay Karosa.
-- Multiplayer (decisions below), accounts, the other parade modes.
+- Multiplayer still missing: accounts and sign-in, internet room codes (needs a relay such as noray or Epic Online Services), co-op parade, reconnecting, per-player shop stock across days, guests' own saves.
 - Tipping, misaligned wheels. Bent axles exist (derby only causes them).
 - itch.io web export (never tested).
 - Real art, voice and music recordings.
 
 ## To playtest
+From PR #16: each festival map (does it feel like the city?), the graphics levels and their frame rate, the ukay-ukay and outfits, the new faces, multiplayer on two PCs (host, join, seats, giving money, bedtime), the Grand Prix (too long? AI too easy?), derby breakage now that parts rattle loose at speed, the win celebration, traffic U-turns and despawning, solid chickens, the new music cues.
+
 From PR #15: traffic (do they stop for you, take turns at crossings, get stuck?), the canals (too harsh? easy to see?), brakes in free roam (knees feel too weak?) and the derby, the headlight and taillights at night, the windshield, longer and wider chassis in the parade and derby, the registry and names on the cart, the derby entry form, intro, crew push, ramps and drops (too easy to wreck?), a wreck and rebuilding from the carport, random rival names.
 
 From PR #13: the karosa permit wording; the flashlight in your hand (T) and on the steering column; Tab folding the panels and the square minimap; the storage shelf; the torotot and battery horns; tanod fines and street theft; parade routes, night parades, rain with umbrellas, floods with a stalled see-through float; tougher rivals after a win.
@@ -101,10 +112,9 @@ From PR #12: out of bounds on the provincial road (G and Unstuck), the tutorial 
 
 ## Next up (agreed order, not started)
 1. Balance the money (the owner had PHP 1747 on day 2 of 3). PR #15 only added sinks (brakes PHP 90-950, glass, chassis PHP 80-300 a step, axle PHP 120); income is unchanged.
-2. Graphics settings.
-3. Fiesta career and festival maps.
-4. Character redesign (derby rework and naming are done in PR #15).
-5. Multiplayer last, because every later feature must also work online.
+2. Fiesta career (festival maps exist now).
+3. Multiplayer next steps: accounts, room codes, co-op parade.
+(Graphics settings, maps, clothes and a first multiplayer were built in PR #16.)
 
 ## Latest requests (not built)
 - **Festival maps:** research the float parades, build replicas of places and routes, choose the map before playing (singleplayer and multiplayer), with every shop and mechanic present.
@@ -115,6 +125,8 @@ From PR #12: out of bounds on the provincial road (G and Unstuck), the tutorial 
 - **"Exact" replicas:** aim for recognisable, not exact: real street names, route shape and two or three landmarks per town, in the game's style. Street layouts from OpenStreetMap need attribution (ODbL). Avoid sponsor logos and official festival mascots.
 - **Characters (suggestion):** a "carved wooden santo / vinyl toy" look: rounded blocks, bigger head, stubby limbs, painted faces that blink and change expression, squash-and-stretch animation. Make one test character for approval first. This relaxes `art-style.md` for characters only.
 - **Falling props:** built as a scripted tumble (no physics joints, no collision change), keeping the "no per-prop ragdolls" rule. The derby now changes the chosen save, but only when you finish or wreck.
+- **Sign-in (assistant's view):** use an existing service, never our own password store: Steam (if it goes on Steam), Epic Online Services (free, has login and relays), or a hosted backend such as Supabase or Firebase Auth with Google sign-in. The game only needs a player id and name; keep the LAN mode working without an account.
+- **Festival maps:** kept on the same grid so every mechanic works everywhere; "replica" means real names, landmarks and start/end points, not exact geography. Verify routes before claiming accuracy.
 - **Multiplayer (owner decided, PR #15 prompt):** up to 4 players; separate money, and any player can give another some of theirs; one shared karosa; the other 3 can sit in back seats, plus one passenger seat beside them when that happens; the day ends when everyone is in bed. Not started.
 
 ## Float parade research (web, not exhaustive: there is no complete list)
@@ -138,6 +150,7 @@ Sources: https://pia.gov.ph/news/mindanao/dr/thousands-witness-kadayawans-indak-
 3. Foldable panels and square map, storage shelf, tanod fines, horns, parade twists and tougher rivals, random street theft. PR #13.
 4. Asked (no changes) about graphics, ideas and multiplayer. The full answer is below.
 5. Asked (no changes) for this compilation, parade maps, derby rework, naming, characters.
+7. Built in PR #16: multiplayer draft, derby win animation and physics (all-wheel bursts, rattling loose), festival maps with every shop, graphics settings with shaders and wet weather, derby intro wheels and music, derby potholes and broken road, clothes store and people remodel, solid chickens and dogs, traffic horns, U-turns and despawning, transition and cutscene music, the Karosa Grand Prix lap mode, bug check. The prompt isn't copied here.
 6. Big batch, built in PR #15: AI karosas on the roads with right of way; naming your karosa and team; houses along the derby hill; Red Bull style obstacles, ramps and drops with bent axles, burst tires and wrecks that break the karosa apart into a breakdown menu; a contract to sign and a rivals' intro with the crew pushing; accurate downhill physics with knees as the only stock brake and buyable brakes up to car brakes; wreck parts waiting at home to rebuild, glass shattered; windshield, headlight and taillights; roadside canals; random rival barangay names; a longer or wider chassis; multiplayer decisions (above). The prompt itself isn't copied here to keep this file short.
 
 ## Ideas
@@ -145,6 +158,7 @@ Sources: https://pia.gov.ph/news/mindanao/dr/thousands-witness-kadayawans-indak-
 - Offered, not chosen yet: reputation and tips.
 
 ## Past batches (newest first)
+- PR #16: maps (Baguio, Bacolod, Davao + original), graphics levels, multiplayer beta, Karosa Grand Prix, ukay-ukay and outfits, derby upgrades, traffic and animal fixes, new music cues.
 - PR #15: traffic, derby rework (contract, intro, crew, random courses, ramps, drops, landings, wrecks saved to the karosa's save), brakes, glass parts and headlight, chassis length and width, karosa and team names, canals, random rival names.
 - PR #13: trisikad renamed to karosa permit; a visible flashlight; foldable HUD panels and a square minimap; storage shelf; torotot and karosa battery; tanod fines and random street theft; parade route, time and weather twists, stalled see-through floats, tougher rivals after wins.
 - PR #12: out-of-bounds teleport fix, Unstuck brings the cart, music pauses, parade keeps damage and matches free-roam first person, permit fee, codes, save slots, Soapbox Derby, gears, deliveries, requests board, flood rescue, repair stall, night market, savings goals, tutorial, flower boxes.

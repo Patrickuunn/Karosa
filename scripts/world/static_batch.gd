@@ -113,6 +113,7 @@ func block(pos: Vector3, size: Vector3, mat: Material, color := Color.WHITE, col
 
 ## Cylinder or cone along local Y, centred on xform.origin.
 func cylinder(xform: Transform3D, bottom: float, top: float, height: float, mat: Material, color := Color.WHITE, sides := 8) -> void:
+	sides = Graphics.sides(sides)
 	var s := _surface(mat, xform.origin)
 	var y0 := Vector3(0, -height / 2.0, 0)
 	var y1 := Vector3(0, height / 2.0, 0)
@@ -140,6 +141,8 @@ func post(pos: Vector3, radius: float, height: float, mat: Material, color := Co
 
 ## Low-poly sphere (also squashed for canopies and shells).
 func sphere(centre: Vector3, radius: Vector3, mat: Material, color := Color.WHITE, rings := 4, sides := 8) -> void:
+	rings = Graphics.sides(rings)
+	sides = Graphics.sides(sides)
 	var s := _surface(mat, centre)
 	for r in rings:
 		var p0 := PI * r / rings - PI / 2.0

@@ -5,7 +5,17 @@ Karosa is a multiplayer indie game prototype inspired by Philippine festival flo
 
 Open the folder in Godot 4.8 and press the Run button. Click inside the game window so it captures the mouse.
 
-From the main menu choose **Singleplayer**. It lists your saved games (**Continue**) and starts new ones: pick how many days you get before the parade (2 to 7; short deadlines spawn more scrap and rarer finds each day) and whether to play the first-day tutorial. You always wake up in your bed. Multiplayer is locked for now.
+From the main menu choose **Singleplayer**. It lists your saved games (**Continue**) and starts new ones: pick how many days you get before the parade (2 to 7; short deadlines spawn more scrap and rarer finds each day) whether to play the first-day tutorial, and the **map**. You always wake up in your bed.
+
+**Maps:** Barangay Karosa (the original), **Baguio City** (Panagbenga: pines, mist, Session Road to Burnham Park), **Bacolod City** (MassKara: masks, Lacson Street, the Public Plaza bandstand, San Sebastian Cathedral) and **Davao City** (Kadayawan: San Pedro Street, Rizal Park and People's Park, San Pedro Cathedral, Mt. Apo). Every map has every shop, job and mechanic in the same place, so you can play a whole game on any of them. They are recognisable replicas with real street names and the parade's start and end points, fitted to the game's street grid and shortened.
+
+**Graphics:** Settings > Graphics quality. **Low** is the original look. **Medium** and **High** add sharper and longer shadows, smoother edges, richer colours and contrast, bloom, rounder models, sharper textures at a distance, wet shiny roads and more rain in storms, and a post-process pass (sharpening, colour grading, a soft vignette and, on High, a little film grain).
+
+**Multiplayer (beta, LAN):** Main menu > Multiplayer. One player types a name and presses **Host**, picks which save to play and presses **Start game**; the others type the host's IP address and press **Join**. Up to 4 players. Same Wi-Fi works; over the internet use Tailscale or ZeroTier (port 24680, UDP). Everyone keeps their own money (Pause > **Players and money** to give some), there is one karosa (one driver; press G at the karosa while someone drives to take a seat: one beside the driver and three at the back), and the day ends when everyone is in bed. The host's game is the shared world; guests' progress isn't saved on their computers.
+
+**Karosa Grand Prix:** lap races (1, 3 or 5 laps) through the streets of any map against rival barangays, and your friends in multiplayer. Potholes, manholes, drainage grates, steel plates (slippery in the rain) and broken road; the weather (clear, rain, storm or night) is a surprise. W pedal, S brake, A/D steer, C camera, Esc leaves. Prizes (PHP 250, 150, 90, 50) go into the save whose karosa raced.
+
+**Clothes:** the Ukay-Ukay ni Aling Mercy on the main street beside the plaza has a new rack every morning: shirts, a barong, jerseys, hoodies, shorts, jeans, caps, a salakot, tsinelas, rubber shoes and rain boots. What you buy goes on straight away; talk to Aling Mercy to change into anything you own. Your rider and your multiplayer character wear it.
 
 **Saves:** your first game is the **default save** (`save.json` in Godot's user folder). It can't be deleted (Restart from Day 1 still works), and the Soapbox Derby uses its karosa. Later new games go in extra slots (`save_1.json` ...), up to 8 saves in all, and each extra save has a **Delete** button. The game saves by itself every minute, every morning, after the parade, and when you go to the main menu or quit. Pause > **Save game** saves right away.
 
@@ -13,7 +23,7 @@ From the main menu choose **Singleplayer**. It lists your saved games (**Continu
 
 **Codes:** Main menu > **Codes**. Type a code and pick the save that gets it (each code works once per save). `KarosaSaDavao` gives PHP 500. Codes are listed in `scripts/core/codes.gd`.
 
-**Soapbox Derby:** unlocks once your default save has a parade-ready karosa (wheels on, at least 3 parts). Race it down a hill road against three barangays: heavier carts roll faster, tall ones catch the wind, soft tires drag, and bends taken too fast put you in the hay bales (+2 s). W pushes off, S brakes, A/D steer, C changes camera. Only your best time is kept; the race never changes your save.
+**Soapbox Derby:** unlocks once one of your saves has a parade-ready karosa (wheels on, at least 3 parts). Sign the entry form (pick the save), watch the rivals' runs, and your crew pushes you off. Every race is a new course, dressed for the save's map (Kennon Road in Baguio, Capitol Hill in Bacolod, Shrine Hills in Davao), sometimes in the rain: obstacles, ramps, a drop, potholes and broken road. Flat out, parts can rattle loose; hard landings can burst any tire or bend an axle, and a bad landing on a bent axle breaks the karosa apart. Damage, loose parts and wrecks go home with that save (parts wait by the carport). Win and you get a trophy, fireworks and confetti.
 
 Explore Barangay Karosa in first person, and the winding provincial road around it. Collect scrap, saw and paint it at your workshop, and drill it onto your cart wherever you like. Pick up plastic bottles, glass bottles, tin and aluminum cans, scrap metal and karton in your sako, and sell them by the kilo to Mang Berto at the junk shop, then spend your pesos on better parts there, at Fiesta Supply (LED lights, speakers, solar panels, a float body shell) and at the Dangwa Flower Shop. Potholes, curbs, crashes and rough roads wear down your cart; repair it at the saw bench (it costs a little). Be home by 10 PM: if you pass out on the street you lose what you carry, and a tanod may take you to the outpost. Some nights there is a brownout, so keep batteries for your flashlight.
 
@@ -99,6 +109,11 @@ Fonts in `assets/fonts`: Luckiest Guy and Permanent Marker (Apache License 2.0),
 - `scripts/world/world.gd`: first-person free roam, shops, cart driving.
 - `scripts/core/keys.gd`, `scripts/core/settings.gd`: rebindable keys and saved settings.
 - `scripts/parade/`: parade rules (`parade_sim.gd`), scene, crowd and rival barangay names (`rival_names.gd`).
-- `scripts/world/traffic.gd`: other karosas on the streets, with right of way at crossings.
+- `scripts/world/traffic.gd`: other karosas on the streets, with right of way at crossings, U-turns out of jams and recycling far away.
+- `scripts/world/maps.gd`: the four maps (streets, landmarks, festival); landmarks are built in `town.gd`.
+- `scripts/world/wardrobe.gd`: clothes, the ukay-ukay stock and how people are dressed.
+- `scripts/core/graphics.gd`, `shaders/post_fx.gdshader`: graphics quality levels.
+- `scripts/net/net.gd`: multiplayer (ENet, LAN).
+- `scripts/race/`: the Karosa Grand Prix (`race_sim.gd`, `race_run.gd`) and the winner's celebration.
 - `scripts/derby/`: Soapbox Derby rules (`derby_sim.gd`: courses, ramps, landings) and scene (`derby_run.gd`: entry form, intro, wreck).
 - `data/`: chassis, scraps and synergies as `.tres` files you can edit in the Godot inspector.

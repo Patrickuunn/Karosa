@@ -11,6 +11,7 @@ signal save_pressed
 signal quit_game
 ## Esc, which must work even while the game is paused.
 signal escape_pressed
+signal players_pressed
 
 var prompt := Label.new()
 var message := Label.new()
@@ -301,6 +302,9 @@ func _build_pause(root: Control) -> void:
 				pause.visible = false
 				settings.visible = true],
 			["Save game", func() -> void: save_pressed.emit()],
+			["Players and money", func() -> void:
+				resumed.emit()
+				players_pressed.emit()],
 			["Unstuck (brings your cart)", func() -> void: unstuck_pressed.emit()],
 			["Restart from Day 1", func() -> void:
 				pause.visible = false
@@ -311,6 +315,8 @@ func _build_pause(root: Control) -> void:
 		button.name = entry[0].get_slice(" ", 0)
 		button.pressed.connect(entry[1])
 		box.add_child(button)
+		if entry[0] == "Players and money":
+			button.visible = Net.on()
 	for panel: Control in [controls, settings]:
 		panel.visible = false
 		panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -490,6 +496,8 @@ func fade_through(action: Callable, card := "", hold := 1.6) -> void:
 	var tween := create_tween()
 	var reason := "fade%d" % tween.get_instance_id()
 	Sfx.hold_music(reason, true)
+	if card != "":
+		Sfx.cue("transition", -2.0)
 	tween.tween_property(fade, "modulate:a", 1.0, 0.6)
 	tween.tween_callback(action)
 	if card != "":
@@ -500,7 +508,10 @@ func fade_through(action: Callable, card := "", hold := 1.6) -> void:
 		tween.tween_interval(hold)
 		tween.tween_property(title, "modulate:a", 0.0, 0.4)
 	tween.tween_property(fade, "modulate:a", 0.0, 0.7)
-	tween.tween_callback(Sfx.hold_music.bind(reason, false))
+	tween.tween_callback(func() -> void:
+		if card != "":
+			Sfx.stop_cue(1.0)
+		Sfx.hold_music(reason, false))
 
 
 func show_pause(on: bool) -> void:
@@ -609,6 +620,6 @@ class TownMap extends Control:
 		if small:
 			draw_string(font, Vector2(6, size.y - 8), "N ^   %s: big map" % Keys.hint("map"), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 		else:
-			draw_string(Fonts.display(), Vector2(14, 32), "Barangay Karosa", HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.86, 0.3))
+			draw_string(Fonts.display(), Vector2(14, 32), Maps.info().name, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color(1, 0.86, 0.3))
 			draw_string(font, Vector2(14, 54), "You are at (%d, %d)    Home is at (%d, %d)" % [player_pos.x, player_pos.z, Town.HOUSE.x, Town.HOUSE.z], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
 			draw_string(font, Vector2(14, size.y - 14), "You (blue)  Cart (orange)  Scrap (yellow)    %s arrow home    %s close" % [Keys.hint("guide"), Keys.hint("map")], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)

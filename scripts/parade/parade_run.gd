@@ -70,6 +70,7 @@ func _ready() -> void:
 	Settings.load_once()
 	Sfx.setup(self)
 	shop = RunState.ensure()
+	Maps.use(shop.map_id)
 	var grid := shop.grid
 	_stats = StatCalculator.calculate(grid, Catalog.SYNERGIES)
 	twist = pick_twist(shop.seasons, shop.parade_day)
@@ -160,7 +161,7 @@ func _build_float(grid: SlotGrid) -> void:
 		_crew.append(crew)
 	var length_scale := MeshKit.chassis_scale(shop.size_code()).y
 	var banner := MeshKit.box(model.get_node("Deck/Body"), Vector3(1.7, 0.35, 0.05), Mats.obj("fabric", Color(0.98, 0.96, 0.9)), Vector3(0, 0.45, (-2.5 if shop.covered else -2.05) * length_scale))
-	MeshKit.text(banner, shop.karosa_name.to_upper() if shop.karosa_name != "" else "BRGY. KAROSA", Vector3(0, 0, -0.03), 0.003, Color(0.75, 0.1, 0.15), Vector3(0, PI, 0))
+	MeshKit.text(banner, shop.karosa_name.to_upper() if shop.karosa_name != "" else Maps.info().short, Vector3(0, 0, -0.03), 0.003, Color(0.75, 0.1, 0.15), Vector3(0, PI, 0))
 
 
 func _build_convoy() -> void:
@@ -587,7 +588,7 @@ func _intro() -> void:
 	camera.global_position = p
 	var look := sim.route.point(sim.finish_s).lerp(rig.global_position + Vector3(0, 1.5, 0), smoothstep(0.0, 1.0, t))
 	camera.look_at(look)
-	_big.text = "Fiesta ng Barangay Karosa" if t < 0.3 else "Parada ng mga Karosa!" if t < 0.6 else "%s\n%s, %s" % [twist.route_name, twist.time_name,
+	_big.text = Maps.info().festival if t < 0.3 else "Parada ng mga Karosa!" if t < 0.6 else "%s\n%s, %s" % [twist.route_name, twist.time_name,
 		{"clear": "clear skies", "rain": "rain", "flood": "flooded streets!"}[twist.weather]]
 	_big.add_theme_font_size_override("font_size", 52)
 	_cam_pos = camera.global_position
@@ -722,7 +723,7 @@ func _show_results() -> void:
 	var board: Array = []
 	for rival in rivals:
 		board.append([rival[0], rng.randi_range(420, 980) + shop.seasons * 60 + rival_level * 220])
-	board.append([("%s - %s (you)" % [shop.team_name.to_upper(), shop.karosa_name]) if shop.karosa_name != "" else "BRGY. KAROSA (you)", total])
+	board.append([("%s - %s (you)" % [shop.team_name.to_upper(), shop.karosa_name]) if shop.karosa_name != "" else "%s (you)" % Maps.info().short, total])
 	board.sort_custom(func(a: Array, c: Array) -> bool: return a[1] > c[1])
 	_place = 1 + board.find(board.filter(func(row: Array) -> bool: return row[0].ends_with("(you)"))[0])
 	_prize = Workshop.prize(_place, design_total) if not sim.wiped_out else 50

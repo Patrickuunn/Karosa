@@ -631,7 +631,138 @@ func _new_feature_tests(chassis: ChassisDef) -> void:
 	var b_dir: Vector3 = (traffic.nodes[4].pos - traffic.nodes[3].pos).normalized()
 	var b_on_right := a_dir.cross(b_dir).y > 0.5
 	_check(traffic._may_go(1) == b_on_right and traffic._may_go(0) != b_on_right, "arriving together, the karosa on the right has the right of way")
+	# A jam: a karosa stuck behind another for long enough backs up and turns round.
+	var jam := Traffic.new()
+	jam.setup()
+	for car: Dictionary in jam.cars:
+		car.state = "lane"
+	var stuck: Dictionary = jam.cars[0]
+	var blocker: Dictionary = jam.cars[1]
+	stuck.from = 0
+	stuck.to = 1
+	stuck.t = 0.3
+	blocker.from = 0
+	blocker.to = 1
+	blocker.t = 0.36
+	blocker.speed = 0.0
+	for k in range(2, jam.cars.size()):
+		jam.cars[k].from = 8
+		jam.cars[k].to = 7
+		jam.cars[k].t = 0.1 + k * 0.15
+	var turned := false
+	for k in 60 * 15:
+		blocker.speed = 0.0
+		blocker.t = 0.36
+		jam._place(blocker, jam._lane_pos(blocker), Vector3(0, 0, 1))
+		jam._drive(0, 1.0 / 60.0)
+		jam._clock += 1.0 / 60.0
+		if stuck.to == 0:
+			turned = true
+			break
+	_check(turned, "stuck in a jam, a karosa backs up and turns round (now heading the other way)")
+	_check(Traffic.HORNS.has("torotot") and jam.cars.any(func(c: Dictionary) -> bool: return c.horn == "torotot") or jam.cars.size() < 3, "karosas have their own horns, torotots too")
+	jam.free()
 	traffic.free()
+
+	# Karosa Grand Prix: laps, places, hazards and weather.
+	var gp := RaceSim.new(42, 2)
+	gp.add_racer({"name": "YOU", "ai": true, "wheel_level": 2, "gear_top": 1.25, "brake": 3, "skill": 1.0})
+	gp.add_racer({"name": "SLOW", "ai": true, "wheel_level": 0, "skill": 0.6})
+	gp.add_racer({"name": "MID", "ai": true, "wheel_level": 1, "skill": 0.8})
+	gp.started = true
+	var ticks := 0
+	while not gp.all_done() and ticks < 60 * 600:
+		gp.step(1.0 / 60.0)
+		ticks += 1
+	var kinds_gp := {}
+	for h: Dictionary in gp.hazards:
+		kinds_gp[h.kind] = true
+	_check(gp.all_done() and gp.racers.all(func(r: Dictionary) -> bool: return r.time > 30.0), "everyone finishes 2 laps of %s (%.0f s for the winner, %s)" % [gp.circuit_name(), gp.racers[gp.order()[0]].time, gp.weather_name()])
+	_check(gp.order()[0] == 0, "the motorcycle-wheeled karosa with fast gears wins")
+	_check(kinds_gp.has("pothole") and kinds_gp.size() >= 4, "the street has potholes, manholes, grates, plates or broken road (%s)" % ", ".join(kinds_gp.keys()))
+	var weathers := {}
+	for n in 12:
+		weathers[RaceSim.new(n + 1, 1).weather] = true
+	_check(weathers.size() >= 3, "race weather is random (%d kinds over 12 races)" % weathers.size())
+	var wet_race := RaceSim.new(1, 1)
+	wet_race.weather = 2
+	var wet_i := wet_race.add_racer({"wheel_level": 1})
+	var dry_race := RaceSim.new(1, 1)
+	dry_race.weather = 0
+	var dry_i := dry_race.add_racer({"wheel_level": 1})
+	_check(wet_race.racers[wet_i].grip < dry_race.racers[dry_i].grip, "a storm makes the road slippery")
+
+	# Clothes: the ukay-ukay rack changes daily; you wear what you buy.
+	var dresser := Workshop.new(SlotGrid.new(chassis))
+	dresser.money = 1000
+	var rack_a := Wardrobe.stock(3)
+	var rack_b := Wardrobe.stock(4)
+	_check(rack_a.size() == Wardrobe.RACK and rack_a != rack_b and Catalog.stock("clothes", 3) == rack_a, "a new rack of clothes every morning")
+	var jersey := Wardrobe.find(&"jersey_purple")
+	_check(dresser.buy(jersey) and dresser.outfit.shirt == "jersey_purple" and dresser.backpack.is_empty() and dresser.money == 1000 - jersey.price, "clothes go on straight away, not in the backpack")
+	_check(dresser.buy_problem(jersey) != "" and dresser.wear("sando_yellow") and dresser.outfit.shirt == "sando_yellow" and dresser.wear("jersey_purple"), "change back and forth into things you own")
+	var dressed_copy := Workshop.from_dict(JSON.parse_string(JSON.stringify(dresser.to_dict())), chassis)
+	_check(dressed_copy.outfit.shirt == "jersey_purple" and "jersey_purple" in dressed_copy.wardrobe, "outfit and wardrobe are saved")
+	var rider := MeshKit.driver(dresser.outfit)
+	_check(rider.find_child("Skull", true, false) != null and rider.get_node("Torso/Head") != null, "your rider wears your clothes, with the new rounded head")
+	rider.free()
+	var neighbour := Person.create(RandomNumberGenerator.new(), Person.Mood.IDLE, false, Wardrobe.random_outfit(RandomNumberGenerator.new()))
+	_check(not neighbour.outfit_worn.is_empty() and neighbour.find_child("Skull", true, false) != null, "neighbours get outfits too")
+	neighbour.free()
+
+	# Maps: four to choose, each with its own streets and festival.
+	_check(Maps.ORDER.size() == 4 and Maps.ORDER.all(func(id: String) -> bool: return Maps.info(id).streets_x.size() == 3 and Maps.info(id).routes.size() == Town.ROUTES.size()), "four maps, each with streets and parade routes")
+	var map_save := Workshop.new(SlotGrid.new(chassis))
+	map_save.map_id = "bacolod"
+	_check(Workshop.from_dict(JSON.parse_string(JSON.stringify(map_save.to_dict())), chassis).map_id == "bacolod", "the save remembers its map")
+	Maps.use("baguio")
+	_check(Town.parade_layout(0).name == "Session Road Grand Float Parade", "Baguio's parade runs down Session Road")
+	Maps.use("karosa")
+
+	# Graphics: Low is the original; higher levels round things off.
+	Settings.graphics = 0
+	var low_sides := Graphics.sides(10)
+	Settings.graphics = 2
+	_check(low_sides == 10 and Graphics.sides(10) == 20 and Graphics.rain_scale() > 1.0, "High graphics: rounder parts and more rain")
+	Settings.graphics = 0
+
+	# Derby: going flat out shakes parts loose; every wheel can burst.
+	var flat_out := DerbySim.new({"mass": 220.0}, 9)
+	var shaken := 0
+	for trial in 30:
+		flat_out.s = 40.0
+		flat_out.speed = 17.0
+		flat_out.parts_lost = 0
+		flat_out._shake_cooldown = 0.0
+		flat_out.airborne = false
+		flat_out.y = flat_out.ground_at(40.0)
+		flat_out.vy = -flat_out.slope_at(40.0) * 17.0
+		for k in 60:
+			flat_out.speed = 17.0
+			flat_out._roll(1.0 / 60.0, 0.0, 0.0, 0.0)
+		shaken += flat_out.parts_lost
+	_check(shaken >= 3, "flat out at 61 km/h, parts rattle loose now and then (%d in 30 s)" % shaken)
+	var bursts := {}
+	for seed_try in 40:
+		var hard := DerbySim.new({}, seed_try + 100)
+		hard.speed = 15.0
+		hard._land(8.8)
+		for i in 4:
+			if hard.burst[i]:
+				bursts[i] = true
+	_check(bursts.size() == 4, "a hard landing can burst any of the four tires")
+	var bumpy := DerbySim.new({}, 21)
+	_check(bumpy.features.any(func(f: Dictionary) -> bool: return f.kind == "pothole") and bumpy.features.any(func(f: Dictionary) -> bool: return f.kind == "cracks"), "the derby hill has potholes and broken road")
+
+	# Multiplayer: the shared karosa travels as a dictionary.
+	var host_shop := Workshop.new(SlotGrid.new(chassis))
+	host_shop.grid.place(&"front", Catalog.find(&"paper_flower"), SlotGrid.State.PAINTED_LIT, Color.RED)
+	host_shop.wheel_level = 2
+	host_shop.money = 900
+	var guest_shop := Workshop.new(SlotGrid.new(chassis))
+	guest_shop.money = 50
+	Net.apply_cart(guest_shop, JSON.parse_string(JSON.stringify(Net.cart_dict(host_shop))))
+	_check(guest_shop.grid.placement(&"front").scrap == Catalog.find(&"paper_flower") and guest_shop.wheel_level == 2 and guest_shop.money == 50, "the shared karosa arrives; your own money stays yours")
 	# Parade with a flat tire: slower, pulls to one side, and it stays flat.
 	var layout := Town.parade_layout()
 	var grid := SlotGrid.new(chassis)

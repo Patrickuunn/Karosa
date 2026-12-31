@@ -175,6 +175,11 @@ var brake := 0
 var windshield := false
 var headlight := false
 var taillight := false
+## What you wear (Wardrobe outfit) and the clothes you own.
+var outfit: Dictionary = Wardrobe.STARTER.duplicate()
+var wardrobe: Array[String] = []
+## The map this game is played on (see Maps).
+var map_id := "karosa"
 ## Karosa Battery charge (%) for the headlight.
 var cart_charge := 100.0
 var bent_axle := false
@@ -444,6 +449,10 @@ func use_flashlight(delta: float) -> bool:
 
 ## Why the item cannot be bought, or "" if it can.
 func buy_problem(scrap: ScrapDef) -> String:
+	if "clothes" in scrap.tags:
+		if String(scrap.id) in wardrobe:
+			return "You already have that. Change clothes by talking to Aling Mercy."
+		return "Not enough money (PHP %d, you have PHP %d)." % [scrap.price, money] if money < scrap.price else ""
 	if scrap == Catalog.SHELL_UPGRADE and (covered or backpack.any(func(item: Dictionary) -> bool: return item.scrap == scrap)):
 		return "You already have a body shell."
 	if (scrap.id == horn or scrap.id == rims) and scrap.id != &"":
@@ -470,7 +479,12 @@ func buy(scrap: ScrapDef) -> bool:
 	if buy_problem(scrap) != "":
 		return false
 	money -= scrap.price
-	if scrap == Catalog.BATTERY:
+	if "clothes" in scrap.tags:
+		# Clothes go on straight away and stay in your wardrobe.
+		if not String(scrap.id) in wardrobe:
+			wardrobe.append(String(scrap.id))
+		wear(String(scrap.id))
+	elif scrap == Catalog.BATTERY:
 		batteries += 1
 	else:
 		# Shop goods come ready to use: flowers and electronics are finished.
@@ -882,6 +896,23 @@ func _broken_if_glass(placed: Dictionary) -> Dictionary:
 	return item
 
 
+## Puts on a piece of clothing you own (or the free "no hat").
+func wear(id: String) -> bool:
+	if not Wardrobe.ITEMS.has(id) or not (id in wardrobe or id in Wardrobe.STARTER.values() or Wardrobe.ITEMS[id].price == 0):
+		return false
+	outfit[Wardrobe.ITEMS[id].slot] = id
+	return true
+
+
+## Everything you can put on: what you bought, what you started with, no hat.
+func clothes_owned() -> Array[String]:
+	var out: Array[String] = []
+	for id: String in Wardrobe.ITEMS:
+		if id in wardrobe or id in Wardrobe.STARTER.values() or Wardrobe.ITEMS[id].price == 0:
+			out.append(id)
+	return out
+
+
 ## Registers the karosa's and team's names. They're permanent.
 func register_names(karosa: String, team: String) -> bool:
 	karosa = karosa.strip_edges().substr(0, 24)
@@ -995,7 +1026,7 @@ func cart_look() -> Dictionary:
 	return {"size": size_code(), "rims": rims, "tires": tires.duplicate(), "horn": horn != &"",
 		"steering": steering, "motor": motor, "sofa": licensed, "plate": plate, "float": float_chassis, "gear": gear,
 		"battery": cart_battery, "horn_id": horn, "brake": brake, "windshield": windshield, "headlight": headlight,
-		"taillight": taillight, "name": karosa_name}
+		"taillight": taillight, "name": karosa_name, "outfit": outfit}
 
 
 # --- Gears ---
@@ -1348,6 +1379,7 @@ func to_dict() -> Dictionary:
 		"width_level": width_level, "brake": brake, "windshield": windshield, "headlight": headlight, "taillight": taillight,
 		"cart_charge": cart_charge, "bent_axle": bent_axle, "karosa_name": karosa_name, "team_name": team_name,
 		"wreck": wreck.map(_item_to_dict),
+		"outfit": outfit, "wardrobe": Array(wardrobe), "map_id": map_id,
 		"backpack": backpack.map(_item_to_dict), "placed": placed,
 		"sack": sack.map(func(item: Dictionary) -> Dictionary: return {"id": String(item.scrap.id), "kg": item.kg, "condition": item.condition}),
 	}
@@ -1414,6 +1446,12 @@ static func from_dict(d: Dictionary, chassis: ChassisDef) -> Workshop:
 		shop.set(id, bool(d.get(id, false)))
 	shop.cart_charge = clampf(float(d.get("cart_charge", 100.0)), 0.0, 100.0)
 	shop.karosa_name = str(d.get("karosa_name", ""))
+	var worn: Variant = d.get("outfit", {})
+	if worn is Dictionary and not worn.is_empty():
+		shop.outfit = worn
+	for id in d.get("wardrobe", []):
+		shop.wardrobe.append(str(id))
+	shop.map_id = str(d.get("map_id", "karosa")) if Maps.ALL.has(str(d.get("map_id", "karosa"))) else "karosa"
 	shop.team_name = str(d.get("team_name", ""))
 	for entry: Dictionary in d.get("wreck", []):
 		var piece := _item_from_dict(entry)

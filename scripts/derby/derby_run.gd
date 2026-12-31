@@ -57,6 +57,13 @@ var _caption := Label.new()
 var _debris: Array[Dictionary] = []
 var _saved := false
 var _lost_names: PackedStringArray = []
+## Rain on the hill (less grip) and the time of day, drawn from the course.
+var wet := false
+var weather: Weather
+var _bounce := Vector2.ZERO
+var _bounce_speed := Vector2.ZERO
+var _celebration: Celebration
+const COURSE_NAMES := {"karosa": "Barangay Hill Road", "baguio": "Kennon Road Downhill", "bacolod": "Capitol Hill Run", "davao": "Shrine Hills Descent"}
 
 
 func _ready() -> void:
@@ -64,10 +71,13 @@ func _ready() -> void:
 	Sfx.setup(self)
 	get_tree().paused = false
 	course_seed = randi_range(1, 99999)
-	sim = DerbySim.new({}, course_seed)
+	var dice := RandomNumberGenerator.new()
+	dice.seed = course_seed
+	wet = dice.randf() < 0.3
+	sim = DerbySim.new({"wet": wet}, course_seed)
 	sky = DayNight.new()
 	sky.lamps = []
-	sky.hour = 15.5
+	sky.hour = [8.5, 11.0, 15.5, 17.4][dice.randi() % 4]
 	add_child(sky)
 	sky.focus = rig
 	add_child(rig)
@@ -76,6 +86,12 @@ func _ready() -> void:
 	camera.current = true
 	camera.far = 700.0
 	_build_ui()
+	weather = Weather.new()
+	weather.sky = sky
+	weather.focus = camera
+	add_child(weather)
+	weather.set_plan({"kind": Weather.Kind.RAIN if wet else Weather.Kind.CLEAR, "start": 0.0, "end": 30.0})
+	weather.rain = 0.55 if wet else 0.0
 	camera.global_position = Vector3(8, sim.height_at(0.0) + 6.0, 14)
 	camera.look_at(sim.route.point(40.0) + Vector3(0, sim.height_at(40.0), 0))
 	Sfx.music("day")
@@ -108,7 +124,8 @@ func _show_contract() -> void:
 	var ramps := sim.features.filter(func(f: Dictionary) -> bool: return f.kind == "ramp").size()
 	var drops := sim.features.filter(func(f: Dictionary) -> bool: return f.kind == "drop").size()
 	var blocks := sim.features.filter(func(f: Dictionary) -> bool: return f.kind == "obstacle").size()
-	_ink(box, "Course No. %d: %d m downhill, %d ramp%s, %d drop%s, %d obstacles" % [course_seed, roundi(sim.route.length), ramps, "" if ramps == 1 else "s",
+	_ink(box, "%s, course No. %d%s" % [COURSE_NAMES.get(Maps.current, "Hill Road"), course_seed, "  -  RAIN: the road is slippery" if wet else ""], 15, true)
+	_ink(box, "%d m downhill, %d ramp%s, %d drop%s, %d obstacles" % [roundi(sim.route.length), ramps, "" if ramps == 1 else "s",
 		drops, "" if drops == 1 else "s", blocks], 15, true)
 	_ink(box, "I understand that:\n" +
 		"  - The karosa has no engine. My crew pushes, then gravity does the rest.\n" +
@@ -178,9 +195,17 @@ func sign_contract(n: int) -> void:
 	var chassis: ChassisDef = load("res://data/chassis/starter.tres")
 	shop = Workshop.from_dict(data.get("shop", {}), chassis)
 	var stats := StatCalculator.calculate(shop.grid, Catalog.SYNERGIES)
+	# The hill is dressed for the save's map: rebuild it if that differs.
+	if shop.map_id != Maps.current:
+		Maps.use(shop.map_id)
+		var old := get_node_or_null("Course")
+		if old:
+			old.name = "OldCourse"
+			old.queue_free()
+		_build_course()
 	sim = DerbySim.new({"mass": stats.total_mass, "height": stats.height, "covered": shop.covered, "wheel_level": shop.wheel_level,
-		"tires": shop.tires, "condition": shop.condition, "brake": shop.brake, "bent_axle": shop.bent_axle}, course_seed)
-	rivals = DerbySim.rival_times(course_seed)
+		"tires": shop.tires, "condition": shop.condition, "brake": shop.brake, "bent_axle": shop.bent_axle, "wet": wet}, course_seed)
+	rivals = DerbySim.rival_times(course_seed, PackedStringArray(), wet)
 	if contract:
 		contract.queue_free()
 		contract = null
@@ -249,7 +274,7 @@ func _build_course() -> void:
 	# Crowds at the start, at every ramp and drop, and at the finish.
 	var spots: Array[float] = [6.0, sim.finish_s - 6.0, sim.finish_s + 4.0]
 	for f in sim.features:
-		if f.kind != "obstacle":
+		if f.kind == "ramp" or f.kind == "drop":
 			spots.append(f.s + 4.0)
 	var crowd_rng := RandomNumberGenerator.new()
 	crowd_rng.seed = 12
@@ -262,7 +287,7 @@ func _build_course() -> void:
 				p.y = sim.height_at(spot_s + (k - 3) * 1.2)
 				person.place(p, atan2(side * sample.right.x, side * sample.right.z))
 				person.excitement = 0.9
-				add_child(person)
+				root.add_child(person)
 
 
 ## Houses, sari-sari stores and kubo down both sides of the hill, with
@@ -308,9 +333,11 @@ func _build_town(b: StaticBatch, rng: RandomNumberGenerator, root: Node3D) -> vo
 			if rng.randf() < 0.6:
 				var p: Vector3 = sample.pos + sample.right * side * rng.randf_range(24.0, 45.0) + sample.forward * 6.0
 				p.y = sim.height_at(at + 6.0) - 0.2
-				var trunk := rng.randf_range(4.0, 7.0)
-				b.cylinder(Transform3D(Basis(), p + Vector3(0, trunk / 2.0, 0)), 0.18, 0.13, trunk, Mats.world("bark"), Color.WHITE, 6)
-				b.sphere(p + Vector3(0, trunk, 0), Vector3(1.8, 1.3, 1.8), Mats.world("foliage"), Color(0.5, 0.75, 0.4).darkened(rng.randf() * 0.25), 3, 7)
+				# Pines in Baguio, mango and coconut trees elsewhere.
+				if rng.randf() < 0.5:
+					kit._palm(p)
+				else:
+					kit._mango(p)
 		# Banderitas strung across the road now and then.
 		if k % 3 == 0:
 			var left := _ground_point(at, -DerbySim.LANE_HALF - 1.5)
@@ -320,6 +347,17 @@ func _build_town(b: StaticBatch, rng: RandomNumberGenerator, root: Node3D) -> vo
 			for f in 12:
 				var q := left.lerp(right, (f + 0.5) / 12.0) + Vector3(0, 4.6 - 0.4 * sin(PI * (f + 0.5) / 12.0), 0)
 				b.box(Transform3D(Basis(Vector3.UP, sample.yaw), q), Vector3(0.3, 0.32, 0.02), Mats.world("fabric"), Color.from_hsv(f / 12.0, 0.8, 1.0))
+			# Festival touches: flower baskets, MassKara masks or fruit.
+			if Maps.is_festival():
+				var top := right + Vector3(0, 5.1, 0)
+				match Maps.current:
+					"baguio":
+						for petal in 6:
+							b.sphere(top + Vector3(cos(petal) * 0.3, 0, sin(petal) * 0.3), Vector3(0.2, 0.2, 0.2), Mats.world("fabric"), Color(1.0, 0.35, 0.5) if petal % 2 else Color(1.0, 0.85, 0.2), 3, 6)
+					"bacolod":
+						b.sphere(top, Vector3(0.55, 0.65, 0.2), Mats.world("plain"), Color.from_hsv(rng.randf(), 0.7, 1.0), 4, 8)
+					"davao":
+						b.sphere(top, Vector3(0.35, 0.4, 0.35), Mats.world("plain"), Color(0.55, 0.6, 0.2), 3, 7)
 		at += rng.randf_range(11.0, 15.0)
 		k += 1
 
@@ -351,6 +389,21 @@ func _build_features(b: StaticBatch, root: Node3D) -> void:
 					b.box(Transform3D(Basis(Vector3.UP, sim.route.sample(f.s).yaw), p + Vector3(0, 0.01, 0)), Vector3(0.6, 0.03, 0.4), Mats.world("plain"),
 						Color(0.95, 0.85, 0.1) if x % 2 else Color(0.1, 0.1, 0.1))
 				_sign(root, f.s - 14.0, "DROP AHEAD", Color(0.95, 0.4, 0.1))
+			"pothole":
+				var hole := _ground_point(f.s, f.x)
+				b.cylinder(Transform3D(_basis_at(f.s), hole + Vector3(0, 0.01, 0)), f.half, f.half * 0.8, 0.02, Mats.world("dirt"), Color(0.12, 0.1, 0.09), 10)
+				b.cylinder(Transform3D(_basis_at(f.s), hole + Vector3(0, 0.005, 0)), f.half * 1.2, f.half * 1.2, 0.015, Mats.world("concrete"), Color(0.35, 0.34, 0.33), 10)
+			"cracks":
+				var length: float = f.length
+				var k := 0.0
+				while k < length:
+					var crack := _ground_point(f.s + k, 0.0)
+					b.box(Transform3D(_basis_at(f.s + k), crack + Vector3(0, 0.01, 0)), Vector3(DerbySim.LANE_HALF * 2.0 - 0.4, 0.02, 0.9), Mats.world("dirt"), Color(0.42, 0.4, 0.38))
+					for c in 4:
+						b.box(Transform3D(_basis_at(f.s + k) * Basis(Vector3.UP, randf() * PI), _ground_point(f.s + k, randf_range(-3.0, 3.0)) + Vector3(0, 0.05, 0)),
+							Vector3(0.3, 0.08, 0.22), Mats.world("concrete"), Color(0.55, 0.54, 0.5))
+					k += 1.0
+				_sign(root, f.s - 12.0, "BROKEN ROAD", Color(0.95, 0.6, 0.15))
 			"obstacle":
 				var p := _ground_point(f.s, f.x)
 				var turn := Basis(Vector3.UP, sim.route.sample(f.s).yaw)
@@ -445,7 +498,7 @@ func _start_intro() -> void:
 		var info: Dictionary = rivals[k]
 		var run := DerbySim.new({"mass": info.mass, "height": 1.1, "wheel_level": info.wheel_level, "brake": 3}, course_seed)
 		# Skip ahead to just before a ramp or drop: that's the good bit.
-		var jumps := run.features.filter(func(f: Dictionary) -> bool: return f.kind != "obstacle")
+		var jumps := run.features.filter(func(f: Dictionary) -> bool: return f.kind == "ramp" or f.kind == "drop")
 		var target: float = jumps[k % jumps.size()].s - 45.0 if not jumps.is_empty() else 30.0
 		var guard := 0
 		while run.s < target and not run.finished and guard < 20000:
@@ -465,7 +518,8 @@ func _start_intro() -> void:
 		holder.add_child(model)
 		holder.visible = false
 		add_child(holder)
-		_intro.append({"sim": run, "rig": holder, "name": info.name, "time": info.time})
+		_intro.append({"sim": run, "rig": holder, "name": info.name, "time": info.time, "wheels": info.wheel_level})
+	Sfx.cue("cutscene", -2.0)
 	_show_intro_shot()
 
 
@@ -493,6 +547,18 @@ func _play_intro(delta: float) -> void:
 	var holder: Node3D = shot.rig
 	holder.position = pose.pos
 	holder.basis = Basis(Vector3.UP, pose.yaw) * Basis(Vector3.RIGHT, -pose.pitch)
+	# The wheels roll and the rider steers, the same as your karosa.
+	var radius := MeshKit.wheel_radius(int(shot.wheels))
+	for wheel in holder.find_children("*", "Node3D", true, false):
+		if wheel.is_in_group("wheel"):
+			wheel.rotation.x -= run.speed * delta / radius
+		elif wheel.is_in_group("steer"):
+			wheel.rotation.y = -c[2] * 0.3
+	var deck := holder.get_child(0).get_node_or_null("Deck") as Node3D
+	if deck:
+		var body := deck.get_node("Body")
+		var crank: Node3D = body.get_node("Crank")
+		MeshKit.pose_driver(deck, body.get_node("Driver"), crank, body.get_node("SteeringWheel/Spin"), -c[2] * 0.3)
 	var side := holder.global_basis.x * 9.0 + Vector3(0, 2.5, 0) - holder.global_basis.z * 3.0
 	camera.global_position = camera.global_position.lerp(pose.pos + side, 1.0 if _clock < delta * 1.5 else clampf(4.0 * delta, 0.0, 1.0))
 	camera.look_at(pose.pos + Vector3(0, 0.8, 0))
@@ -512,6 +578,7 @@ func _end_intro() -> void:
 		(shot.rig as Node3D).queue_free()
 	_intro.clear()
 	_caption.text = ""
+	Sfx.stop_cue(1.2)
 	_state = "countdown"
 	_clock = 0.0
 	_last_count = 4
@@ -652,7 +719,7 @@ func _physics_process(delta: float) -> void:
 			_steer_input = Keys.axis("left", "right")
 			race(delta, 1.0 if Keys.held("forward") else 0.0, 1.0 if Keys.held("back") else 0.0, _steer_input)
 		"done":
-			if _clock > 2.5:
+			if _clock > 7.0:
 				_show_results()
 		"wreck":
 			if _clock > 3.0:
@@ -662,7 +729,10 @@ func _physics_process(delta: float) -> void:
 		return
 	_place_cart(delta)
 	_update_crew()
-	_camera(delta)
+	if _celebration == null:
+		_camera(delta)
+	if weather:
+		weather.step(delta, 12.0, 0.0)
 	_update_ui()
 
 
@@ -684,8 +754,13 @@ func race(delta: float, push: float, brake: float, steer: float) -> void:
 				Sfx.play("rattle", -4.0)
 			"hit":
 				Sfx.play("crash", -2.0)
+				_bounce_speed += Vector2(-1.5, randf_range(-3.0, 3.0))
+			"rattle":
+				Sfx.play("rattle", -8.0, randf_range(0.9, 1.2))
+				_bounce_speed.y += randf_range(-1.2, 1.2)
 			"landed":
 				Sfx.play("thud", -4.0, 0.8)
+				_bounce_speed.x -= 2.5 + sim.hardest_landing * 0.3
 			"hard":
 				Sfx.play("crash", -6.0, 0.8)
 				Sfx.play("rattle", -2.0)
@@ -802,6 +877,10 @@ func _finish() -> void:
 		Settings.derby_best = snappedf(time, 0.01)
 		Settings.save()
 	_apply_to_save()
+	# The winner's moment (a smaller one if you didn't win).
+	_celebration = Celebration.start(self, rig.global_position, rig.rotation.y, camera, place() == 1, _crew)
+	if place() == 1:
+		_big.text = "KAMPEON!"
 
 
 ## What the race did to the karosa goes home with it.
@@ -902,8 +981,14 @@ func _place_cart(delta: float) -> void:
 	for wheel in get_tree().get_nodes_in_group("wheel"):
 		if rig.is_ancestor_of(wheel):
 			wheel.rotation.x -= sim.speed * delta / radius
-	# The deck shivers when sliding.
-	_body.rotation.z = sin(sim.elapsed * 30.0) * 0.02 if sim.sliding else move_toward(_body.rotation.z, 0.0, delta)
+	# Springy suspension: the deck dips on landings and bumps, leans in
+	# bends, and shivers when sliding or flat out.
+	var lean := clampf(_steer_input * sim.speed * 0.006, -0.08, 0.08)
+	_bounce_speed += (-_bounce * 60.0 - _bounce_speed * 7.0) * delta
+	_bounce += _bounce_speed * delta
+	var shiver := sin(sim.elapsed * 30.0) * 0.02 if sim.sliding else sin(sim.elapsed * 41.0) * 0.006 * clampf(sim.speed - DerbySim.SHAKE_SPEED, 0.0, 4.0)
+	_body.rotation.z = lean + _bounce.y * 0.05 + shiver
+	_body.rotation.x = _bounce.x * 0.04
 	_spin.rotation.z = _steer * 3.0
 	_crank.rotation.x = _rear_angle * shop.crank_ratio()
 	MeshKit.pose_driver(_body, _driver, _crank, _spin, _steer)

@@ -1,6 +1,15 @@
 class_name Critter
 extends Node3D
 ## Chickens that peck and wander, and the odd sleeping aso (dog).
+## They're solid: they never walk into each other, people, walls, items on
+## the ground or a cart, and a cart rolling over one pushes it aside.
+
+## Every critter, so they keep apart.
+static var all: Array[Critter] = []
+## Carts (and other big things) they keep out of: Node3D with meta "half" (Vector2 half size).
+static var carts: Array[Node3D] = []
+const RADIUS := 0.22
+const DOG_RADIUS := 0.45
 
 var home := Vector3.ZERO
 var is_dog := false
@@ -31,6 +40,59 @@ static func create(rng: RandomNumberGenerator, dog: bool) -> Critter:
 	return c
 
 
+func _enter_tree() -> void:
+	if not self in all:
+		all.append(self)
+
+
+func _exit_tree() -> void:
+	all.erase(self)
+
+
+func radius() -> float:
+	return DOG_RADIUS if is_dog else RADIUS
+
+
+## True if standing at `p` would overlap another critter, a person, a cart
+## or anything solid (walls, posts, items on the ground).
+func blocked_at(p: Vector3) -> bool:
+	for other in all:
+		if other != self and is_instance_valid(other) and Vector2(other.position.x - p.x, other.position.z - p.z).length() < radius() + other.radius():
+			return true
+	for cart in carts:
+		if is_instance_valid(cart) and cart.is_inside_tree() and _in_footprint(cart, p, 0.3):
+			return true
+	if not is_inside_tree():
+		return false
+	var space := get_world_3d().direct_space_state
+	var query := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = radius() * 0.8
+	query.shape = ball
+	query.transform = Transform3D(Basis(), get_parent().to_global(p) + Vector3(0, 0.38, 0) if get_parent() is Node3D else p + Vector3(0, 0.38, 0))
+	query.collision_mask = 1 | 2 | 4
+	return not space.intersect_shape(query, 1).is_empty()
+
+
+func _in_footprint(cart: Node3D, p: Vector3, margin: float) -> bool:
+	var half: Vector2 = cart.get_meta("half", Vector2(1.3, 2.4))
+	var local := cart.to_local(get_parent().to_global(p) if get_parent() is Node3D else p)
+	return absf(local.x) < half.x + margin and absf(local.z) < half.y + margin and absf(local.y) < 2.0
+
+
+## A cart rolled onto it: hop out of the way, sideways.
+func _keep_clear_of_carts() -> void:
+	for cart in carts:
+		if not is_instance_valid(cart) or not cart.is_inside_tree() or not _in_footprint(cart, position, 0.1):
+			continue
+		var half: Vector2 = cart.get_meta("half", Vector2(1.3, 2.4))
+		var local := cart.to_local(global_position)
+		local.x = signf(local.x if absf(local.x) > 0.01 else 1.0) * (half.x + radius() + 0.15)
+		global_position = cart.to_global(local)
+		position.y = 0.0
+		scare(cart.global_position)
+
+
 func _build() -> void:
 	_head = Node3D.new()
 	add_child(_head)
@@ -54,12 +116,18 @@ func _build() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_keep_clear_of_carts()
 	if _flee > 0.0:
 		_flee -= delta
 		var run := _goal - position
 		run.y = 0.0
 		if run.length() > 0.2:
-			position += run.normalized() * 5.0 * delta
+			var next := position + run.normalized() * 5.0 * delta
+			if blocked_at(next):
+				# Dodge sideways instead.
+				next = position + run.normalized().rotated(Vector3.UP, PI / 2.0) * 5.0 * delta
+			if not blocked_at(next):
+				position = Vector3(next.x, position.y, next.z)
 			rotation.y = atan2(-run.x, -run.z)
 		position.y = absf(sin(_t * 20.0)) * 0.35
 		if _flee <= 0.0:
@@ -81,6 +149,11 @@ func _process(delta: float) -> void:
 		_wait = _rng.randf_range(1.0, 4.0)
 		return
 	var step := to_goal.normalized() * 0.9 * delta
+	if blocked_at(position + step):
+		# Something's in the way: peck here a while, then try elsewhere.
+		_goal = home + Vector3(_rng.randf_range(-3, 3), 0, _rng.randf_range(-3, 3))
+		_wait = _rng.randf_range(0.5, 1.5)
+		return
 	position += step
 	rotation.y = atan2(-step.x, -step.z)
 	position.y = absf(sin(_t * 12.0)) * 0.03

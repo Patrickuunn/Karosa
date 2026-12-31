@@ -15,6 +15,8 @@ signal storage_store(index: int)
 signal storage_take(index: int)
 signal storage_upgrade
 signal registered(karosa: String, team: String)
+signal wear_chosen(id: String)
+signal give_chosen(id: int, amount: int)
 
 var permit: PanelContainer
 var selling: PanelContainer
@@ -265,6 +267,71 @@ func show_permit() -> void:
 	later.pressed.connect(close)
 	box.add_child(later)
 	name_field.grab_focus.call_deferred()
+
+
+## Multiplayer: who's playing, where they sit, and giving them money.
+func show_players(net: Net) -> void:
+	close()
+	var made := _paper(560.0)
+	form = made[0]
+	form.name = "Players"
+	var box: VBoxContainer = made[1]
+	_ink(box, "PLAYERS", 22, true)
+	_ink(box, "Everyone keeps their own money. Give some to a friend here.", 14, true)
+	for id: int in net.players:
+		var info: Dictionary = net.players[id]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		box.add_child(row)
+		var where := "driving" if net.driver_id == id else "seat %d" % (int(info.seat) + 1) if int(info.seat) >= 0 else "on foot"
+		var label := _ink(row, "%s%s  (%s%s)" % [info.name, " (you)" if id == net.me() else "", where, ", in bed" if info.in_bed else ""], 16)
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if id == net.me():
+			continue
+		for amount: int in [20, 50, 100]:
+			var give := Button.new()
+			give.name = "Give%d_%d" % [id, amount]
+			give.text = "Give P%d" % amount
+			give.pressed.connect(func() -> void:
+				give_chosen.emit(id, amount)
+				show_players(net))
+			row.add_child(give)
+	var back := MainMenu.fiesta_button("Close")
+	back.name = "Close"
+	back.pressed.connect(close)
+	box.add_child(back)
+
+
+## Change clothes: everything you own, by slot. Click one to wear it.
+func show_wardrobe(shop: Workshop) -> void:
+	close()
+	var made := _paper(620.0)
+	form = made[0]
+	form.name = "Wardrobe"
+	var box: VBoxContainer = made[1]
+	_ink(box, "UKAY-UKAY NI ALING MERCY", 22, true)
+	_ink(box, "\"Buy from the rack (new clothes every morning), or change into something you own.\"", 14, true)
+	for slot: String in Wardrobe.SLOTS:
+		var row := HFlowContainer.new()
+		row.add_theme_constant_override("h_separation", 6)
+		_ink(box, {"shirt": "Tops", "bottom": "Shorts and pants", "hat": "Hats", "shoes": "Footwear"}[slot] + ":", 16)
+		box.add_child(row)
+		for id: String in shop.clothes_owned():
+			if Wardrobe.ITEMS[id].slot != slot:
+				continue
+			var pick := Button.new()
+			pick.name = "Wear_" + id
+			pick.text = ("* " if shop.outfit.get(slot, "") == id else "") + Wardrobe.ITEMS[id].name
+			pick.add_theme_font_size_override("font_size", 14)
+			pick.add_theme_color_override("font_color", Wardrobe.ITEMS[id].color.lightened(0.3))
+			pick.pressed.connect(func() -> void:
+				wear_chosen.emit(id)
+				show_wardrobe(shop))
+			row.add_child(pick)
+	var back := MainMenu.fiesta_button("Close")
+	back.name = "Close"
+	back.pressed.connect(close)
+	box.add_child(back)
 
 
 ## Name your karosa and your team. Once registered the names can't change.

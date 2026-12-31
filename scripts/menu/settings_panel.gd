@@ -1,6 +1,6 @@
 class_name SettingsPanel
 extends PanelContainer
-## Brightness, mouse sensitivity, music volume, night scares and fullscreen.
+## Brightness, mouse sensitivity, music volume, graphics quality, night scares and fullscreen.
 
 signal closed
 
@@ -18,6 +18,22 @@ func _ready() -> void:
 	_slider(box, "Music volume", 0.0, 1.0, Settings.music_volume, func(v: float) -> void:
 		Settings.music_volume = v
 		Sfx.update_music_volume())
+	var quality := Hud.outlined(Label.new(), 17)
+	quality.text = "Graphics quality"
+	box.add_child(quality)
+	var pick := OptionButton.new()
+	pick.name = "Graphics"
+	for n: String in Graphics.NAMES:
+		pick.add_item(n)
+	pick.selected = Settings.graphics
+	pick.tooltip_text = "Low is the original look and the fastest. Medium and High add sharper shadows, smoother edges,\nricher colours, rounder models, wet roads in the rain and a sharpening pass."
+	pick.item_selected.connect(func(i: int) -> void:
+		Settings.graphics = i
+		# Re-apply to whatever 3D scene is behind the menu.
+		for node in get_tree().root.find_children("*", "Node3D", true, false):
+			if node is DayNight:
+				Graphics.apply(node))
+	box.add_child(pick)
 	var scares := CheckButton.new()
 	scares.text = "Night scares (kapre, white lady, manananggal)"
 	scares.button_pressed = Settings.scares

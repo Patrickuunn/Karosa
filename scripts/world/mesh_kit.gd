@@ -51,8 +51,8 @@ static func ball(parent: Node3D, radius: float, mat: Material, pos: Vector3, squ
 	var mesh := SphereMesh.new()
 	mesh.radius = radius
 	mesh.height = radius * 2.0 * squash
-	mesh.radial_segments = 12
-	mesh.rings = 6
+	mesh.radial_segments = Graphics.sides(12)
+	mesh.rings = Graphics.sides(6)
 	return _mesh(parent, mesh, mat, pos)
 
 
@@ -61,7 +61,7 @@ static func tube(parent: Node3D, bottom: float, top: float, height: float, mat: 
 	mesh.bottom_radius = bottom
 	mesh.top_radius = top
 	mesh.height = height
-	mesh.radial_segments = sides
+	mesh.radial_segments = Graphics.sides(sides)
 	mesh.rings = 1
 	return _mesh(parent, mesh, mat, pos, rot)
 
@@ -70,8 +70,8 @@ static func ring(parent: Node3D, outer: float, inner: float, mat: Material, pos:
 	var mesh := TorusMesh.new()
 	mesh.outer_radius = outer
 	mesh.inner_radius = inner
-	mesh.rings = 16
-	mesh.ring_segments = 6
+	mesh.rings = Graphics.sides(16)
+	mesh.ring_segments = Graphics.sides(6)
 	return _mesh(parent, mesh, mat, pos, rot)
 
 
@@ -125,6 +125,8 @@ static func finish(base: Color, state: int, tint: Color) -> Color:
 static func scrap(data: ScrapDef, state: int = SlotGrid.State.RAW, tint := Color.WHITE) -> Node3D:
 	var root := Node3D.new()
 	root.name = String(data.id)
+	if "clothes" in data.tags:
+		return _clothes_model(root, data)
 	var lit := state == SlotGrid.State.PAINTED_LIT
 	var m := func(tex: String, base: Color, glow := 0.0) -> StandardMaterial3D:
 		return Mats.obj(tex, finish(base, state, tint), glow * (1.0 if lit else 0.25))
@@ -616,6 +618,30 @@ static func scrap(data: ScrapDef, state: int = SlotGrid.State.RAW, tint := Color
 	return root
 
 
+## Clothes on the ukay-ukay rack: a shirt on a hanger, shorts, a hat or shoes.
+static func _clothes_model(root: Node3D, data: ScrapDef) -> Node3D:
+	var item: Dictionary = Wardrobe.ITEMS.get(String(data.id), {})
+	var mat := Mats.obj("fabric", item.get("color", Color.WHITE), 0.05)
+	match item.get("slot", "shirt"):
+		"shirt":
+			box(root, Vector3(0.4, 0.42, 0.04), mat, Vector3(0, 0.45, 0))
+			for x: float in [-0.25, 0.25]:
+				box(root, Vector3(0.14, 0.16, 0.04), mat, Vector3(x, 0.58, 0), Vector3(0, 0, -signf(x) * 0.5))
+			rod(root, Vector3(-0.2, 0.68, 0), Vector3(0.2, 0.68, 0), 0.01, Mats.obj("metal", Color(0.6, 0.6, 0.62)))
+			rod(root, Vector3(0, 0.68, 0), Vector3(0, 0.78, 0), 0.01, Mats.obj("metal", Color(0.6, 0.6, 0.62)))
+		"bottom":
+			box(root, Vector3(0.34, 0.08, 0.04), mat, Vector3(0, 0.6, 0))
+			for x: float in [-0.09, 0.09]:
+				box(root, Vector3(0.15, 0.4 if item.get("style", "") == "pants" else 0.22, 0.04), mat, Vector3(x, 0.45 if item.get("style", "") == "pants" else 0.47, 0))
+		"hat":
+			tube(root, 0.15, 0.13, 0.12, mat, Vector3(0, 0.1, 0))
+			box(root, Vector3(0.18, 0.02, 0.14), mat, Vector3(0, 0.05, -0.15))
+		"shoes":
+			for x: float in [-0.08, 0.08]:
+				box(root, Vector3(0.12, 0.06, 0.26), mat, Vector3(x, 0.03, 0))
+	return root
+
+
 ## Delivery goods: "ice" (a block in a sack), "water" (a 5-gallon jug) or
 ## "rice" (a 25-kilo sack). Origin at the base.
 static func cargo(kind: String) -> Node3D:
@@ -875,6 +901,7 @@ static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0, covered := f
 	root.name = "CartModel"
 	root.set_meta("battery", look.get("battery", false))
 	root.set_meta("horn_id", look.get("horn_id", &""))
+	root.set_meta("outfit", look.get("outfit", {}))
 	var running := Node3D.new()
 	running.name = "Running"
 	root.add_child(running)
@@ -1284,7 +1311,7 @@ static func _controls(body: Node3D, root: Node3D, deck_top: float, wheels_on: bo
 		for i in 28:
 			box(chain, Vector3(0.018, 0.018, 0.05), link_mat, Vector3.ZERO)
 		box(body, Vector3(0.06, 0.012, 0.5), Mats.obj("plain", Color(0.05, 0.05, 0.05)), Vector3(0.16, deck_top + 0.003, 0.15))
-	var rider := driver()
+	var rider := driver(root.get_meta("outfit", {}))
 	rider.position = Vector3(0, deck_top + 0.36, 0.3)
 	rider.visible = false
 	body.add_child(rider)
@@ -1306,28 +1333,25 @@ static func _chain_loop(front: Vector3, front_r: float, rear: Vector3, rear_r: f
 ## You! Only seen while riding: a kid in a sando, shorts and a backwards cap.
 ## Joints: Torso, ArmL/ArmR with Forearm, LegL/LegR with Shin. The world
 ## bends them every frame so the hands hold the wheel and the feet pedal.
-static func driver() -> Node3D:
-	var skin := Mats.obj("plain", Color(0.66, 0.47, 0.33))
-	var shirt := Mats.obj("fabric", Color(1.0, 0.82, 0.15))
-	var shorts := Mats.obj("fabric", Color(0.15, 0.3, 0.75))
+static func driver(outfit := {}) -> Node3D:
+	var look: Dictionary = outfit if not outfit.is_empty() else Wardrobe.STARTER
+	var skin_color: Color = Wardrobe.SKIN[int(look.get("skin", 1)) % Wardrobe.SKIN.size()]
+	var skin := Mats.obj("plain", skin_color)
+	var shirt := Mats.obj("fabric", Wardrobe.piece(look, "shirt").color)
+	var shorts := Wardrobe.bottom_mat(look)
+	var long_legs := Wardrobe.long_legs(look)
 	var root := Node3D.new()
 	root.name = "Driver"
 	var torso := Node3D.new()
 	torso.name = "Torso"
 	torso.rotation.x = -0.12
 	root.add_child(torso)
-	box(torso, Vector3(0.4, 0.5, 0.24), shirt, Vector3(0, 0.27, 0))
-	box(torso, Vector3(0.41, 0.08, 0.25), Mats.obj("fabric", Color(0.85, 0.15, 0.2)), Vector3(0, 0.3, 0))
+	Wardrobe.shirt(torso, Vector3(0.4, 0.5, 0.24), Vector3(0, 0.27, 0), look)
 	box(torso, Vector3(0.36, 0.14, 0.26), shorts, Vector3(0, 0.03, 0))
 	var head := Node3D.new()
 	head.name = "Head"
 	torso.add_child(head)
-	box(head, Vector3(0.3, 0.3, 0.3), skin, Vector3(0, 0.68, 0))
-	box(head, Vector3(0.32, 0.1, 0.32), Mats.obj("plain", Color(0.07, 0.06, 0.06)), Vector3(0, 0.84, 0.01))
-	box(head, Vector3(0.33, 0.08, 0.33), Mats.obj("fabric", Color(0.9, 0.15, 0.2)), Vector3(0, 0.87, 0))
-	box(head, Vector3(0.22, 0.03, 0.16), Mats.obj("fabric", Color(0.9, 0.15, 0.2)), Vector3(0, 0.84, 0.22))
-	for x: float in [-0.07, 0.07]:
-		box(head, Vector3(0.05, 0.05, 0.02), Mats.obj("plain", Color(0.05, 0.05, 0.05)), Vector3(x, 0.7, -0.155))
+	Wardrobe.head(head, 0.5, skin_color, look)
 	for side: float in [-1.0, 1.0]:
 		var tag := "L" if side < 0.0 else "R"
 		var arm := Node3D.new()
@@ -1335,12 +1359,14 @@ static func driver() -> Node3D:
 		arm.position = Vector3(side * 0.25, 0.48, 0)
 		torso.add_child(arm)
 		box(arm, Vector3(0.11, 0.28, 0.11), skin, Vector3(0, -0.14, 0))
-		box(arm, Vector3(0.13, 0.1, 0.13), shirt, Vector3(0, -0.03, 0))
+		if Wardrobe.sleeves(look):
+			box(arm, Vector3(0.13, 0.14, 0.13), shirt, Vector3(0, -0.05, 0))
 		var forearm := Node3D.new()
 		forearm.name = "Forearm"
 		forearm.position = Vector3(0, -0.28, 0)
 		arm.add_child(forearm)
-		box(forearm, Vector3(0.1, 0.27, 0.1), skin, Vector3(0, -0.135, 0))
+		box(forearm, Vector3(0.1, 0.27, 0.1), shirt if Wardrobe.piece(look, "shirt").style == "hoodie" else skin, Vector3(0, -0.135, 0))
+		ball(forearm, 0.06, skin, Vector3(0, -0.28, 0))
 		var leg := Node3D.new()
 		leg.name = "Leg" + tag
 		leg.position = Vector3(side * 0.1, 0, 0)
@@ -1350,8 +1376,8 @@ static func driver() -> Node3D:
 		shin.name = "Shin"
 		shin.position = Vector3(0, -0.46, 0)
 		leg.add_child(shin)
-		box(shin, Vector3(0.12, 0.44, 0.12), skin, Vector3(0, -0.22, 0))
-		box(shin, Vector3(0.12, 0.04, 0.24), Mats.obj("plain", Color(0.2, 0.45, 0.85)), Vector3(0, -0.45, -0.05))
+		box(shin, Vector3(0.12, 0.44, 0.12), shorts if long_legs else skin, Vector3(0, -0.22, 0))
+		box(shin, Vector3(0.13, 0.05, 0.24), Wardrobe.shoe_mat(look), Vector3(0, -0.45, -0.05))
 	return root
 
 

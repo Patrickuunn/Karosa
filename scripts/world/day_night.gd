@@ -51,6 +51,7 @@ func _ready() -> void:
 	var world_env := WorldEnvironment.new()
 	world_env.environment = env
 	add_child(world_env)
+	Graphics.apply(self)
 	apply(hour)
 
 
@@ -101,7 +102,8 @@ func apply(h: float) -> void:
 	env.ambient_light_energy = (0.04 if brownout and _night > 0.5 else 0.1) + 0.9 * day * (1.0 - 0.35 * overcast)
 	env.ambient_light_sky_contribution = 0.85
 	env.fog_light_color = horizon
-	env.fog_density = 0.003 + 0.006 * _night + 0.011 * overcast
+	# Baguio's mountain air is misty; the lowland maps are clearer.
+	env.fog_density = (0.003 + 0.006 * _night + 0.011 * overcast) * float(Maps.info().fog)
 	if Mats.window_glow:
 		Mats.window_glow.emission_energy_multiplier = 0.0 if brownout else 1.6 * clampf(_night * 1.4 - 0.2, 0.0, 1.0)
 		Mats.bulb.emission_energy_multiplier = 0.0 if brownout else 0.3 + 4.0 * _night

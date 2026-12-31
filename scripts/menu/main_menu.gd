@@ -35,6 +35,7 @@ func _ready() -> void:
 	Settings.load_once()
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Net.ensure(get_tree())
 	Town.build(self)
 	var sky := DayNight.new()
 	sky.hour = 17.6
@@ -111,7 +112,16 @@ func _build_ui() -> void:
 		new_game.visible = true)
 	column.add_child(single)
 	single.grab_focus.call_deferred()
-	column.add_child(fiesta_button("Multiplayer   (locked: coming soon)", true))
+	var lobby := _build_lobby(ui)
+	lobby.set_meta("menu", column)
+	var multi := fiesta_button("Multiplayer (LAN, beta)")
+	multi.name = "Multiplayer"
+	multi.tooltip_text = "Up to 4 players on the same Wi-Fi or a virtual LAN like Tailscale."
+	multi.pressed.connect(func() -> void:
+		Sfx.play("click")
+		column.visible = false
+		lobby.visible = true)
+	column.add_child(multi)
 	# The derby opens once any save has a parade-ready karosa.
 	var derby_open := SaveGame.derby_ready()
 	var derby := fiesta_button("Soapbox Derby" if derby_open else "Soapbox Derby   (locked)", not derby_open)
@@ -121,10 +131,23 @@ func _build_ui() -> void:
 	derby.pressed.connect(func() -> void:
 		Sfx.play("click")
 		get_tree().change_scene_to_file("res://scenes/derby/derby_run.tscn"))
-	column.add_child(derby)
+	var modes := HBoxContainer.new()
+	modes.alignment = BoxContainer.ALIGNMENT_CENTER
+	modes.add_theme_constant_override("separation", 10)
+	column.add_child(modes)
+	derby.custom_minimum_size.x = 300
+	modes.add_child(derby)
+	var race := fiesta_button("Karosa Grand Prix" if derby_open else "Grand Prix   (locked)", not derby_open)
+	race.name = "Race"
+	race.custom_minimum_size.x = 300
+	race.tooltip_text = "Lap races through the streets of any map, with random weather."
+	race.pressed.connect(func() -> void:
+		Sfx.play("click")
+		get_tree().change_scene_to_file("res://scenes/race/race_run.tscn"))
+	modes.add_child(race)
 	if not derby_open:
 		var why := Hud.outlined(Label.new(), 14)
-		why.text = "Soapbox Derby unlocks when one of your saves has a parade-ready karosa\n(wheels on and at least %d parts)." % Workshop.MIN_PARTS
+		why.text = "The Soapbox Derby and Grand Prix unlock when one of your saves has a parade-ready karosa\n(wheels on and at least %d parts)." % Workshop.MIN_PARTS
 		why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		why.modulate = Color(1, 1, 1, 0.8)
 		column.add_child(why)
@@ -243,6 +266,18 @@ func _fill_saves(panel: PanelContainer) -> void:
 		label.text = "New fiesta. Days until the parade: %d\n%d scraps a day.  %s%s" % [days, probe.scraps_per_day(), mood, where]
 	describe.call(slider.value)
 	slider.value_changed.connect(describe)
+	var map_label := Hud.outlined(Label.new(), 17)
+	map_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var map_pick := OptionButton.new()
+	map_pick.name = "Map"
+	for id: String in Maps.ORDER:
+		map_pick.add_item(Maps.info(id).name)
+	var show_map := func(i: int) -> void:
+		map_label.text = "Map: %s\n%s" % [Maps.info(Maps.ORDER[i]).name, Maps.info(Maps.ORDER[i]).blurb]
+	show_map.call(0)
+	map_pick.item_selected.connect(show_map)
+	box.add_child(map_label)
+	box.add_child(map_pick)
 	var tutorial := CheckBox.new()
 	tutorial.name = "Tutorial"
 	tutorial.text = "Play the first-day tutorial (a tour of every shop; you can skip it)"
@@ -261,7 +296,7 @@ func _fill_saves(panel: PanelContainer) -> void:
 		if slot < 0:
 			return
 		SaveGame.use_slot(slot)
-		RunState.new_game(int(slider.value), tutorial.button_pressed)
+		RunState.new_game(int(slider.value), tutorial.button_pressed, Maps.ORDER[map_pick.selected])
 		RunState.save()
 		get_tree().change_scene_to_file("res://scenes/world/world.tscn"))
 	row.add_child(start)
@@ -272,6 +307,95 @@ func _fill_saves(panel: PanelContainer) -> void:
 		panel.visible = false
 		panel.get_meta("menu").visible = true)
 	row.add_child(back)
+
+
+## Multiplayer lobby: host or join, see who's in, start the shared game
+## (the host's chosen save) or a race.
+func _build_lobby(ui: Control) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.name = "Lobby"
+	panel.visible = false
+	panel.add_theme_stylebox_override("panel", Hud.panel_style(Color(0.07, 0.06, 0.12, 0.95), 14))
+	panel.theme = Fonts.theme()
+	ui.add_child(_centered(panel))
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	box.custom_minimum_size.x = 600
+	panel.add_child(box)
+	box.add_child(Hud.title_label("Multiplayer", 38))
+	var help := Hud.outlined(Label.new(), 14)
+	help.text = "Up to %d players. Everyone keeps their own money; there is one karosa: one driver,\nthree back seats and a seat beside them. The day ends when everyone is in bed.\nSame Wi-Fi works; over the internet use Tailscale or ZeroTier (port %d)." % [Net.MAX_PLAYERS, Net.PORT]
+	box.add_child(help)
+	var player_name := LineEdit.new()
+	player_name.name = "PlayerName"
+	player_name.placeholder_text = "Your name"
+	player_name.max_length = 16
+	box.add_child(player_name)
+	var address := LineEdit.new()
+	address.name = "Address"
+	address.placeholder_text = "Host's IP address (for Join), e.g. 192.168.1.20"
+	box.add_child(address)
+	var saves := OptionButton.new()
+	saves.name = "HostSave"
+	box.add_child(saves)
+	var status := Hud.outlined(Label.new(), 15)
+	status.name = "Status"
+	box.add_child(status)
+	var roster := Hud.outlined(Label.new(), 15)
+	roster.name = "Roster"
+	box.add_child(roster)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 8)
+	box.add_child(row)
+	var start := fiesta_button("Start game", true)
+	start.name = "StartMP"
+	var race := fiesta_button("Start a race", true)
+	race.name = "RaceMP"
+	var net := Net.ensure(get_tree())
+	var refresh := func() -> void:
+		var names := PackedStringArray()
+		for id: int in net.players:
+			names.append("%s%s" % [net.players[id].name, " (host)" if id == 1 else ""])
+		roster.text = "Players: " + (", ".join(names) if not names.is_empty() else "-")
+		start.disabled = not (net.active and net.hosting and saves.item_count > 0)
+		race.disabled = start.disabled or not SaveGame.derby_ready()
+	net.roster_changed.connect(refresh)
+	net.status_changed.connect(func(text: String) -> void:
+		status.text = text
+		refresh.call())
+	panel.visibility_changed.connect(func() -> void:
+		saves.clear()
+		for n in SaveGame.slots():
+			saves.add_item("Host with %s (%s)" % [SaveGame.slot_name(n), SaveGame.summary(n)], n)
+		refresh.call())
+	for entry: Array in [["Host", func() -> void: net.host(player_name.text)], ["Join", func() -> void: net.join(player_name.text, address.text)]]:
+		var button := fiesta_button(entry[0])
+		button.name = entry[0] + "MP"
+		button.custom_minimum_size = Vector2(150, 50)
+		button.pressed.connect(entry[1])
+		row.add_child(button)
+	for button: Button in [start, race]:
+		button.custom_minimum_size = Vector2(190, 50)
+		row.add_child(button)
+	start.pressed.connect(func() -> void:
+		if saves.selected >= 0 and RunState.load_saved(saves.get_item_id(saves.selected)):
+			net.start_game())
+	race.pressed.connect(func() -> void:
+		get_tree().change_scene_to_file("res://scenes/race/race_run.tscn"))
+	var back := fiesta_button("Back")
+	back.name = "Back"
+	back.pressed.connect(func() -> void:
+		net.leave()
+		status.text = ""
+		panel.visible = false
+		panel.get_meta("menu").visible = true)
+	box.add_child(back)
+	var note := Hud.outlined(Label.new(), 13)
+	note.text = "Beta: shared karosa, seats, money gifts, bedtime and races work. Accounts, room codes\nand a co-op parade come later."
+	note.modulate = Color(1, 1, 1, 0.75)
+	box.add_child(note)
+	return panel
 
 
 ## "Delete Save 3? This can't be undone." Yes rebuilds the list.

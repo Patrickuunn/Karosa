@@ -21,6 +21,10 @@ static func setup(root: Node) -> void:
 	_music_player = null
 	_music_track = ""
 	_holds.clear()
+	_cue_player = null
+	# Make the short cue tracks ahead of time, in the background.
+	for track: String in ["transition", "cutscene"]:
+		_prepare(track)
 
 
 static func play(sound: String, volume_db := 0.0, pitch := 1.0) -> void:
@@ -405,6 +409,10 @@ const NIGHT_CHORDS := ["Em", "C", "G", "D", "Em", "C", "Am", "B7", "Em", "C", "G
 const NIGHT_TUNE := [[71, 67], [72, 76], [74, 71], [69, 66], [71, 74], [76, 72], [72, 69], [71, -1],
 	[79, 76], [76, 72], [74, 79], [78, 74], [76, 72], [74, 78], [76, -1], [-1, -1]]
 
+## A second player for short cues over the music: the black-screen day
+## cards ("transition") and the derby and race intros ("cutscene").
+static var _cue_player: AudioStreamPlayer
+
 ## Tests turn music off so they run fast.
 static var music_enabled := true
 static var _music_player: AudioStreamPlayer
@@ -437,6 +445,48 @@ static func music(track: String) -> void:
 	WorkerThreadPool.add_task(func() -> void:
 		var made := render_music(track)
 		_music_ready.call_deferred(track, made))
+
+
+## Renders (or loads) a track without playing it.
+static func _prepare(track: String) -> void:
+	if not music_enabled or _streams.has("music_" + track) or _rendering.has(track):
+		return
+	var cached := "user://music_%s_v%d.res" % [track, MUSIC_VERSION]
+	if ResourceLoader.exists(cached):
+		var loaded: Resource = load(cached)
+		if loaded is AudioStreamWAV:
+			_streams["music_" + track] = loaded
+			return
+	_rendering[track] = true
+	WorkerThreadPool.add_task(func() -> void:
+		var made := render_music(track)
+		_music_ready.call_deferred(track, made))
+
+
+## Plays a cue track over (held) music. It fades out by itself or with stop_cue.
+static func cue(track: String, volume_offset := 0.0) -> void:
+	if not music_enabled or _root == null or not is_instance_valid(_root) or not _root.is_inside_tree():
+		return
+	if not _streams.has("music_" + track):
+		_prepare(track)
+		return
+	stop_cue(0.2)
+	var player := AudioStreamPlayer.new()
+	player.stream = _streams["music_" + track]
+	player.volume_db = music_db() + volume_offset
+	player.process_mode = Node.PROCESS_MODE_ALWAYS
+	_root.add_child(player)
+	player.play()
+	_cue_player = player
+
+
+static func stop_cue(seconds := 0.8) -> void:
+	if _cue_player and is_instance_valid(_cue_player):
+		var old := _cue_player
+		var fade := old.create_tween()
+		fade.tween_property(old, "volume_db", -60.0, seconds)
+		fade.tween_callback(old.queue_free)
+	_cue_player = null
 
 
 static func _music_ready(track: String, made: AudioStreamWAV) -> void:
@@ -552,6 +602,8 @@ static func _flute(out: PackedFloat32Array, at: float, freq: float, dur: float, 
 
 
 static func render_music(track: String) -> AudioStreamWAV:
+	if track in ["transition", "cutscene", "race"]:
+		return _render_cue(track)
 	var night := track == "night"
 	var beat := 60.0 / (72.0 if night else 104.0)
 	var bars := 16
@@ -606,6 +658,74 @@ static func render_music(track: String) -> AudioStreamWAV:
 	for v in out:
 		peak = maxf(peak, absf(v))
 	var gain := 0.85 / maxf(peak, 0.001)
+	for i in out.size():
+		out[i] *= gain
+	var made := _wav(out)
+	made.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	made.loop_end = out.size()
+	return made
+
+
+## The extra tracks:
+## "transition": a slow music-box and kulintang (gong) phrase for the day cards.
+## "cutscene": marching drums and a bold tremolo tune for the derby and race intros.
+## "race": a fast driving loop with a bass riff for the Grand Prix.
+static func _render_cue(track: String) -> AudioStreamWAV:
+	var bpm: float = {"transition": 84.0, "cutscene": 118.0, "race": 140.0}[track]
+	var beat := 60.0 / bpm
+	var bars := 4 if track == "transition" else 8
+	var out := PackedFloat32Array()
+	out.resize(int(bars * 4 * beat * RATE))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(track)
+	var progression: Array = ["C", "Am", "G", "C"] if track == "transition" else ["Am", "C", "G", "Em", "Am", "C", "D", "B7"] if track == "cutscene" else ["Em", "C", "D", "B7", "Em", "C", "D", "Em"]
+	for bar in bars:
+		var chord: Array = CHORDS[progression[bar % progression.size()]]
+		var t0 := bar * 4 * beat
+		match track:
+			"transition":
+				# Music box arpeggio, two octaves up, and a soft gong on beat 1.
+				for k in 8:
+					_pluck(out, t0 + k * beat * 0.5, _midi(chord[[0, 2, 1, 3, 2, 1, 3, 2][k]] + 24), 1.4, 0.07, 1.6)
+				for partial: float in [1.0, 2.4, 4.1]:
+					_pluck(out, t0, _midi(chord[0] + 12) * partial, 2.2, 0.06 / partial, 0.0)
+				_flute(out, t0 + beat, _midi(chord[3] + 12), beat * 2.5, 0.025)
+			"cutscene":
+				# Bass drum on every beat, snare on 2 and 4, bass and a tremolo tune.
+				for k in 4:
+					var at := int((t0 + k * beat) * RATE)
+					for i in int(0.25 * RATE):
+						var t := float(i) / RATE
+						out[(at + i) % out.size()] += sin(TAU * (70.0 - 80.0 * t) * t) * exp(-t * 14.0) * 0.35
+						if k % 2 == 1 and i < int(0.12 * RATE):
+							out[(at + i) % out.size()] += rng.randf_range(-1, 1) * exp(-t * 30.0) * 0.18
+				_pluck(out, t0, _midi(chord[0] - 12), beat * 2.0, 0.25, 0.5)
+				_pluck(out, t0 + beat * 2.0, _midi(chord[0] - 12), beat * 2.0, 0.22, 0.5)
+				for k in 4:
+					var note: int = chord[[3, 2, 3, 1][k]] + 12
+					for r in 4:
+						_pluck(out, t0 + (k + r * 0.25) * beat, _midi(note), 0.13, 0.1 if r == 0 else 0.06, 1.4)
+			"race":
+				# Driving eighth-note bass riff, off-beat strums and hi-hats.
+				for k in 8:
+					_pluck(out, t0 + k * beat * 0.5, _midi(chord[0] - 12 + (7 if k % 4 == 3 else 0)), beat * 0.45, 0.22, 0.8)
+					var at := int((t0 + k * beat * 0.5) * RATE)
+					for i in int(0.03 * RATE):
+						out[(at + i) % out.size()] += rng.randf_range(-1, 1) * 0.05 * (1.0 - i / (0.03 * RATE))
+				for k in 4:
+					for n in 4:
+						_pluck(out, t0 + (k + 0.5) * beat + n * 0.01, _midi(chord[n]), 0.25, 0.05)
+					var kick := int((t0 + k * beat) * RATE)
+					for i in int(0.2 * RATE):
+						var t := float(i) / RATE
+						out[(kick + i) % out.size()] += sin(TAU * (80.0 - 100.0 * t) * t) * exp(-t * 16.0) * 0.3
+				var tune := [chord[3] + 12, chord[2] + 12, chord[3] + 12, chord[1] + 12]
+				for k in 4:
+					_pluck(out, t0 + k * beat, _midi(tune[k]), beat * 0.9, 0.08, 1.2)
+	var peak := 0.0
+	for v in out:
+		peak = maxf(peak, absf(v))
+	var gain := 0.8 / maxf(peak, 0.001)
 	for i in out.size():
 		out[i] *= gain
 	var made := _wav(out)
