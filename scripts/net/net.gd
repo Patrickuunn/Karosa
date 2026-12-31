@@ -525,14 +525,14 @@ func outfit_changed(outfit: Dictionary) -> void:
 # --- Karosa racing together ---
 
 ## The host starts a race for everyone with the same seed.
-func start_race(seed_value: int, laps: int) -> void:
+func start_race(seed_value: int, laps: int, map_id := "karosa", rivals := 3) -> void:
 	if hosting:
-		race_go.rpc(seed_value, laps)
+		race_go.rpc(seed_value, laps, map_id, rivals)
 
 
 @rpc("authority", "reliable")
-func race_go(seed_value: int, laps: int) -> void:
-	RaceRun.pending = {"seed": seed_value, "laps": laps}
+func race_go(seed_value: int, laps: int, map_id := "karosa", rivals := 3) -> void:
+	RaceRun.pending = {"seed": seed_value, "laps": laps, "map": map_id, "rivals": rivals}
 	if is_inside_tree():
 		get_tree().change_scene_to_file("res://scenes/race/race_run.tscn")
 

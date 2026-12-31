@@ -7,7 +7,7 @@ const STREETS := [-70.0, 0.0, 70.0]
 const EXTENT := 100.0
 ## Half-size of the whole map. Outside the barangay grid a winding
 ## provincial road loops around through fields and scattered houses.
-const OUTER := 215.0
+static var OUTER := 215.0
 const RING_POINTS := [Vector2(158.5, 42.5), Vector2(152, 95), Vector2(95, 162), Vector2(-25, 168), Vector2(-132, 140),
 	Vector2(-172, 45), Vector2(-160, -88), Vector2(-92, -166), Vector2(28, -160), Vector2(128, -122), Vector2(165, -10), Vector2(158.5, 42.5)]
 const RING_RADIUS := 34.0
@@ -1382,7 +1382,7 @@ func _outskirts() -> void:
 			_palm(p)
 	for k in 26:
 		var a := TAU * k / 26.0 + rng.randf() * 0.2
-		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(300, 360)
+		var p := Vector3(cos(a), 0, sin(a)) * rng.randf_range(OUTER + 85.0, OUTER + 145.0)
 		var r := rng.randf_range(45, 85)
 		var tall := 1.6 if Maps.current == "baguio" else 1.0
 		b.cylinder(Transform3D(Basis(), p + Vector3(0, r * 0.35 * tall, 0)), r, r * 0.25, r * 0.7 * tall, w("foliage"), (Maps.info().hills as Color).darkened(rng.randf() * 0.2), 9)
@@ -1426,7 +1426,7 @@ func _kanal(z: float) -> void:
 
 ## The winding provincial road around the barangay, with roads leading in.
 func _provincial_road() -> void:
-	var ring := Route.new(PackedVector2Array(RING_POINTS), RING_RADIUS)
+	var ring := Route.new(Maps.ring(), RING_RADIUS)
 	ring_path.clear()
 	connectors.clear()
 	var d := 0.0
@@ -1650,6 +1650,10 @@ func _street_furniture() -> void:
 
 func _pole(base: Vector3, toward_road: Vector3, k: int) -> Vector3:
 	var height := 7.5
+	# Not in front of the barangay hall desks.
+	for desk: Vector3 in [PERMIT_DESK, REGISTRY, REQUESTS_BOARD]:
+		if Vector2(base.x - desk.x, base.z - desk.z).length() < 2.5:
+			base += Vector3(3.0, 0, 0)
 	pole_bases.append(base)
 	b.post(base, 0.13, height, w("concrete"), Color(0.75, 0.74, 0.7), 6, true)
 	var cross_dir := toward_road.cross(Vector3.UP)
@@ -1775,6 +1779,10 @@ func _life() -> void:
 
 ## A Benguet pine: a tall trunk and stacked dark-green cones.
 func _pine(p: Vector3) -> void:
+	# Never in front of the desks, the outpost or home.
+	for keep: Vector3 in [PERMIT_DESK, REGISTRY, REQUESTS_BOARD, TANOD_WAKE, CART_HOME, PLAYER_START]:
+		if Vector2(p.x - keep.x, p.z - keep.z).length() < 4.0:
+			return
 	var height := rng.randf_range(8.0, 12.0)
 	b.post(p, 0.22, height * 0.35, w("bark"), Color(0.55, 0.42, 0.32), 7, true)
 	for k in 4:

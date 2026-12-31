@@ -130,18 +130,28 @@ func _init(cart := {}, course_seed := 1) -> void:
 
 
 ## A winding hill road, different for every seed: about 650 m long.
+## Each map's hill has its own character: Baguyo zig-zags in tight
+## switchbacks, Bakolod runs long and fast, Dabao sweeps in wide S-bends.
 static func course_points(course_seed: int) -> PackedVector2Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash([course_seed, 11])
+	var style: Dictionary = {"baguio": {"legs": 9, "step": Vector2(50.0, 65.0), "swing": 70.0}, "bacolod": {"legs": 4, "step": Vector2(130.0, 160.0), "swing": 35.0},
+		"davao": {"legs": 6, "step": Vector2(80.0, 105.0), "swing": 80.0}}.get(Maps.current, {"legs": 6, "step": Vector2(75.0, 100.0), "swing": 55.0})
 	var pts := PackedVector2Array([Vector2(0, 0), Vector2(0, -100)])
 	var px := 0.0
 	var pz := -100.0
-	for k in 6:
-		pz -= rng.randf_range(75.0, 100.0)
-		var nx := clampf(px + rng.randf_range(-55.0, 55.0), -70.0, 70.0)
+	for k in int(style.legs):
+		pz -= rng.randf_range(style.step.x, style.step.y)
+		var swing: float = style.swing
+		if Maps.current == "baguio":
+			# Switchbacks: alternate hard left and hard right.
+			px = (1.0 if k % 2 == 0 else -1.0) * rng.randf_range(40.0, 70.0)
+			pts.append(Vector2(px, pz))
+			continue
+		var nx := clampf(px + rng.randf_range(-swing, swing), -90.0, 90.0)
 		if absf(nx - px) < 18.0:
 			nx = px + (25.0 if nx >= px else -25.0)
-		px = clampf(nx, -70.0, 70.0)
+		px = clampf(nx, -90.0, 90.0)
 		pts.append(Vector2(px, pz))
 	pts.append(Vector2(px, pz - 110.0))
 	return pts
