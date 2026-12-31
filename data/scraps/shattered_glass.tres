@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"shattered_glass"
+display_name = "Shattered Glass"
+tags = PackedStringArray("shards")
+mass = 2.0
+rarity = 0.0
+blurb = "What's left of your windshield or lamps after the derby. Mang Berto will take it for a few pesos."
+sell_value = 4

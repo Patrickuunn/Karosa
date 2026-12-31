@@ -14,6 +14,7 @@ signal goal_chosen(id: String)
 signal storage_store(index: int)
 signal storage_take(index: int)
 signal storage_upgrade
+signal registered(karosa: String, team: String)
 
 var permit: PanelContainer
 var selling: PanelContainer
@@ -264,6 +265,46 @@ func show_permit() -> void:
 	later.pressed.connect(close)
 	box.add_child(later)
 	name_field.grab_focus.call_deferred()
+
+
+## Name your karosa and your team. Once registered the names can't change.
+func show_registry() -> void:
+	close()
+	var made := _paper(520.0)
+	form = made[0]
+	form.name = "Registry"
+	var box: VBoxContainer = made[1]
+	_ink(box, "BARANGAY KAROSA", 24, true)
+	_ink(box, "KAROSA REGISTRY", 18, true)
+	_ink(box, "Your karosa's name and your team's name go on the parade board,\nthe Soapbox Derby sheet and the side of your cart.\nThey are PERMANENT: choose well!")
+	_ink(box, "Name of the karosa:")
+	var karosa := LineEdit.new()
+	karosa.name = "KarosaName"
+	karosa.placeholder_text = "e.g. Bituin ng Barangay"
+	karosa.max_length = 24
+	box.add_child(karosa)
+	_ink(box, "Team name:")
+	var team := LineEdit.new()
+	team.name = "TeamName"
+	team.placeholder_text = "e.g. Team Sampaguita"
+	team.max_length = 24
+	box.add_child(team)
+	var ok := MainMenu.fiesta_button("Register (permanent)")
+	ok.name = "Register"
+	ok.disabled = true
+	var check := func(_t: String) -> void: ok.disabled = karosa.text.strip_edges() == "" or team.text.strip_edges() == ""
+	karosa.text_changed.connect(check)
+	team.text_changed.connect(check)
+	ok.pressed.connect(func() -> void:
+		var names := [karosa.text, team.text]
+		close()
+		registered.emit(names[0], names[1]))
+	box.add_child(ok)
+	var later := MainMenu.fiesta_button("Not yet")
+	later.name = "Later"
+	later.pressed.connect(close)
+	box.add_child(later)
+	karosa.grab_focus.call_deferred()
 
 
 ## Recyclables come ticked; everything else in the backpack starts unticked,

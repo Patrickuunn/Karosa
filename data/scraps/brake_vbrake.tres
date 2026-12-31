@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"brake_vbrake"
+display_name = "V-Brakes (bicycle)"
+tags = PackedStringArray("upgrade", "brake")
+mass = 0.0
+rarity = 0.0
+blurb = "Rim brakes that pinch the tires. Better than your knees on a fixed gear."
+shop = &"wheels"
+price = 90

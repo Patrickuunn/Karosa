@@ -95,6 +95,11 @@ var _guide_on := false
 var _torch := SpotLight3D.new()
 var _cart_torch := SpotLight3D.new()
 var _torch_on := false
+## The karosa's own headlight (needs a Karosa Battery).
+var _head_beam := SpotLight3D.new()
+var headlight_on := false
+var _braking := false
+var _in_canal := false
 ## The flashlight in your left hand while it's on.
 var _hand_light: Node3D
 var _hand_light_was := false
@@ -130,6 +135,7 @@ var rescue := Rescue.new()
 var repairs := Repairs.new()
 var market := NightMarket.new()
 var popups := Popups.new()
+var traffic := Traffic.new()
 ## The first-day tour while it plays.
 var tutorial: Tutorial
 ## Roof and tool wall over the parking spot, once you buy the bigger garage.
@@ -185,6 +191,7 @@ func _ready() -> void:
 	add_child(clerk)
 	_people.append(clerk)
 	_marker("permit", Town.PERMIT_DESK + Vector3(0, 0.8, 0), Vector3(1.9, 1.6, 0.9))
+	_marker("registry", Town.REGISTRY + Vector3(0, 0.8, 0), Vector3(1.2, 1.6, 0.8))
 	var pacing := Person.create(station_rng, Person.Mood.TALK)
 	pacing.place(Town.DEPOT_KEEPER, PI / 2.0)
 	add_child(pacing)
@@ -201,6 +208,12 @@ func _ready() -> void:
 	add_child(popups)
 	hud.popups = popups
 	popups.signed.connect(_on_permit_signed)
+	popups.registered.connect(func(karosa: String, team: String) -> void:
+		if shop.register_names(karosa, team):
+			Sfx.play("fanfare", -6.0)
+			refresh_cart()
+			hud.say("Registered! Your karosa is \"%s\" of team %s. The names are permanent." % [shop.karosa_name, shop.team_name], 6.0)
+			save_game())
 	popups.sell_confirmed.connect(_on_sell_confirmed)
 	popups.sack_requested.connect(_lend_sack)
 	popups.request_done.connect(_on_request_done)
@@ -213,6 +226,8 @@ func _ready() -> void:
 	for system: Node3D in [deliveries, rescue, repairs, market]:
 		system.set("world", self)
 		add_child(system)
+	traffic.world = self
+	add_child(traffic)
 	popups.rescue_answered.connect(rescue.answer)
 	popups.storage_store.connect(func(i: int) -> void:
 		if shop.store(i):
@@ -369,6 +384,7 @@ func _spawn_when_ready() -> void:
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	spawn_scraps()
+	_lay_out_wreck()
 	# An old save may have left the cart or you outside the map or inside
 	# a wall: put them somewhere sensible.
 	if not in_bounds(cart.global_position, 2.0) or not cart_fits(cart.global_position, cart.rotation.y, -0.3):
@@ -379,7 +395,7 @@ func _spawn_when_ready() -> void:
 
 
 func _build_torches() -> void:
-	for torch: SpotLight3D in [_torch, _cart_torch]:
+	for torch: SpotLight3D in [_torch, _cart_torch, _head_beam]:
 		torch.spot_range = 22.0
 		torch.spot_angle = 26.0
 		torch.light_energy = 3.0
@@ -402,6 +418,10 @@ func _build_torches() -> void:
 	cart.add_child(_cart_torch)
 	_cart_torch.position = Vector3(0, 1.1, -2.2)
 	_cart_torch.rotation.x = -0.15
+	_head_beam.spot_range = 30.0
+	_head_beam.spot_angle = 32.0
+	_head_beam.light_energy = 4.0
+	cart.add_child(_head_beam)
 
 
 ## Height of the ground (road, sidewalk, yard pad) under a point.
@@ -549,21 +569,24 @@ func _restock() -> void:
 			for face: float in [-1.0, 1.0]:
 				var label := MeshKit.text(card, "PHP %d  (%d left)" % [scrap.price, left], Vector3(0, 0, face * 0.015), 0.0016, Color(0.75, 0.1, 0.1), Vector3(0, 0.0 if face > 0 else PI, 0))
 				label.outline_size = 4
-		# The tire shop's gear rack always has one of each gear set.
-		var gear_spots: Array = entry.get("gear_spots", [])
-		for k in mini(gear_spots.size(), Catalog.GEAR_RACK.size()):
-			var gear_item: ScrapDef = Catalog.GEAR_RACK[k]
-			var spot: Dictionary = gear_spots[k]
+		# The tire shop's gear and brake racks always have one of each.
+		var rack_spots: Array = entry.get("gear_spots", []) + entry.get("brake_spots", [])
+		var rack: Array[ScrapDef] = Catalog.GEAR_RACK.slice(0, entry.get("gear_spots", []).size())
+		rack.append_array(Catalog.BRAKE_RACK.slice(0, entry.get("brake_spots", []).size()))
+		for k in mini(rack_spots.size(), rack.size()):
+			var gear_item: ScrapDef = rack[k]
+			var spot: Dictionary = rack_spots[k]
 			var model := MeshKit.scrap(gear_item, SlotGrid.State.PAINTED_LIT)
 			model.position = spot.pos
 			model.rotation.y = spot.yaw
 			_stock_root.add_child(model)
-			var have := shop.gear >= Catalog.gear_level_of(gear_item) or stock_left(entry.kind, gear_item) <= 0
+			var fitted := shop.gear >= Catalog.gear_level_of(gear_item) if "gear" in gear_item.tags else shop.brake == Workshop.brake_level_of(gear_item.id)
+			var have := fitted or stock_left(entry.kind, gear_item) <= 0
 			if not have:
-				_marker("buy", spot.pos + Vector3(0, 0.3, 0), Vector3(0.5, 0.6, 0.5), {"scrap": gear_item, "shop": entry.kind}, _stock_root)
-			var tag := MeshKit.box(_stock_root, Vector3(0.5, 0.16, 0.02), Mats.obj("plain", Color(1, 0.97, 0.85)), spot.pos + Vector3(0, 0.62, 0))
+				_marker("buy", spot.pos + Vector3(0, 0.3, 0), Vector3(0.45, 0.6, 0.45), {"scrap": gear_item, "shop": entry.kind}, _stock_root)
+			var tag := MeshKit.box(_stock_root, Vector3(0.44, 0.16, 0.02), Mats.obj("plain", Color(1, 0.97, 0.85)), spot.pos + Vector3(0, 0.62, 0))
 			tag.rotation.y = spot.yaw + PI
-			var words := "FITTED" if shop.gear >= Catalog.gear_level_of(gear_item) else "SOLD OUT" if stock_left(entry.kind, gear_item) <= 0 else "PHP %d" % gear_item.price
+			var words := "FITTED" if fitted else "SOLD OUT" if stock_left(entry.kind, gear_item) <= 0 else "PHP %d" % gear_item.price
 			for face: float in [-1.0, 1.0]:
 				var tag_label := MeshKit.text(tag, words, Vector3(0, 0, face * 0.015), 0.0016, Color(0.75, 0.1, 0.1), Vector3(0, 0.0 if face > 0 else PI, 0))
 				tag_label.outline_size = 4
@@ -606,7 +629,7 @@ func refresh_cart() -> void:
 	_cart_model = MeshKit.cart(shop.grid, shop.wheels_on, shop.wheel_level, shop.covered, shop.cart_look())
 	cart.add_child(_cart_model)
 	# The shell and an extended chassis make the cart bigger, so its boxes grow too.
-	var s := MeshKit.chassis_scale(shop.chassis_level)
+	var s := MeshKit.chassis_scale(shop.size_code())
 	var solid: BoxShape3D = cart.get_node("Solid").shape
 	solid.size = Vector3(2.85 * s.x, 0.9, 5.0 * s.y) if shop.covered else Vector3(2.3 * s.x, 0.9, 4.3 * s.y)
 	var aim_box: BoxShape3D = cart.get_node("AimBox").get_child(0).shape
@@ -802,6 +825,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			"buy": buy(aim.node.get_meta("scrap"), aim.node.get_meta("shop", ""))
 			"vulcanize": vulcanize()
 			"permit": use_permit()
+			"registry":
+				if shop.karosa_name == "":
+					popups.show_registry()
 			"depot": deliveries.use()
 			"cargo": deliveries.pick_up(aim.node)
 			"board": popups.show_board(Requests.today(shop.day, shop.seasons), shop)
@@ -845,6 +871,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func toggle_flashlight() -> void:
+	# Riding a karosa with a headlight: T works the headlight instead.
+	if driving and shop.headlight:
+		if not headlight_on and not shop.headlight_ready():
+			hud.flash_warning("The headlight needs a Karosa Battery." if not shop.cart_battery else "The karosa battery is flat. It charges at home overnight, or in the sun with a solar panel.")
+			Sfx.play("error")
+			return
+		headlight_on = not headlight_on
+		Sfx.play("click", -4.0, 0.7)
+		return
 	if not _torch_on and shop.flashlight_charge <= 0.0 and shop.batteries <= 0:
 		hud.flash_warning("Your flashlight battery is dead. Buy batteries at Fiesta Supply.")
 		Sfx.play("error")
@@ -968,7 +1003,7 @@ func _slot_on_ray(from: Vector3, dir: Vector3, filled_only := false) -> SlotDef:
 	for slot in shop.grid.chassis.slots:
 		if filled_only and shop.grid.placement(slot.id).is_empty():
 			continue
-		var p := cart.to_global(MeshKit.aim_point(slot, shop.wheels_on, shop.chassis_level)) - from
+		var p := cart.to_global(MeshKit.aim_point(slot, shop.wheels_on, shop.size_code())) - from
 		var along := p.dot(dir)
 		if along < 0.0:
 			continue
@@ -1017,6 +1052,10 @@ func context() -> Dictionary:
 			return _vulcanize_context()
 		"permit":
 			return _permit_context()
+		"registry":
+			if shop.karosa_name != "":
+				return {"text": "Karosa registry: \"%s\", team %s. Names are permanent." % [shop.karosa_name, shop.team_name]}
+			return {"text": "%s Name your karosa and your team (free, but permanent)" % use}
 		"depot":
 			return deliveries.context()
 		"cargo":
@@ -1102,9 +1141,17 @@ func _cart_context(item: Dictionary) -> Dictionary:
 		var problem := shop.extend_problem()
 		if problem == "":
 			result = {"key": Keys.key("use"), "time": REPAIR_TIME * tool_speed(), "action": _finish_extend, "anim": "drill"}
-			lines.append("[Hold %s] Extend the chassis for PHP %d: a wider, longer deck (%d/%d)" % [Keys.key_name("use"), shop.chassis_cost(), shop.chassis_level + 1, Workshop.MAX_CHASSIS])
+			lines.append("[Hold %s] Lengthen the chassis for PHP %d (%d/%d)" % [Keys.key_name("use"), shop.chassis_cost(), shop.chassis_level + 1, Workshop.MAX_CHASSIS])
 		else:
 			lines.append(problem)
+		if aim.get("filled") == null:
+			var wide := shop.widen_problem()
+			if wide == "":
+				if Keys.held("unscrew"):
+					result = {"key": Keys.key("unscrew"), "time": REPAIR_TIME * tool_speed(), "action": _finish_widen, "anim": "drill"}
+				lines.append("[Hold %s] Widen the chassis for PHP %d (%d/%d)" % [Keys.key_name("unscrew"), shop.widen_cost(), shop.width_level + 1, Workshop.MAX_WIDTH])
+			else:
+				lines.append(wide)
 	var filled: SlotDef = aim.get("filled")
 	if filled and Keys.held("unscrew"):
 		result = {"key": Keys.key("unscrew"), "time": UNSCREW_TIME * tool_speed(), "action": _finish_unscrew.bind(filled.id), "anim": "unscrew"}
@@ -1720,6 +1767,13 @@ func _finish_upgrade() -> void:
 	elif "gear" in scrap.tags:
 		text = "%s fitted! Top speed +%d%%, but you push off a little slower." % [shop.gear_name(), roundi((shop.gear_top() - 1.0) * 100.0)]
 		_restock()
+	elif "brake" in scrap.tags:
+		text = "%s fitted! Hold %s to brake harder than your knees ever could." % [scrap.display_name, Keys.key_name("back")]
+		_restock()
+	elif scrap.id == &"headlight":
+		text += " Press %s while riding to switch it on.%s" % [Keys.key_name("flashlight"), "" if shop.cart_battery else "\nIt needs a Karosa Battery (Fiesta Supply)."]
+	elif scrap.id == &"taillight":
+		text += " They glow when you brake.%s" % ("" if shop.cart_battery else "\nThey need a Karosa Battery (Fiesta Supply).")
 	# Parts it replaced that didn't fit in the backpack go on the ground.
 	text += _drop_spill()
 	hud.update_hotbar(shop)
@@ -1734,7 +1788,18 @@ func _finish_extend() -> void:
 	Sfx.play("screw", -2.0)
 	Sfx.play("thud", -4.0, 0.8)
 	_roll_speed += 20.0
-	hud.say("Chassis extended for PHP %d! A wider, longer deck (%d/%d). Put the wheels back on to ride." % [cost, shop.chassis_level, Workshop.MAX_CHASSIS], 4.5)
+	hud.say("Chassis lengthened for PHP %d (%d/%d). Put the wheels back on to ride." % [cost, shop.chassis_level, Workshop.MAX_CHASSIS], 4.5)
+
+
+func _finish_widen() -> void:
+	var cost := shop.widen_cost()
+	if not shop.widen_chassis():
+		return
+	refresh_cart()
+	Sfx.play("screw", -2.0)
+	Sfx.play("thud", -4.0, 0.8)
+	_roll_speed += 20.0
+	hud.say("Chassis widened for PHP %d (%d/%d). Put the wheels back on to ride." % [cost, shop.width_level, Workshop.MAX_WIDTH], 4.5)
 
 
 ## Knocks the highest part off the cart onto the road as a pickup.
@@ -1746,7 +1811,7 @@ func _knock_off_prop() -> void:
 	slots.sort_custom(func(a: SlotDef, b: SlotDef) -> bool: return a.local_pos.y > b.local_pos.y)
 	var slot: SlotDef = slots[0]
 	var placed: Dictionary = shop.grid.placement(slot.id).duplicate()
-	var from := cart.to_global(MeshKit.mount_point(slot, true, shop.chassis_level))
+	var from := cart.to_global(MeshKit.mount_point(slot, true, shop.size_code()))
 	shop.grid.remove(slot.id)
 	refresh_cart()
 	var land := from + cart.global_basis.x * (2.0 if randf() < 0.5 else -2.0) + cart.global_basis.z * 1.5
@@ -1803,7 +1868,7 @@ func dismount() -> void:
 	if _driver:
 		_driver.visible = false
 	var cart_basis := cart.global_basis
-	var s := MeshKit.chassis_scale(shop.chassis_level)
+	var s := MeshKit.chassis_scale(shop.size_code())
 	var side := 2.0 * s.x
 	var ends := 3.4 * s.y
 	var spot := Vector3.INF
@@ -1867,6 +1932,23 @@ func find_clear_spot(centre: Vector3, radius: float) -> Vector3:
 		r += 1.5
 	var road := _nearest_road_spot(inside)
 	return road if road != Vector3.INF else Town.PLAYER_START
+
+
+## Parts that came off in the Soapbox Derby are laid out by the carport,
+## ready to pick up and drill back on.
+func _lay_out_wreck() -> void:
+	if shop.wreck.is_empty() or shop.is_parade_day():
+		return
+	var count := shop.wreck.size()
+	for i in count:
+		var item: Dictionary = shop.wreck[i]
+		var spot := Vector3(35.5 + (i % 5) * 1.1, 0, 9.0 + floori(i / 5.0) * 1.2)
+		if not is_clear(spot):
+			spot = find_clear_spot(spot, 6.0)
+		_add_pickup(item.scrap, Vector3(spot.x, ground_y(spot), spot.z), randf() * TAU, item, _dropped_root)
+	shop.wreck.clear()
+	_refresh_map_scraps()
+	hud.say("Your karosa's parts from the Soapbox Derby are by the carport (%d pieces). Pick them up and rebuild it." % count, 7.0)
 
 
 ## The closest clear point on a street, the provincial road or a road
@@ -1949,7 +2031,7 @@ func cart_fits(p: Vector3, yaw: float, margin := 0.2) -> bool:
 ## it if that's the only way it fits). Not into deep water. Returns true
 ## if it was moved.
 func bring_cart_to(near: Vector3, yaw: float) -> bool:
-	var s := MeshKit.chassis_scale(shop.chassis_level)
+	var s := MeshKit.chassis_scale(shop.size_code())
 	var best := Vector3.INF
 	var best_yaw := yaw
 	for r: float in [3.0 * s.x, 4.5 * s.x, 6.0 * s.y, 8.0 * s.y, 11.0]:
@@ -2296,6 +2378,15 @@ func _walk(delta: float) -> void:
 	speed *= lerpf(1.0, 0.7, clampf((depth - Weather.FLOOD_DEPTH) / (Weather.MAX_DEPTH - Weather.FLOOD_DEPTH), 0.0, 1.0))
 	if shop.dizzy:
 		input = input.rotated(sin(Time.get_ticks_msec() / 700.0) * 0.35)
+	# Stepping into an open canal: wet feet and slow going.
+	if player.is_on_floor() and in_canal(player.global_position):
+		speed *= 0.45
+		if not _in_canal:
+			_in_canal = true
+			Sfx.play("splash", -2.0, 0.9)
+			hud.say("Splash! You stepped into an open kanal. Mind the missing grates.", 2.5)
+	elif _in_canal and not in_canal(player.global_position):
+		_in_canal = false
 	var dir := (player.global_basis * Vector3(input.x, 0, input.y)).limit_length(1.0)
 	player.velocity.x = dir.x * speed
 	player.velocity.z = dir.z * speed
@@ -2328,6 +2419,47 @@ func _walk(delta: float) -> void:
 			Sfx.play("step", -14.0, randf_range(0.9, 1.1))
 
 
+## A wheel dropped into an open canal: a hard jolt, a stop, maybe a flat
+## or a part flying off, and the cart hops back onto the road.
+func _into_canal(bump: Dictionary, wheel_index: int, speed: float) -> void:
+	var harm := 2.0 + speed * 1.6
+	shop.damage(harm)
+	Sfx.play("splash", 0.0, 0.8)
+	Sfx.play("thud", 0.0, 0.7)
+	hud.flash_damage(0.3 + speed * 0.03)
+	passengers.rattle(0.2)
+	deliveries.jostle(0.5 + speed * 0.12)
+	var side := signf(cart.to_local(bump.pos).x)
+	_roll_speed += side * (40.0 + speed * 10.0)
+	_cart_speed *= 0.15
+	# Back up onto the road, away from the canal.
+	var centre := Vector3(bump.pos.x, cart.global_position.y, bump.pos.z)
+	var away := cart.global_position - centre
+	away = Vector3(away.x, 0, 0) if bump.extent.x < bump.extent.y else Vector3(0, 0, away.z)
+	if away.length() < 0.1:
+		away = -cart.global_basis.x * side
+	var target := cart.global_position + away.normalized() * 1.0
+	if cart_fits(target, cart.rotation.y, -0.2):
+		cart.global_position = target
+	var text := "Your wheel dropped into an open kanal! Cart condition %d%%" % roundi(shop.condition)
+	if speed > 2.5 and randf() < 0.45:
+		_puncture(wheel_index)
+	elif speed > 4.0 and randf() < 0.5:
+		_knock_off_prop()
+	else:
+		hud.say(text + ("  The rain hides them: watch the curb." if weather.rain > 0.3 else ""), 3.0)
+
+
+## True when a point is over an open canal.
+func in_canal(p: Vector3) -> bool:
+	for bump: Dictionary in town.bumps:
+		if bump.kind == "canal":
+			var half: Vector2 = bump.extent
+			if absf(p.x - bump.pos.x) < half.x and absf(p.z - bump.pos.z) < half.y:
+				return true
+	return false
+
+
 ## Bicycle-model steering: the front wheels turn, the cart follows them.
 func _drive(delta: float) -> void:
 	var throttle := Keys.axis("back", "forward")
@@ -2348,18 +2480,25 @@ func _drive(delta: float) -> void:
 	top *= lerpf(1.0, 0.3, wade)
 	if wade > 0.1 and absf(_cart_speed) > top:
 		_cart_speed = move_toward(_cart_speed, signf(_cart_speed) * top, 4.0 * delta)
+	if shop.bent_axle:
+		top *= 0.85
 	if throttle > 0.0:
 		_cart_speed += ACCEL * boost * shop.gear_pull() * load_factor * throttle * delta * (1.0 - clampf(_cart_speed / top, 0.0, 1.0))
-	elif throttle < 0.0:
-		_cart_speed += (BRAKE if _cart_speed > 0.2 else ACCEL * 0.6) * throttle * delta
+	_braking = throttle < 0.0 and _cart_speed > 0.2
+	if throttle < 0.0:
+		# On flat streets you drag your feet too, so even knees stop you.
+		_cart_speed += (shop.brake_decel() + 1.5 if _cart_speed > 0.2 else ACCEL * 0.6) * throttle * delta
 		_cart_speed = maxf(_cart_speed, -2.5)
 	var resist := 0.35 + 0.02 * _cart_speed * _cart_speed
 	_cart_speed = move_toward(_cart_speed, 0.0, resist * delta)
 	var max_steer := MAX_STEER / (1.0 + absf(_cart_speed) * 0.09)
 	# A soft tire on one side drags the cart toward it.
 	var pull := shop.tire_pull() * 0.25 if absf(_cart_speed) > 0.5 else 0.0
+	# A bent axle pulls to the right.
+	if shop.bent_axle and absf(_cart_speed) > 0.5:
+		pull -= 0.07
 	_steer = move_toward(_steer, clampf(steer_in * max_steer + pull, -MAX_STEER, MAX_STEER), 2.2 * delta)
-	var yaw_rate := _cart_speed * tan(_steer) / (WHEELBASE * MeshKit.chassis_scale(shop.chassis_level).y)
+	var yaw_rate := _cart_speed * tan(_steer) / (WHEELBASE * MeshKit.chassis_scale(shop.size_code()).y)
 	cart.rotation.y += yaw_rate * delta
 	# Taking a corner fast flings things out of the basket.
 	var side_g := absf(_cart_speed * yaw_rate)
@@ -2426,6 +2565,18 @@ func _keep_in_bounds(body: CharacterBody3D) -> void:
 
 
 func _update_torch(delta: float) -> void:
+	var lit := shop.use_headlight(delta, headlight_on and driving, DayNight.daylight(shop.hour))
+	if headlight_on and not lit:
+		headlight_on = false
+		hud.flash_warning("The karosa battery ran out. The headlight is off.")
+	var head_lamp := _cart_model.find_child("Headlight", true, false) as Node3D if _cart_model else null
+	_head_beam.visible = headlight_on and driving and head_lamp != null
+	if _head_beam.visible:
+		_head_beam.global_transform = head_lamp.global_transform.rotated_local(Vector3.RIGHT, -0.12)
+	var tails := _cart_model.find_child("Taillights", true, false) as Node3D if _cart_model else null
+	if tails and shop.cart_battery:
+		var glow: StandardMaterial3D = tails.get_meta("glow")
+		glow.emission_energy_multiplier = 3.0 if _braking and driving else 0.9 if headlight_on and driving else 0.2
 	if _torch_on and not shop.use_flashlight(delta):
 		_torch_on = false
 		hud.flash_warning("Flashlight battery is dead! Buy batteries at Fiesta Supply.")
@@ -2497,7 +2648,7 @@ func _check_bumps() -> void:
 	if speed < 0.5:
 		return
 	# Wheels in tire order: front left, front right, rear left, rear right.
-	var at := MeshKit.wheel_offset(shop.wheel_level, shop.chassis_level)
+	var at := MeshKit.wheel_offset(shop.wheel_level, shop.size_code())
 	var wheels: Array[Vector3] = []
 	for z: float in [-at.y, at.y]:
 		for x: float in [-at.x, at.x]:
@@ -2514,6 +2665,13 @@ func _check_bumps() -> void:
 			var w := wheels[wheel_index]
 			var d := Vector2(w.x - centre.x, w.z - centre.z)
 			var inside: bool = d.length() < bump.r * POTHOLE_HIT
+			if bump.kind == "canal":
+				var half: Vector2 = bump.extent
+				if absf(d.x) < half.x and absf(d.y) < half.y and now - _bump_cooldown.get(i * 4, -10.0) > 2.0:
+					_bump_cooldown[i * 4] = now
+					_into_canal(bump, wheel_index, speed)
+					return
+				continue
 			if bump.kind == "rough":
 				var ext: Vector2 = bump.extent
 				inside = absf(d.x) < ext.x and absf(d.y) < ext.y
@@ -2856,7 +3014,7 @@ func _update_ghost() -> void:
 	var key := ""
 	if wanted:
 		var aimed: SlotDef = aim.slot
-		key = "%s|%s|%s|%s" % [item.scrap.id, aimed.id, shop.placement_problem(aimed) == "", shop.chassis_level]
+		key = "%s|%s|%s|%s" % [item.scrap.id, aimed.id, shop.placement_problem(aimed) == "", shop.size_code()]
 	if key == _ghost_key:
 		return
 	_ghost_key = key
@@ -2869,13 +3027,13 @@ func _update_ghost() -> void:
 		return
 	var slot: SlotDef = aim.slot
 	var ok := shop.placement_problem(slot) == ""
-	_ghost = MeshKit.part(slot, {"scrap": item.scrap}, shop.wheels_on, shop.chassis_level)
+	_ghost = MeshKit.part(slot, {"scrap": item.scrap}, shop.wheels_on, shop.size_code())
 	_apply_material(_ghost, Mats.ghost(ok))
 	cart.add_child(_ghost)
 	for other in shop.grid.chassis.slots:
 		if shop.placement_problem(other) == "":
 			var ring := MeshKit.ring(_slot_markers, 0.22, 0.17, Mats.ghost(true), Vector3.ZERO)
-			var at := MeshKit.aim_point(other, shop.wheels_on, shop.chassis_level) if other.socket == SlotDef.Socket.PANEL else MeshKit.mount_point(other, shop.wheels_on, shop.chassis_level) + Vector3(0, 0.04, 0)
+			var at := MeshKit.aim_point(other, shop.wheels_on, shop.size_code()) if other.socket == SlotDef.Socket.PANEL else MeshKit.mount_point(other, shop.wheels_on, shop.size_code()) + Vector3(0, 0.04, 0)
 			ring.global_position = cart.to_global(at)
 			if other.socket == SlotDef.Socket.PANEL and other.local_pos.y < 1.5:
 				ring.rotation = Vector3(PI / 2.0, 0, 0) if absf(other.local_pos.x) < 0.5 else Vector3(0, 0, PI / 2.0)
@@ -2959,7 +3117,7 @@ func _update_hud() -> void:
 		"  (float shell)" if shop.covered else "", decorations, shop.grid.chassis.slots.size() - wall_slots, walls, wall_slots, stats.total_mass, stats.height,
 		"  TOO TALL!" if stats.over_clearance else "", stats.hype,
 		wheel_name if shop.wheels_on else "OFF", "   Horn" if shop.horn != &"" else "", tire_text,
-		"\nChassis extended %d/%d" % [shop.chassis_level, Workshop.MAX_CHASSIS] if shop.chassis_level > 0 else "",
+		"\nChassis longer %d/%d, wider %d/%d" % [shop.chassis_level, Workshop.MAX_CHASSIS, shop.width_level, Workshop.MAX_WIDTH] if shop.size_code() > 0 else "",
 		"\nCombos: " + ", ".join(combos) if combos else ""]
 	if shop.motor != &"":
 		hud.stats.text += "\nE-bike motor: %s" % ("BROKEN" if shop.motor_broken else "solar BROKEN" if shop.solar_broken else "on" if shop.motor_power() else "needs a solar panel")
@@ -2969,6 +3127,13 @@ func _update_hud() -> void:
 		hud.stats.text += "\n%s" % shop.gear_name()
 	if shop.float_chassis:
 		hud.stats.text += "\nRoofed float chassis"
+	hud.stats.text += "\nBrakes: %s" % shop.brake_name()
+	if shop.headlight:
+		hud.stats.text += "\nHeadlight: %s" % ("needs a Karosa Battery" if not shop.cart_battery else "%d%% battery%s" % [roundi(shop.cart_charge), ", ON" if headlight_on else ""])
+	if shop.bent_axle:
+		hud.stats.text += "\nBENT AXLE: straighten it at the saw bench"
+	if shop.karosa_name != "":
+		hud.stats.text = hud.stats.text.replace("Your Karosa", "\"%s\" (%s)" % [shop.karosa_name, shop.team_name])
 	hud.set_condition(shop.condition)
 	var sky_line := ""
 	if weather.flood > 0.03:

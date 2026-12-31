@@ -56,6 +56,7 @@ const SHOPS := {
 		preload("res://data/scraps/old_sign.tres"),
 		preload("res://data/scraps/galvanized_yero.tres"),
 		preload("res://data/scraps/chrome_mirror.tres"),
+		preload("res://data/scraps/windshield.tres"),
 	],
 	"supply": [
 		preload("res://data/scraps/speaker.tres"),
@@ -75,6 +76,8 @@ const SHOPS := {
 		preload("res://data/scraps/seal_kit.tres"),
 		preload("res://data/scraps/torotot.tres"),
 		preload("res://data/scraps/cart_battery.tres"),
+		preload("res://data/scraps/headlight.tres"),
+		preload("res://data/scraps/taillight.tres"),
 	],
 	"flowers": [
 		preload("res://data/scraps/sampaguita.tres"),
@@ -110,6 +113,15 @@ const GEAR_RACK: Array[ScrapDef] = [
 	preload("res://data/scraps/gear_44.tres"),
 	preload("res://data/scraps/gear_48.tres"),
 ]
+## Brakes on the tire shop's brake rack: always one of each.
+const BRAKE_RACK: Array[ScrapDef] = [
+	preload("res://data/scraps/brake_vbrake.tres"),
+	preload("res://data/scraps/brake_mech_disc.tres"),
+	preload("res://data/scraps/brake_hydro_disc.tres"),
+	preload("res://data/scraps/brake_moto.tres"),
+	preload("res://data/scraps/brake_car.tres"),
+]
+const SHARDS: ScrapDef = preload("res://data/scraps/shattered_glass.tres")
 const GEAR_LEVELS := {&"gear_36": 1, &"gear_44": 2, &"gear_48": 3}
 ## How many items each shop puts out per day.
 const SHOP_SLOTS := {"junk": 6, "supply": 8, "flowers": 6, "wheels": 8}
@@ -215,7 +227,7 @@ static func stock(kind: String, day_seed: int) -> Array[ScrapDef]:
 static func stock_count(kind: String, scrap: ScrapDef, day_seed: int) -> int:
 	if scrap == BATTERY:
 		return 6
-	if "gear" in scrap.tags:
+	if "gear" in scrap.tags or "brake" in scrap.tags:
 		return 1
 	if scrap == SHELL_UPGRADE or "steering" in scrap.tags or "motor" in scrap.tags:
 		return 1
@@ -240,7 +252,8 @@ static func find(id: StringName) -> ScrapDef:
 		for kind: String in SHOPS:
 			all.append_array(SHOPS[kind])
 		all.append_array(GEAR_RACK)
-		all.append_array([WHEEL_UPGRADE, SHELL_UPGRADE, BATTERY])
+		all.append_array(BRAKE_RACK)
+		all.append_array([WHEEL_UPGRADE, SHELL_UPGRADE, BATTERY, SHARDS])
 		for scrap in all:
 			_by_id[scrap.id] = scrap
 	return _by_id.get(id)

@@ -2,7 +2,8 @@ extends Node3D
 ## The fiesta parade through Barangay Karosa: an intro flyover, a countdown,
 ## then you drive your karosa in a convoy past the crowds and the judges.
 
-const RIVALS := [["BRGY. SAN ROQUE", 0], ["BRGY. MALIGAYA", 1], ["BRGY. BAGONG SILANG", 2], ["BRGY. STO. NINO", 3]]
+## Rival floats: [name, style]. The names are drawn fresh each fiesta.
+var rivals: Array = []
 const INTRO_TIME := 7.0
 const VIEWS := ["Chase", "First person", "High", "Side", "Front"]
 ## Times of day a parade can run at: [hour, name].
@@ -73,6 +74,9 @@ func _ready() -> void:
 	_stats = StatCalculator.calculate(grid, Catalog.SYNERGIES)
 	twist = pick_twist(shop.seasons, shop.parade_day)
 	rival_level = mini(shop.parade_wins, 6)
+	var names := RivalNames.pick(4, shop.seasons * 31 + shop.parade_day)
+	for i in names.size():
+		rivals.append(["BRGY. " + names[i], i])
 	town = Town.build(self, false, twist.route)
 	sky = DayNight.new()
 	sky.lamps = town.lamps
@@ -154,17 +158,17 @@ func _build_float(grid: SlotGrid) -> void:
 		crew.marching = true
 		rig.add_child(crew)
 		_crew.append(crew)
-	var length_scale := MeshKit.chassis_scale(shop.chassis_level).y
+	var length_scale := MeshKit.chassis_scale(shop.size_code()).y
 	var banner := MeshKit.box(model.get_node("Deck/Body"), Vector3(1.7, 0.35, 0.05), Mats.obj("fabric", Color(0.98, 0.96, 0.9)), Vector3(0, 0.45, (-2.5 if shop.covered else -2.05) * length_scale))
-	MeshKit.text(banner, "BRGY. KAROSA", Vector3(0, 0, -0.03), 0.003, Color(0.75, 0.1, 0.15), Vector3(0, PI, 0))
+	MeshKit.text(banner, shop.karosa_name.to_upper() if shop.karosa_name != "" else "BRGY. KAROSA", Vector3(0, 0, -0.03), 0.003, Color(0.75, 0.1, 0.15), Vector3(0, PI, 0))
 
 
 func _build_convoy() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
 	var offsets := [13.0, 26.0, -13.0, -26.0]
-	for i in RIVALS.size():
-		var node := MeshKit.rival_float(RIVALS[i][1], RIVALS[i][0], 50 + i, rival_level)
+	for i in rivals.size():
+		var node := MeshKit.rival_float(rivals[i][1], rivals[i][0], 50 + i, rival_level)
 		add_child(node)
 		for k in 2:
 			var dancer := Person.create(rng, Person.Mood.CHEER if k == 0 else Person.Mood.WAVE)
@@ -716,9 +720,9 @@ func _show_results() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5150 + shop.seasons
 	var board: Array = []
-	for rival in RIVALS:
+	for rival in rivals:
 		board.append([rival[0], rng.randi_range(420, 980) + shop.seasons * 60 + rival_level * 220])
-	board.append(["BRGY. KAROSA (you)", total])
+	board.append([("%s - %s (you)" % [shop.team_name.to_upper(), shop.karosa_name]) if shop.karosa_name != "" else "BRGY. KAROSA (you)", total])
 	board.sort_custom(func(a: Array, c: Array) -> bool: return a[1] > c[1])
 	_place = 1 + board.find(board.filter(func(row: Array) -> bool: return row[0].ends_with("(you)"))[0])
 	_prize = Workshop.prize(_place, design_total) if not sim.wiped_out else 50

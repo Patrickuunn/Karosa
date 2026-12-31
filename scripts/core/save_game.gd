@@ -108,11 +108,23 @@ static func summary(n := -1) -> String:
 	return text
 
 
-## True when the default save has a karosa that could start the parade:
-## wheels on and at least the minimum number of parts. This unlocks the
-## Soapbox Derby.
+## True when any save has a karosa that could start the parade: wheels on
+## and at least the minimum number of parts. This unlocks the Soapbox Derby.
 static func derby_ready() -> bool:
-	var shop: Dictionary = read(0).get("shop", {})
+	return not derby_slots().is_empty()
+
+
+## The saves whose karosa can race in the derby.
+static func derby_slots() -> Array[int]:
+	var out: Array[int] = []
+	for n in slots():
+		if karosa_ready(n):
+			out.append(n)
+	return out
+
+
+static func karosa_ready(n: int) -> bool:
+	var shop: Dictionary = read(n).get("shop", {})
 	if shop.is_empty():
 		return false
 	var placed: Dictionary = shop.get("placed", {})

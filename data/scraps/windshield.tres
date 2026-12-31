@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ScrapDef" format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scrap_def.gd" id="1_scrap"]
+
+[resource]
+script = ExtResource("1_scrap")
+id = &"windshield"
+display_name = "Windshield"
+tags = PackedStringArray("upgrade", "glass")
+mass = 0.0
+rarity = 0.0
+blurb = "A jeepney windshield cut to fit the front of your karosa. Keeps the rain off your face."
+shop = &"junk"
+price = 160
