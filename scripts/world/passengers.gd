@@ -65,7 +65,7 @@ func working() -> bool:
 func step(delta: float) -> void:
 	var shop: Workshop = world.shop
 	if riding:
-		var s := MeshKit.passenger_seat(shop.wheels_on, shop.chassis_level)
+		var s := MeshKit.passenger_seat(shop.wheels_on, shop.size_code())
 		riding.global_position = world.cart.to_global(s)
 		riding.rotation.y = world.cart.rotation.y
 		if world.driving and absf(world._cart_speed) < STOP_SPEED and _flat_distance(world.cart.global_position, destination) < DROP_REACH:

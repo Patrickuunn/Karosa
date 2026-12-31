@@ -68,8 +68,29 @@ const SACK_CAPACITY := 20.0
 const BATTERY_DRAIN := 0.55
 ## The chassis can be widened and lengthened twice (wheels off), and no
 ## more, so the cart still fits the streets.
-const MAX_CHASSIS := 2
-const CHASSIS_COST := [80, 150]
+const MAX_CHASSIS := 3
+const CHASSIS_COST := [80, 150, 300]
+## Widening is a separate job: new cross beams and a wider axle.
+const MAX_WIDTH := 2
+const WIDTH_COST := [150, 300]
+## Brakes, weakest first, as the slowing (m/s2) they give. Level 0 is your
+## knees pushing back on the fixed-gear pedals. Motorcycle brakes need
+## motorcycle wheels or bigger; car brakes need car wheels.
+const BRAKES := [
+	{"id": &"", "name": "your knees (fixed gear)", "decel": 2.4, "wheels": 0},
+	{"id": &"brake_vbrake", "name": "bicycle V-brakes", "decel": 4.2, "wheels": 0},
+	{"id": &"brake_mech_disc", "name": "mechanical disc brakes", "decel": 5.0, "wheels": 0},
+	{"id": &"brake_hydro_disc", "name": "hydraulic disc brakes", "decel": 5.8, "wheels": 0},
+	{"id": &"brake_moto", "name": "motorcycle disc brakes", "decel": 6.8, "wheels": 2},
+	{"id": &"brake_car", "name": "car disc brakes", "decel": 8.0, "wheels": 3},
+]
+## A bent axle costs this much extra to straighten at the saw bench.
+const AXLE_COST := 120
+## Headlight battery use and solar top-up, in % per second.
+const HEADLIGHT_DRAIN := 0.25
+const SOLAR_CHARGE := 0.4
+## Glass parts on the cart that shatter in a wreck, and what they become.
+const GLASS_PARTS := [&"chrome_mirror", &"cracked_mirror", &"jeep_mirrors", &"disco_ball", &"capiz_window"]
 ## Right tire pressure for each wheel set: bicycle, tricycle, motorcycle, car.
 const RATED_PSI := [40, 35, 30, 32]
 ## Vulcanizing shop prices.
@@ -147,6 +168,21 @@ var pile_sack: Array[Dictionary] = []
 var covered := false
 ## Cart condition, 0 to 100. Potholes and crashes wear it down.
 var condition := 100.0
+## Chassis width steps (chassis_level is the length).
+var width_level := 0
+## Index into BRAKES.
+var brake := 0
+var windshield := false
+var headlight := false
+var taillight := false
+## Karosa Battery charge (%) for the headlight.
+var cart_charge := 100.0
+var bent_axle := false
+## Your karosa's and team's names, registered once at the barangay hall.
+var karosa_name := ""
+var team_name := ""
+## Parts that came off in the Soapbox Derby, waiting at the home shelter.
+var wreck: Array[Dictionary] = []
 var money := START_MONEY
 var parade_day := DEFAULT_DAYS
 var day := 1
@@ -419,6 +455,10 @@ func buy_problem(scrap: ScrapDef) -> String:
 	var gear_problem := _gear_problem(scrap)
 	if gear_problem != "":
 		return gear_problem
+	if "brake" in scrap.tags and _brake_problem(scrap) != "":
+		return _brake_problem(scrap)
+	if "glass" in scrap.tags and glass_fitted(scrap.id):
+		return "That's already on your cart."
 	if is_full() and scrap != Catalog.BATTERY:
 		return "Backpack full! Make room first."
 	if money < scrap.price:
@@ -466,12 +506,13 @@ func paint(tint: Color) -> bool:
 
 
 func repair_needed() -> bool:
-	return condition < 99.5
+	return condition < 99.5 or bent_axle
 
 
-## Pesos for a full repair: P1 for every 2% of damage, nails and all.
+## Pesos for a full repair: P1 for every 2% of damage, nails and all, and
+## more to straighten a bent axle.
 func repair_cost() -> int:
-	return ceili((100.0 - condition) / (4.0 if garage else 2.0))
+	return ceili((100.0 - condition) / (4.0 if garage else 2.0)) + (AXLE_COST if bent_axle else 0)
 
 
 ## Repairs as much as you can pay for. Returns pesos spent.
@@ -480,6 +521,7 @@ func repair() -> int:
 	if money >= cost:
 		money -= cost
 		condition = 100.0
+		bent_axle = false
 		return cost
 	var spent := money
 	condition = minf(100.0, condition + spent * (4.0 if garage else 2.0))
@@ -504,6 +546,8 @@ func placement_problem(slot: SlotDef) -> String:
 		return "Hold %s anywhere on the cart to fit it." % Keys.hint("use")
 	if is_recyclable(item):
 		return "Sell bote, bakal and plastik at the junk shop."
+	if "shards" in item.scrap.tags:
+		return "Shattered glass won't go back on. Sell it to Mang Berto and buy new glass."
 	if licensed and slot.id in SOFA_SLOTS:
 		return "The passenger sofa is here."
 	if not grid.placement(slot.id).is_empty():
@@ -561,6 +605,12 @@ func upgrade_problem(item: Dictionary) -> String:
 		return "That steering wheel is already fitted." if steering == scrap.id else ""
 	if "gear" in scrap.tags:
 		return _gear_problem(scrap)
+	if "brake" in scrap.tags:
+		return _brake_problem(scrap)
+	if "glass" in scrap.tags:
+		if glass_fitted(scrap.id):
+			return "Your karosa already has a %s." % scrap.display_name
+		return ""
 	if "motor" in scrap.tags:
 		if motor == scrap.id and not motor_broken:
 			return "That motor is already fitted."
@@ -602,6 +652,11 @@ func fit_upgrade() -> bool:
 		motor_broken = false
 	elif "seal" in scrap.tags:
 		sealed = true
+	elif "brake" in scrap.tags:
+		_give_back(BRAKES[brake].id)
+		brake = brake_level_of(scrap.id)
+	elif "glass" in scrap.tags:
+		set(String(scrap.id), true)
 	elif "horn" in scrap.tags:
 		_give_back(horn)
 		horn = scrap.id
@@ -613,6 +668,10 @@ func fit_upgrade() -> bool:
 		_give_back(_wheel_id(wheel_level))
 		wheel_level = Catalog.wheel_level_of(scrap)
 		wheels_on = true
+		# Brakes made for bigger wheels come off smaller ones.
+		if BRAKES[brake].wheels > wheel_level:
+			_give_back(BRAKES[brake].id)
+			brake = 0
 		# New tires come at the right pressure.
 		tires = [1.0, 1.0, 1.0, 1.0]
 		punctured = [false, false, false, false]
@@ -685,11 +744,11 @@ func pay_pile_sack() -> Array[Dictionary]:
 ## Why the chassis can't be extended right now, or "" if it can.
 func extend_problem() -> String:
 	if chassis_level >= MAX_CHASSIS:
-		return "The chassis is as big as it goes. Any wider and it won't fit the streets."
+		return "The chassis is as long as it goes. Any longer and it won't take the corners."
 	if wheels_on:
-		return "Take the wheels off (hold %s) to extend the chassis." % Keys.key_name("wheels")
+		return "Take the wheels off (hold %s) to lengthen the chassis." % Keys.key_name("wheels")
 	if money < chassis_cost():
-		return "Extending the chassis costs PHP %d for wood and bolts. You have PHP %d." % [chassis_cost(), money]
+		return "Lengthening the chassis costs PHP %d for wood and bolts. You have PHP %d." % [chassis_cost(), money]
 	return ""
 
 
@@ -697,11 +756,140 @@ func chassis_cost() -> int:
 	return CHASSIS_COST[mini(chassis_level, MAX_CHASSIS - 1)]
 
 
+## Makes the chassis longer.
 func extend_chassis() -> bool:
 	if extend_problem() != "":
 		return false
 	money -= chassis_cost()
 	chassis_level += 1
+	return true
+
+
+func widen_problem() -> String:
+	if width_level >= MAX_WIDTH:
+		return "The chassis is as wide as it goes. Any wider and it won't fit the streets."
+	if wheels_on:
+		return "Take the wheels off (hold %s) to widen the chassis." % Keys.key_name("wheels")
+	if money < widen_cost():
+		return "Widening the chassis costs PHP %d for beams and a wider axle. You have PHP %d." % [widen_cost(), money]
+	return ""
+
+
+func widen_cost() -> int:
+	return WIDTH_COST[mini(width_level, MAX_WIDTH - 1)]
+
+
+func widen_chassis() -> bool:
+	if widen_problem() != "":
+		return false
+	money -= widen_cost()
+	width_level += 1
+	return true
+
+
+## Length and width in one number for the models: length + 10 x width.
+func size_code() -> int:
+	return chassis_level + 10 * width_level
+
+
+# --- Brakes, glass and the battery ---
+
+static func brake_level_of(id: StringName) -> int:
+	for i in BRAKES.size():
+		if BRAKES[i].id == id and id != &"":
+			return i
+	return -1
+
+
+func _brake_problem(scrap: ScrapDef) -> String:
+	var level := brake_level_of(scrap.id)
+	if level == brake:
+		return "Those brakes are already fitted."
+	var need: int = BRAKES[level].wheels
+	if wheel_level < need:
+		return "%s only fit %s wheels or bigger." % [scrap.display_name, Catalog.WHEEL_NAMES[need]]
+	return ""
+
+
+## How hard the brakes slow the cart (m/s2).
+func brake_decel() -> float:
+	return BRAKES[brake].decel
+
+
+func brake_name() -> String:
+	return BRAKES[brake].name
+
+
+func glass_fitted(id: StringName) -> bool:
+	return id in [&"windshield", &"headlight", &"taillight"] and bool(get(String(id)))
+
+
+## True when the headlight can shine: fitted, a battery, and some charge.
+func headlight_ready() -> bool:
+	return headlight and cart_battery and cart_charge > 0.0
+
+
+## Drains the battery while the headlight is on; the solar panel tops it up
+## in daylight. Returns false when the light goes out.
+func use_headlight(delta: float, on: bool, daylight: float) -> bool:
+	if solar_slot() != &"" and not solar_broken:
+		cart_charge = minf(cart_charge + SOLAR_CHARGE * daylight * delta, 100.0)
+	if on and headlight_ready():
+		cart_charge = maxf(cart_charge - HEADLIGHT_DRAIN * delta, 0.0)
+	return headlight_ready()
+
+
+## Hard landings and crashes in the derby shake loose decorations. They go
+## to the home shelter (`wreck`) to be picked up and drilled back on.
+## Returns the names of what fell off.
+func shake_loose(count: int, rng: RandomNumberGenerator) -> PackedStringArray:
+	var names: PackedStringArray = []
+	var loose := grid.chassis.slots.filter(func(s: SlotDef) -> bool: return s.socket != SlotDef.Socket.PANEL and not grid.placement(s.id).is_empty())
+	for k in mini(count, loose.size()):
+		var slot: SlotDef = loose.pop_at(rng.randi_range(0, loose.size() - 1))
+		var placed := grid.placement(slot.id)
+		names.append(placed.scrap.display_name)
+		wreck.append(_broken_if_glass(placed))
+		grid.remove(slot.id)
+	return names
+
+
+## The karosa broke into pieces: every part goes to the shelter, glass
+## shatters, the wheels come off and the axle is bent.
+func wreck_karosa() -> void:
+	for slot in grid.chassis.slots:
+		var placed := grid.placement(slot.id)
+		if not placed.is_empty():
+			wreck.append(_broken_if_glass(placed))
+			grid.remove(slot.id)
+	var shards := Catalog.find(&"shattered_glass")
+	for id: StringName in [&"windshield", &"headlight", &"taillight"]:
+		if glass_fitted(id):
+			set(String(id), false)
+			wreck.append({"scrap": shards, "state": SlotGrid.State.RAW, "tint": Color.WHITE})
+	wheels_on = false
+	bent_axle = true
+	condition = minf(condition, 15.0)
+	for i in 4:
+		if randf() < 0.5:
+			puncture(i)
+
+
+func _broken_if_glass(placed: Dictionary) -> Dictionary:
+	var item := {"scrap": placed.scrap, "state": placed.get("state", 0), "tint": placed.get("tint", Color.WHITE)}
+	if placed.scrap.id in GLASS_PARTS or "mirror" in placed.scrap.tags:
+		item = {"scrap": Catalog.find(&"broken_mirror"), "state": SlotGrid.State.RAW, "tint": Color.WHITE}
+	return item
+
+
+## Registers the karosa's and team's names. They're permanent.
+func register_names(karosa: String, team: String) -> bool:
+	karosa = karosa.strip_edges().substr(0, 24)
+	team = team.strip_edges().substr(0, 24)
+	if karosa_name != "" or karosa == "" or team == "":
+		return false
+	karosa_name = karosa
+	team_name = team
 	return true
 
 
@@ -804,9 +992,10 @@ func tire_pull() -> float:
 
 ## Everything the cart model needs besides the grid.
 func cart_look() -> Dictionary:
-	return {"size": chassis_level, "rims": rims, "tires": tires.duplicate(), "horn": horn != &"",
+	return {"size": size_code(), "rims": rims, "tires": tires.duplicate(), "horn": horn != &"",
 		"steering": steering, "motor": motor, "sofa": licensed, "plate": plate, "float": float_chassis, "gear": gear,
-		"battery": cart_battery, "horn_id": horn}
+		"battery": cart_battery, "horn_id": horn, "brake": brake, "windshield": windshield, "headlight": headlight,
+		"taillight": taillight, "name": karosa_name}
 
 
 # --- Gears ---
@@ -1087,6 +1276,9 @@ func advance(delta: float) -> bool:
 func sleep(passed_out := false, sheltered := false) -> void:
 	day = mini(day + 1, parade_day)
 	hour = LATE_WAKE_HOUR if passed_out else WAKE_HOUR
+	# The karosa battery charges at home overnight.
+	if not passed_out:
+		cart_charge = 100.0
 	dizzy = false
 	requests_done.clear()
 	market_sold = 0
@@ -1153,6 +1345,9 @@ func to_dict() -> Dictionary:
 		"market_sold": market_sold, "redeemed": Array(redeemed), "tutorial_pending": tutorial_pending,
 		"storage": storage.map(_item_to_dict), "storage_level": storage_level, "tanod_strikes": tanod_strikes,
 		"cart_battery": cart_battery, "parade_wins": parade_wins,
+		"width_level": width_level, "brake": brake, "windshield": windshield, "headlight": headlight, "taillight": taillight,
+		"cart_charge": cart_charge, "bent_axle": bent_axle, "karosa_name": karosa_name, "team_name": team_name,
+		"wreck": wreck.map(_item_to_dict),
 		"backpack": backpack.map(_item_to_dict), "placed": placed,
 		"sack": sack.map(func(item: Dictionary) -> Dictionary: return {"id": String(item.scrap.id), "kg": item.kg, "condition": item.condition}),
 	}
@@ -1212,6 +1407,18 @@ static func from_dict(d: Dictionary, chassis: ChassisDef) -> Workshop:
 	shop.tanod_strikes = maxi(int(d.get("tanod_strikes", 0)), 0)
 	shop.cart_battery = bool(d.get("cart_battery", false))
 	shop.parade_wins = maxi(int(d.get("parade_wins", 0)), 0)
+	# Older saves widened and lengthened together.
+	shop.width_level = clampi(int(d.get("width_level", mini(shop.chassis_level, MAX_WIDTH))), 0, MAX_WIDTH)
+	shop.brake = clampi(int(d.get("brake", 0)), 0, BRAKES.size() - 1)
+	for id: String in ["windshield", "headlight", "taillight", "bent_axle"]:
+		shop.set(id, bool(d.get(id, false)))
+	shop.cart_charge = clampf(float(d.get("cart_charge", 100.0)), 0.0, 100.0)
+	shop.karosa_name = str(d.get("karosa_name", ""))
+	shop.team_name = str(d.get("team_name", ""))
+	for entry: Dictionary in d.get("wreck", []):
+		var piece := _item_from_dict(entry)
+		if not piece.is_empty():
+			shop.wreck.append(piece)
 	for entry: Dictionary in d.get("backpack", []):
 		var item := _item_from_dict(entry)
 		if not item.is_empty() and not shop.is_full():

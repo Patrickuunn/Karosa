@@ -41,6 +41,8 @@ const VULCANIZER := Vector3(58, 0, -6.4)
 ## The permit window outside the barangay hall.
 const PERMIT_DESK := Vector3(-39.4, 0, -63.6)
 ## The daily requests board, beside the barangay hall.
+## The karosa registry desk, where you name your karosa and team.
+const REGISTRY := Vector3(-42.0, 0, -63.6)
 const REQUESTS_BOARD := Vector3(-45.0, 0, -63.2)
 ## Flood evacuees are dropped off in front of the barangay hall.
 const EVAC := Vector3(-31.0, 0.12, -64.6)
@@ -144,6 +146,7 @@ func _build(with_life: bool) -> void:
 	_street_furniture()
 	_permit_window()
 	_requests_board()
+	_registry_desk()
 	_junk_hills()
 	_depot()
 	_night_market()
@@ -382,6 +385,52 @@ func _ground_and_streets() -> void:
 			var r := rng.randf_range(0.5, 1.0)
 			_pothole(p, r)
 			bumps.append({"pos": p, "r": r, "kind": "pothole"})
+	_open_canals()
+
+
+## Open stretches of roadside canal where the grates are missing. A wheel
+## that drops in jolts the cart to a stop. They fill up when it rains.
+## (Their own random numbers, so the rest of the town stays where it was.)
+func _open_canals() -> void:
+	var canal_rng := RandomNumberGenerator.new()
+	canal_rng.seed = 7171
+	var keep_clear: Array[Vector3] = [CART_HOME, VULCANIZER, UPGRADE_SPOT, PERMIT_DESK, DEPOT, NIGHT_MARKET, REPAIR_STALL, PLAYER_START]
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.22, 0.3, 0.28, 0.9)
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.roughness = 0.1
+	water.metallic = 0.3
+	var tries := 0
+	var made := 0
+	while made < 9 and tries < 60:
+		tries += 1
+		var c: float = STREETS[canal_rng.randi() % 3]
+		var along := canal_rng.randf_range(-88, 88)
+		var side := -1.0 if canal_rng.randf() < 0.5 else 1.0
+		var x_axis := canal_rng.randf() < 0.5
+		var length := canal_rng.randf_range(5.0, 9.0)
+		if _near_crossing(along) or _near_crossing(along - length / 2.0) or _near_crossing(along + length / 2.0):
+			continue
+		var g := c + side * (ROAD_HALF - 0.45)
+		var p := Vector3(g, 0, along) if x_axis else Vector3(along, 0, g)
+		if keep_clear.any(func(q: Vector3) -> bool: return Vector2(q.x - p.x, q.z - p.z).length() < 16.0):
+			continue
+		if bumps.any(func(bump: Dictionary) -> bool: return bump.kind == "canal" and bump.pos.distance_to(p) < 20.0):
+			continue
+		var size := Vector3(0.9, 0.01, length) if x_axis else Vector3(length, 0.01, 0.9)
+		b.cube(p + Vector3(0, 0.04, 0), size, w("dirt"), Color(0.12, 0.11, 0.1))
+		b.cube(p + Vector3(0, 0.045, 0), Vector3(size.x - 0.1, 0.01, size.z - 0.1) if x_axis else Vector3(size.x - 0.1, 0.01, size.z - 0.1), water)
+		# Broken concrete lips along both edges.
+		for lip: float in [-0.5, 0.5]:
+			var lp := p + (Vector3(lip, 0.05, 0) if x_axis else Vector3(0, 0.05, lip))
+			b.cube(lp, Vector3(0.1, 0.06, length) if x_axis else Vector3(length, 0.06, 0.1), w("concrete"), Color(0.55, 0.55, 0.52))
+		# Some have a warning: a striped barrel at one end.
+		if made % 2 == 0:
+			var end := p + (Vector3(0, 0, length / 2.0 + 0.4) if x_axis else Vector3(length / 2.0 + 0.4, 0, 0))
+			b.cylinder(Transform3D(Basis(), end + Vector3(0, 0.45, 0)), 0.3, 0.3, 0.9, w("metal"), Color(0.95, 0.45, 0.1), 10)
+			b.cylinder(Transform3D(Basis(), end + Vector3(0, 0.55, 0)), 0.31, 0.31, 0.14, w("plain"), Color(0.97, 0.97, 0.95), 10)
+		bumps.append({"pos": p, "r": length / 2.0, "extent": Vector2(size.x, size.z) / 2.0, "kind": "canal"})
+		made += 1
 
 
 ## Stretches of a street between crossings, leaving `gap` clear around each.
@@ -561,6 +610,15 @@ func _permit_window() -> void:
 		lbox(xf, Vector3(x, 0.95, 0.2), Vector3(0.07, 1.4, 0.07), "metal", Color(0.3, 0.3, 0.3))
 	lbox(xf, Vector3(0, 2.3, 0.2), Vector3(2.0, 0.55, 0.07), "plain", Color(0.97, 0.95, 0.85))
 	sign_text(xf, Vector3(0, 2.58, 0.14), "PERMIT WINDOW\nKAROSA / PASSENGERS", 0.0028, Color(0.1, 0.2, 0.55), Color(1, 1, 1))
+
+
+func _registry_desk() -> void:
+	var xf := lot(REGISTRY, 0.0)
+	lbox(xf, Vector3.ZERO, Vector3(1.1, 0.95, 0.6), "wood", Color(0.6, 0.42, 0.25), true)
+	lbox(xf, Vector3(0, 0.95, 0), Vector3(1.2, 0.06, 0.7), "wood", Color(0.45, 0.3, 0.18))
+	lbox(xf, Vector3(0, 1.01, 0), Vector3(0.4, 0.015, 0.3), "plain", Color(0.98, 0.97, 0.92))
+	lbox(xf, Vector3(0, 1.9, 0.2), Vector3(1.3, 0.45, 0.07), "plain", Color(0.97, 0.95, 0.85))
+	sign_text(xf, Vector3(0, 1.9, 0.14), "KAROSA REGISTRY\nName your karosa", 0.0026, Color(0.55, 0.1, 0.1), Color(1, 1, 1))
 
 
 ## A corkboard beside the barangay hall with today's requests.
@@ -1030,6 +1088,10 @@ func store(xf: Transform3D, kind: String, title: String, wall: Color, awning: Co
 		lbox(xf, Vector3(3.9, 0, 4.2), Vector3(1.0, 0.8, 1.7), "wood", Color(0.45, 0.45, 0.5), true)
 		var gear_sign := sign_text(xf, Vector3(3.4, 1.3, 4.2), "GEARS", 0.004, Color(1, 0.85, 0.3))
 		gear_sign.rotation.y += PI / 2.0
+		# The brake rack along the other wall: rotors and calipers.
+		lbox(xf, Vector3(-4.1, 0, 4.2), Vector3(1.0, 0.8, 2.4), "wood", Color(0.45, 0.45, 0.5), true)
+		var brake_sign := sign_text(xf, Vector3(-3.6, 1.3, 4.2), "BRAKES", 0.004, Color(1, 0.85, 0.3))
+		brake_sign.rotation.y -= PI / 2.0
 		# Towers of tires and a rack of rims along the back wall.
 		for t in 4:
 			for k in 4 + t % 2:
@@ -1075,6 +1137,10 @@ func _shop_record(kind: String, xf: Transform3D, keeper: Vector3, keeper_yaw: fl
 	if kind == "wheels":
 		for z: float in [3.65, 4.2, 4.75]:
 			entry.gear_spots.append({"pos": xf * Vector3(3.9, 0.82, z), "yaw": yaw + PI / 2.0})
+	entry["brake_spots"] = []
+	if kind == "wheels":
+		for z: float in [3.3, 3.75, 4.2, 4.65, 5.1]:
+			entry.brake_spots.append({"pos": xf * Vector3(-4.1, 0.82, z), "yaw": yaw - PI / 2.0})
 	shops.append(entry)
 
 

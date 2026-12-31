@@ -89,7 +89,7 @@ func step(delta: float) -> void:
 		clear()
 		return
 	if riding:
-		riding.global_position = world.cart.to_global(MeshKit.passenger_seat(world.shop.wheels_on, world.shop.chassis_level))
+		riding.global_position = world.cart.to_global(MeshKit.passenger_seat(world.shop.wheels_on, world.shop.size_code()))
 		riding.rotation.y = world.cart.rotation.y
 		_risk(delta)
 		if world.driving and absf(world._cart_speed) < STOP_SPEED and Passengers._flat_distance(world.cart.global_position, Town.EVAC) < DROP_REACH:

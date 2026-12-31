@@ -13,6 +13,8 @@ func _init() -> void:
 		SaveGame.erase(n)
 	SaveGame.use_slot(0)
 	Sfx.music_enabled = false
+	# Other karosas on the streets are tested on their own (run_tests).
+	Traffic.enabled = false
 	RunState.reset()
 	Settings.load_once()
 	Keys.reset()
@@ -468,9 +470,11 @@ func _init() -> void:
 	shop.hour = 20.5
 	await _frames(40)
 	_check(world.sky.brownout and world.town.lamps.all(func(l: OmniLight3D) -> bool: return not l.visible), "brownout: every street lamp is dark")
+	# (A passenger waving you down would take over the arrow.)
+	world.passengers.clear()
 	_tap(KEY_H)
 	await _frames(3)
-	_check(world.hud.compass.visible and world.hud.compass_label.text.begins_with("Home"), "H shows an arrow home")
+	_check(world.hud.compass.visible and world.hud.compass_label.text.begins_with("Home"), "H shows an arrow home (%s, %s)" % [world.hud.compass_label.text, world.hud.compass.visible])
 	_check(world.hud.minimap.time_name == "Night" and world.hud.minimap.time_tint.b > world.hud.minimap.time_tint.r, "the map turns night-blue")
 	_check(world.sky.env.ambient_light_energy < 0.2, "nights are dark (ambient %.2f)" % world.sky.env.ambient_light_energy)
 	# A night scare.
@@ -822,11 +826,25 @@ func _menu_tests() -> void:
 	_check(not SaveGame.exists(1) and SaveGame.exists(0) and menu.find_child("Delete1", true, false) == null, "the extra save is deleted")
 	menu.find_child("Back", true, false).pressed.emit()
 	await _frames(2)
-	# A derby race with the default save's karosa.
+	# A derby race: sign the entry form with the default save's karosa.
+	var before_derby := SaveGame.read(0).duplicate(true)
 	menu.find_child("Derby", true, false).pressed.emit()
 	await _frames(10)
 	var race := current_scene
-	_check(race.name == "DerbyRun" and race.shop.part_count() >= Workshop.MIN_PARTS, "the derby uses the default save's karosa")
+	_check(race.name == "DerbyRun" and race.contract != null and race.find_child("Pick0", true, false) != null, "the derby opens with the entry form and a karosa to pick")
+	var sign_button: Button = race.find_child("Sign", true, false)
+	_check(sign_button.disabled, "you have to sign before racing")
+	var signature: LineEdit = race.find_child("Signature", true, false)
+	signature.text = "Juan"
+	signature.text_changed.emit("Juan")
+	_check(not sign_button.disabled, "signed: the button opens")
+	sign_button.pressed.emit()
+	await _frames(5)
+	_check(race.slot == 0 and race.shop.part_count() >= Workshop.MIN_PARTS and race._state == "intro", "the default save's karosa races; the rivals' runs play first")
+	await _frames(30)
+	race.skip_intro()
+	await _frames(3)
+	_check(race._state == "countdown" and race._crew.size() == 3, "skipped: your crew lines up to push")
 	var guard := 0
 	while not race.sim.finished and guard < 20000:
 		var c: Array = DerbySim.autopilot(race.sim)
@@ -834,14 +852,44 @@ func _menu_tests() -> void:
 		guard += 1
 	await _frames(200)
 	_check(race._results.visible and Settings.derby_best > 0.0, "derby results with your time (%.1f s)" % race.sim.total_time())
+	var after: Dictionary = SaveGame.read(0).shop
+	_check(float(after.condition) <= float(before_derby.shop.condition), "the karosa's condition goes home with it (%d%%)" % roundi(float(after.condition)))
+	# A wreck, with a copy of the karosa in another save: it breaks into pieces.
+	SaveGame.write(SaveGame.read(0), 2)
+	race.find_child("Race", true, false).pressed.emit()
+	await _frames(10)
+	race = current_scene
+	_check(race.find_child("Pick2", true, false) != null, "the entry form lists every save with a ready karosa")
+	race.sign_contract(2)
+	await _frames(3)
+	race.skip_intro()
+	await _frames(3)
+	race.race(1.0 / 60.0, 1.0, 0.0, 0.0)
+	var parts_before: int = race.shop.part_count()
+	race.sim.wrecked = true
+	race.sim.finished = true
+	race.race(1.0 / 60.0, 0.0, 0.0, 0.0)
+	await _frames(220)
+	var wrecked: Dictionary = SaveGame.read(2).shop
+	_check(race._state == "breakdown" and race._results.visible, "the karosa breaks apart: the breakdown sheet")
+	_check(wrecked.wreck.size() >= parts_before and not bool(wrecked.wheels_on) and bool(wrecked.bent_axle) and SaveGame.read(0).shop.placed.size() >= Workshop.MIN_PARTS,
+		"every part waits at that save's carport; the other save is untouched")
+	SaveGame.delete_slot(2)
 	race.find_child("Main", true, false).pressed.emit()
 	await _frames(10)
 	menu = current_scene
+	# Pretend two derby parts came loose: they wait by the carport.
+	var saved := SaveGame.read(0)
+	saved.shop.wreck = [{"id": "plywood", "state": 1, "tint": "ffffffff"}, {"id": "shattered_glass", "state": 0, "tint": "ffffffff"}]
+	SaveGame.write(saved, 0)
 	menu.find_child("Singleplayer", true, false).pressed.emit()
 	await _frames(3)
 	menu.find_child("Continue", true, false).pressed.emit()
 	await _frames(10)
 	_check(current_scene.name == "World" and SaveGame.slot == 0 and RunState.workshop.money >= 500, "continue the default save, with the code money")
+	var by_carport: Array = current_scene._dropped_root.get_children().filter(func(n: Node) -> bool:
+		return n.get_meta("scrap", null) is ScrapDef and (n as Node3D).global_position.distance_to(Town.CART_HOME) < 12.0)
+	_check(RunState.workshop.wreck.is_empty() and by_carport.size() >= 2, "parts from the derby wait by the carport (%d)" % by_carport.size())
 
 
 ## Folding the panels, the square minimap, the shelf at home and horns.

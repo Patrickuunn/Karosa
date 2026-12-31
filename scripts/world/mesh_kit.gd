@@ -587,6 +587,30 @@ static func scrap(data: ScrapDef, state: int = SlotGrid.State.RAW, tint := Color
 				root.add_child(cog)
 				_sprocket(cog, float(teeth[k]) / 300.0, floori(float(teeth[k]) / 3.0))
 			text(root, "%dT x %dT" % teeth, Vector3(0, 0.04, 0.0), 0.0012, Color(0.1, 0.1, 0.15), Vector3(0, PI, 0))
+		"brake_vbrake", "brake_mech_disc", "brake_hydro_disc", "brake_moto", "brake_car":
+			var level := Workshop.brake_level_of(data.id)
+			if level == 1:
+				for x: float in [-0.08, 0.08]:
+					box(root, Vector3(0.04, 0.24, 0.04), m.call("metal", Color(0.75, 0.75, 0.78)), Vector3(x, 0.12, 0), Vector3(0, 0, x * 2.0))
+					box(root, Vector3(0.05, 0.05, 0.09), m.call("plain", Color(0.1, 0.1, 0.1)), Vector3(x * 0.8, 0.08, 0))
+			else:
+				var size := 0.1 + 0.025 * level
+				tube(root, size, size, 0.02, m.call("metal", Color(0.8, 0.8, 0.82)), Vector3(0, size, 0), Vector3(PI / 2.0, 0, 0), 14)
+				tube(root, size * 0.35, size * 0.35, 0.03, m.call("metal", Color(0.3, 0.3, 0.32)), Vector3(0, size, 0), Vector3(PI / 2.0, 0, 0), 10)
+				box(root, Vector3(0.1, 0.08, 0.07), m.call("metal", Color(0.85, 0.15, 0.12) if level >= 4 else Color(0.25, 0.25, 0.28)), Vector3(0, size * 1.75, 0))
+		"windshield":
+			box(root, Vector3(0.7, 0.45, 0.02), m.call("plain", Color(0.7, 0.85, 0.95), 0.2), Vector3(0, 0.25, 0), Vector3(-0.2, 0, 0))
+			box(root, Vector3(0.74, 0.04, 0.04), m.call("metal", Color(0.22, 0.22, 0.25)), Vector3(0, 0.03, 0))
+		"headlight":
+			tube(root, 0.13, 0.11, 0.14, m.call("metal", Color(0.22, 0.22, 0.25)), Vector3(0, 0.14, 0), Vector3(PI / 2.0, 0, 0), 12)
+			tube(root, 0.11, 0.11, 0.02, m.call("plain", Color(1.0, 0.97, 0.8), 0.6), Vector3(0, 0.14, -0.075), Vector3(PI / 2.0, 0, 0), 12)
+		"taillight":
+			for x: float in [-0.12, 0.12]:
+				box(root, Vector3(0.18, 0.1, 0.05), m.call("plain", Color(0.8, 0.08, 0.05), 0.4), Vector3(x, 0.06, 0))
+		"shattered_glass":
+			for k in 7:
+				var a := TAU * k / 7.0
+				box(root, Vector3(0.12, 0.01, 0.07), m.call("plain", Color(0.75, 0.88, 0.95), 0.1), Vector3(cos(a) * 0.15, 0.01 + k * 0.004, sin(a) * 0.12), Vector3(0, a * 1.7, 0.1))
 		_:
 			box(root, Vector3(0.4, 0.4, 0.4), m.call("plain", Color.MAGENTA), Vector3(0, 0.2, 0))
 	return root
@@ -643,9 +667,10 @@ static func cargo_spot(i: int, count: int) -> Vector3:
 
 # --- Carts and floats ---
 
-## How much wider (x) and longer (y) an extended chassis is.
-static func chassis_scale(size_level: int) -> Vector2:
-	return Vector2(1.0 + 0.15 * size_level, 1.0 + 0.12 * size_level)
+## How much wider (x) and longer (y) an extended chassis is. `size` is
+## Workshop.size_code(): the length steps plus 10 x the width steps.
+static func chassis_scale(size: int) -> Vector2:
+	return Vector2(1.0 + 0.15 * floori(size / 10.0), 1.0 + 0.12 * (size % 10))
 
 
 static func wheel_radius(level: int) -> float:
@@ -896,6 +921,13 @@ static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0, covered := f
 	var licence: String = look.get("plate", "")
 	var plate := box(body, Vector3(0.7, 0.18, 0.03), Mats.obj("plain", Color(0.95, 0.85, 0.2) if licence == "" else Color(0.97, 0.97, 0.97)), Vector3(0, 0.55 + drop, -1.97 * s.y))
 	text(plate, "KAROSA" if licence == "" else licence, Vector3(0, 0, -0.02), 0.0025, Color(0.1, 0.15, 0.5) if licence == "" else Color(0.05, 0.4, 0.15), Vector3(0, PI, 0))
+	var karosa_name: String = look.get("name", "")
+	if karosa_name != "":
+		# The registered name, painted on boards along both sides.
+		for side: float in [-1.0, 1.0]:
+			var board := box(body, Vector3(0.03, 0.2, 1.3), Mats.obj("wood", Color(0.95, 0.88, 0.6)), Vector3(side * (DECK_W * s.x / 2.0 + 0.03), 0.6 + drop, 0.9 * s.y))
+			board.name = "NameBoard"
+			text(board, karosa_name.to_upper(), Vector3(side * 0.02, 0, 0), 0.0022, Color(0.55, 0.08, 0.1), Vector3(0, side * PI / 2.0, 0))
 	if look.get("sofa", false):
 		_sofa(body, deck_top, s.y)
 	basket(body, deck_top, s.y)
@@ -929,6 +961,7 @@ static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0, covered := f
 					running.add_child(mount)
 					mount.position = Vector3(x, r, z)
 				wheel(mount, Vector3.ZERO, wheel_level, rims, signf(x))
+				_brake_parts(mount, int(look.get("brake", 0)), r, signf(x))
 				squash_tire(mount, float(tires[index]) if index < tires.size() else 1.0)
 				index += 1
 			# Struts from the axle up to the deck.
@@ -947,6 +980,7 @@ static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0, covered := f
 				box(running, Vector3(0.4, 0.3, 0.2), Mats.obj("hollow_block", Color(0.8, 0.8, 0.78)), Vector3(x, 0.15, z))
 	if covered:
 		_shell(body, drop, wheels_on, s)
+	_glass(body, look, deck_top, drop, s)
 	_controls(body, root, deck_top, wheels_on, wheel_level, at.y, look.get("steering", &""))
 	var roofed := not grid.placement(&"panel_roof").is_empty()
 	var roof_z: Array[float] = []
@@ -985,6 +1019,73 @@ static func cart(grid: SlotGrid, wheels_on: bool, wheel_level := 0, covered := f
 				tube(body, 0.04, 0.04, corners.x * 2.0, bamboo, Vector3(0, top - 0.02, z), Vector3(0, 0, PI / 2.0))
 				box(body, Vector3(0.5, 0.05, 0.5), wood, Vector3(0, top + 0.06, z))
 	return root
+
+
+## Brakes on a wheel: V-brake pads on the rim, or a steel rotor with a
+## caliper on top (bigger and vented for motorcycle and car brakes).
+static func _brake_parts(mount: Node3D, level: int, r: float, side: float) -> void:
+	if level <= 0:
+		return
+	var dark := Mats.obj("metal", Color(0.2, 0.2, 0.22))
+	var steel := Mats.obj("metal", Color(0.78, 0.78, 0.8), 0.0)
+	if level == 1:
+		for z: float in [-0.08, 0.08]:
+			box(mount, Vector3(0.05, 0.08, 0.04), Mats.obj("plain", Color(0.1, 0.1, 0.1)), Vector3(0, r * 0.95, z))
+		box(mount, Vector3(0.04, 0.04, 0.24), dark, Vector3(0, r * 1.02, 0))
+		return
+	var size: float = r * [0.0, 0.0, 0.4, 0.45, 0.5, 0.55][level]
+	var rotor := tube(mount, size, size, 0.02, steel, Vector3(-side * 0.07, 0, 0), Vector3(0, 0, PI / 2.0), 14)
+	rotor.name = "Rotor"
+	var caliper := Color(0.85, 0.15, 0.12) if level >= 4 else Color(0.25, 0.25, 0.28)
+	box(mount, Vector3(0.07, 0.09, 0.12), Mats.obj("metal", caliper), Vector3(-side * 0.07, size * 0.85, 0))
+
+
+## A windshield in front of the driver, a headlight and red taillights.
+## The lamps have names so free roam can light them.
+static func _glass(body: Node3D, look: Dictionary, deck_top: float, drop: float, s: Vector2) -> void:
+	var frame := Mats.obj("metal", Color(0.22, 0.22, 0.25))
+	if look.get("windshield", false):
+		var pane := StandardMaterial3D.new()
+		pane.albedo_color = Color(0.7, 0.85, 0.95, 0.35)
+		pane.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		pane.roughness = 0.05
+		pane.metallic = 0.4
+		var shield := Node3D.new()
+		shield.name = "Windshield"
+		shield.position = Vector3(0, deck_top + 0.85, -0.98)
+		shield.rotation.x = -0.25
+		body.add_child(shield)
+		var w := 1.05 * s.x
+		box(shield, Vector3(w, 0.62, 0.02), pane, Vector3.ZERO)
+		for x: float in [-w / 2.0, w / 2.0]:
+			box(shield, Vector3(0.04, 0.66, 0.04), frame, Vector3(x, 0, 0))
+		for y: float in [-0.32, 0.32]:
+			box(shield, Vector3(w, 0.04, 0.04), frame, Vector3(0, y, 0))
+		for x: float in [-w / 2.0, w / 2.0]:
+			rod(body, Vector3(x, deck_top + 0.02, -1.08), shield.position + Vector3(x, -0.3, 0.05), 0.02, frame)
+	if look.get("headlight", false):
+		var lamp := Node3D.new()
+		lamp.name = "Headlight"
+		lamp.position = Vector3(0, 0.62 + drop, -1.99 * s.y - 0.08)
+		body.add_child(lamp)
+		tube(lamp, 0.13, 0.11, 0.14, frame, Vector3.ZERO, Vector3(PI / 2.0, 0, 0), 12)
+		var glass := Mats.obj("plain", Color(1.0, 0.97, 0.8), 0.6)
+		var lens := tube(lamp, 0.11, 0.11, 0.02, glass, Vector3(0, 0, -0.075), Vector3(PI / 2.0, 0, 0), 12)
+		lens.name = "Lens"
+		box(lamp, Vector3(0.05, 0.12, 0.05), frame, Vector3(0, -0.12, 0.02))
+	if look.get("taillight", false):
+		var red := StandardMaterial3D.new()
+		red.albedo_color = Color(0.7, 0.05, 0.05)
+		red.emission_enabled = true
+		red.emission = Color(1.0, 0.1, 0.05)
+		red.emission_energy_multiplier = 0.2
+		var tails := Node3D.new()
+		tails.name = "Taillights"
+		tails.set_meta("glow", red)
+		body.add_child(tails)
+		for x: float in [-0.78 * s.x, 0.78 * s.x]:
+			box(tails, Vector3(0.18, 0.1, 0.05), red, Vector3(x, 0.6 + drop, 1.99 * s.y + 0.03))
+			box(tails, Vector3(0.2, 0.12, 0.03), frame, Vector3(x, 0.6 + drop, 1.99 * s.y))
 
 
 ## The roofed float chassis: gold steel posts and a striped canopy roof

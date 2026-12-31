@@ -60,6 +60,7 @@ Generated from `data/scraps/`. Shops put out a random selection every morning, w
 | Old Barangay Sign | Decoration | wood, paper | PHP 35 |
 | Yero Roofing Sheet | Decoration / wall or roof | metal, panel | PHP 40 |
 | Chrome Side Mirror | Side mirror | mirror, metal, light | PHP 60 |
+| Windshield | Glass (upgrade), in front of the driver | glass | PHP 160 |
 
 ## Fiesta Supply & Electronics
 
@@ -81,7 +82,9 @@ Generated from `data/scraps/`. Shops put out a random selection every morning, w
 | Waterproof Solar Panel | Decoration | electric, metal, solar, waterproof | PHP 420 |
 | Rubber Seal Kit | Seal kit (upgrade) | seal | PHP 80 |
 | Torotot (party horn) | Horn (upgrade), no battery needed, always in stock | horn | PHP 25 |
-| Karosa Battery (12V) | Cart battery (upgrade), powers electric horns | cart_battery | PHP 180 |
+| Karosa Battery (12V) | Cart battery (upgrade), powers electric horns, the headlight and taillights | cart_battery | PHP 180 |
+| Headlight | Glass (upgrade). T while riding switches it on. Needs the battery; charges overnight at home or from a solar panel in daylight | glass, electric | PHP 140 |
+| Taillights | Glass (upgrade). Glow when you brake. Needs the battery | glass, electric | PHP 70 |
 
 ## Dangwa Flower Shop
 
@@ -125,6 +128,20 @@ Generated from `data/scraps/`. Shops put out a random selection every morning, w
 
 The cart starts with 28T x 20T. Top speed +12%, +25% and +40%; push-off 7%, 14% and 22% weaker.
 
+### Brake rack (always one of each, any order)
+
+A fixed gear has no brakes: you slow it with your knees (2.4 m/s2 downhill). Brakes show as pads or rotors on the wheels.
+
+| Item | Slows (m/s2) | Needs | Price |
+|---|---|---|---|
+| V-Brakes (bicycle) | 4.2 | any wheels | PHP 90 |
+| Mechanical Disc Brakes | 5.0 | any wheels | PHP 220 |
+| Hydraulic Disc Brakes | 5.8 | any wheels | PHP 400 |
+| Motorcycle Disc Brakes | 6.8 | motorcycle or car wheels | PHP 650 |
+| Car Disc Brakes | 8.0 | car wheels | PHP 950 |
+
+On flat streets you also drag your feet (+1.5). Brakes can't stop harder than the tires grip.
+
 ## Services and goals
 
 | What | Where | Cost or pay |
@@ -139,6 +156,17 @@ The cart starts with 28T x 20T. Top speed +12%, +25% and +40%; push-off 7%, 14% 
 | Storage shelf: 6 slots, then 10 / 15 / 20 | Inside your house | Free, then PHP 150 / 300 / 500 |
 | Tanod fine | Caught after curfew | Warning, then PHP 50 / 100 / 150 / 200 / 250 (resets each fiesta) |
 | Roofed float chassis | Savings board at home | PHP 3000 |
+| Longer chassis (3 steps) | Bare hands at the cart, wheels off, hold E | PHP 80 / 150 / 300 |
+| Wider chassis (2 steps) | Bare hands at the cart, wheels off, hold R | PHP 150 / 300 |
+| Straighten a bent axle | Saw bench (with the repair) | PHP 120 extra |
+| Karosa registry: name your karosa and team | Desk beside the barangay hall permit window | Free, permanent |
+
+## From the Soapbox Derby
+
+| Item | What | Sells for |
+|---|---|---|
+| Shattered Glass | What a windshield, headlight or taillights become in a wreck. Can't go back on | PHP 4 |
+| Broken Mirror | What mirrors, the disco ball and capiz windows become in a wreck | as before |
 
 ## Cart spots
 

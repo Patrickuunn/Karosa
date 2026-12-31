@@ -112,19 +112,19 @@ func _build_ui() -> void:
 	column.add_child(single)
 	single.grab_focus.call_deferred()
 	column.add_child(fiesta_button("Multiplayer   (locked: coming soon)", true))
-	# The derby opens once the default save has a parade-ready karosa.
+	# The derby opens once any save has a parade-ready karosa.
 	var derby_open := SaveGame.derby_ready()
 	var derby := fiesta_button("Soapbox Derby" if derby_open else "Soapbox Derby   (locked)", not derby_open)
 	derby.name = "Derby"
-	derby.tooltip_text = "Race your default save's karosa downhill." if derby_open else \
-		"Unlocks when your default save has a karosa ready for the parade: wheels on and at least %d parts." % Workshop.MIN_PARTS
+	derby.tooltip_text = "Pick one of your saves' karosas and race it downhill." if derby_open else \
+		"Unlocks when one of your saves has a karosa ready for the parade: wheels on and at least %d parts." % Workshop.MIN_PARTS
 	derby.pressed.connect(func() -> void:
 		Sfx.play("click")
 		get_tree().change_scene_to_file("res://scenes/derby/derby_run.tscn"))
 	column.add_child(derby)
 	if not derby_open:
 		var why := Hud.outlined(Label.new(), 14)
-		why.text = "Soapbox Derby unlocks when your default save has a parade-ready karosa\n(wheels on and at least %d parts)." % Workshop.MIN_PARTS
+		why.text = "Soapbox Derby unlocks when one of your saves has a parade-ready karosa\n(wheels on and at least %d parts)." % Workshop.MIN_PARTS
 		why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		why.modulate = Color(1, 1, 1, 0.8)
 		column.add_child(why)
@@ -214,7 +214,7 @@ func _fill_saves(panel: PanelContainer) -> void:
 			erase.name = "Delete%d" % n
 			erase.custom_minimum_size = Vector2(130, 50)
 			erase.add_theme_font_size_override("font_size", 17)
-			erase.tooltip_text = "The default save can't be deleted (the Soapbox Derby uses its karosa). Restart it from the pause menu instead." if n == 0 else "Delete this save"
+			erase.tooltip_text = "The default save can't be deleted. Restart it from the pause menu instead." if n == 0 else "Delete this save"
 			erase.pressed.connect(_confirm_delete.bind(panel, n))
 			save_row.add_child(erase)
 	var free := SaveGame.free_slot()
@@ -231,7 +231,7 @@ func _fill_saves(panel: PanelContainer) -> void:
 	box.add_child(slider)
 	var where := ""
 	if free == 0:
-		where = "\nThis will be your default save. It can't be deleted, and the Soapbox Derby uses its karosa."
+		where = "\nThis will be your default save. It can't be deleted."
 	elif free > 0:
 		where = "\nThis new game goes in %s (your default save stays as it is)." % SaveGame.slot_name(free)
 	else:

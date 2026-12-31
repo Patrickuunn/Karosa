@@ -53,7 +53,7 @@ Press **O** in game to see every key. All keys can be changed in **Controls** (m
 | WASD, Shift, Space | Walk, run, jump |
 | Mouse or arrow keys | Look |
 | E | Pick up, buy, sell, sleep. Hold to saw, paint, drill or repair |
-| R (hold) | Unscrew the part you aim at |
+| R (hold) | Unscrew the part you aim at. With the wheels off and bare hands: widen the chassis (E lengthens it) |
 | F (hold) | Take the wheels off or put them back |
 | G | Ride the cart, or get off it |
 | Q | Drop the held item |
@@ -63,7 +63,7 @@ Press **O** in game to see every key. All keys can be changed in **Controls** (m
 | O | Show key binds |
 | P | Skip to parade day (needs wheels and 3 parts) |
 | U | Unstuck: moves you to clear ground and brings your karosa if it's far away or stuck (press twice: you and the cart go home) |
-| T | Flashlight: in your hand on foot, clipped to the steering column while riding |
+| T | Flashlight: in your hand on foot, clipped to the steering column while riding. With a headlight fitted, T while riding works the headlight |
 | H | Arrow pointing home |
 | Space (riding) | Horn, once you've fitted one |
 | C (riding) | Camera: behind the cart or first person from the seat |
@@ -73,6 +73,8 @@ Press **O** in game to see every key. All keys can be changed in **Controls** (m
 | Esc | Pause: Resume, Controls, Settings, Save game, Unstuck, Restart, Main menu |
 
 In the parade: W/S speed, A/D steer, Z/X crew lean, Space perform for the judges, C camera (chase, first person, high, side, front), hold right mouse to look around, mouse wheel to zoom, Esc pause. First person is the same seat view as riding in free roam: the mouse turns your head.
+
+Soapbox Derby: sign the entry form (pick which save's karosa races), watch the rivals' runs (click or Space skips), hold W while your crew pushes, then A/D steer and S brake. C camera, Esc pause.
 
 The music goes quiet in the pause menu and during fades to black.
 
@@ -96,5 +98,7 @@ Fonts in `assets/fonts`: Luckiest Guy and Permanent Marker (Apache License 2.0),
 - `scripts/core/sfx.gd`: sound effects and music made in code. Swap in Audacity exports here.
 - `scripts/world/world.gd`: first-person free roam, shops, cart driving.
 - `scripts/core/keys.gd`, `scripts/core/settings.gd`: rebindable keys and saved settings.
-- `scripts/parade/`: parade rules (`parade_sim.gd`), scene, and crowd.
+- `scripts/parade/`: parade rules (`parade_sim.gd`), scene, crowd and rival barangay names (`rival_names.gd`).
+- `scripts/world/traffic.gd`: other karosas on the streets, with right of way at crossings.
+- `scripts/derby/`: Soapbox Derby rules (`derby_sim.gd`: courses, ramps, landings) and scene (`derby_run.gd`: entry form, intro, wreck).
 - `data/`: chassis, scraps and synergies as `.tres` files you can edit in the Godot inspector.

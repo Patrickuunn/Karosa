@@ -217,8 +217,58 @@ func _init() -> void:
 	_check(big.extend_problem().begins_with("Take the wheels off"), "the chassis only extends with the wheels off")
 	big.wheels_on = false
 	_check(big.extend_chassis() and big.extend_chassis() and big.chassis_level == 2 and big.money == 770, "extend twice for PHP 80 and 150")
-	_check(not big.extend_chassis() and big.extend_problem().contains("won't fit the streets"), "and no more, so it fits the streets")
-	_check(MeshKit.chassis_scale(Workshop.MAX_CHASSIS).x * 2.3 < 3.2, "the biggest cart is under 3.2 m wide (a street is 9 m)")
+	_check(big.extend_chassis() and big.chassis_level == 3 and big.money == 470, "a third, longer step for PHP 300")
+	_check(not big.extend_chassis() and big.extend_problem().contains("as long as it goes"), "and no longer, so it takes the corners")
+	_check(big.widen_chassis() and big.widen_chassis() and big.width_level == 2 and big.money == 20, "widen twice for PHP 150 and 300")
+	_check(not big.widen_chassis() and big.widen_problem().contains("won't fit the streets"), "and no wider, so it fits the streets")
+	var widest := MeshKit.chassis_scale(big.size_code())
+	_check(widest.x * 2.3 < 3.2 and widest.y * 4.3 < 6.0, "the biggest cart is under 3.2 m wide and 6 m long (%.1f x %.1f)" % [widest.x * 2.3, widest.y * 4.3])
+	_check(MeshKit.chassis_scale(12).is_equal_approx(Vector2(1.15, 1.24)), "size code: length 2, width 1")
+	var old_save := Workshop.from_dict({"chassis_level": 2}, chassis)
+	_check(old_save.width_level == 2 and old_save.size_code() == 22, "older saves keep their wider, longer chassis")
+
+	# Brakes, glass and the headlight.
+	var rig := Workshop.new(SlotGrid.new(chassis))
+	rig.money = 5000
+	_check(rig.brake == 0 and rig.brake_name().contains("knees"), "a new karosa brakes with your knees (fixed gear)")
+	var car_brake := Catalog.find(&"brake_car")
+	_check(rig.buy_problem(car_brake).contains("car wheels"), "car brakes need car wheels")
+	var disc := Catalog.find(&"brake_hydro_disc")
+	_check(rig.buy(disc), "buy hydraulic disc brakes")
+	rig.select(rig.backpack.size() - 1)
+	_check(rig.fit_upgrade() and rig.brake == 3 and rig.brake_decel() > Workshop.BRAKES[0].decel, "fitted: they stop harder than your knees")
+	for id: StringName in [&"headlight", &"taillight", &"windshield"]:
+		var glass := Catalog.find(id)
+		rig.money += glass.price
+		rig.buy(glass)
+		rig.select(rig.backpack.size() - 1)
+		rig.fit_upgrade()
+	_check(rig.headlight and rig.taillight and rig.windshield and not rig.headlight_ready(), "glass fitted; the headlight needs a battery")
+	rig.cart_battery = true
+	_check(rig.headlight_ready() and not rig.use_headlight(500.0, true, 0.0), "with a battery it shines until the charge runs out")
+	rig.sleep()
+	_check(rig.cart_charge == 100.0, "the battery charges at home overnight")
+	var lit_cart := MeshKit.cart(rig.grid, true, 0, false, rig.cart_look())
+	_check(lit_cart.find_child("Headlight", true, false) != null and lit_cart.find_child("Taillights", true, false) != null and lit_cart.find_child("Windshield", true, false) != null
+		and lit_cart.find_child("Rotor", true, false) != null, "the model shows the headlight, taillights, windshield and brake rotors")
+	lit_cart.free()
+
+	# Derby damage goes to the save: loose parts and a wreck.
+	var crash := Workshop.new(SlotGrid.new(chassis))
+	crash.grid.place(&"front", flower, SlotGrid.State.TRIMMED)
+	crash.grid.place(&"panel_left_front", Catalog.find(&"plywood"), SlotGrid.State.TRIMMED)
+	crash.grid.place(&"tail", Catalog.find(&"chrome_mirror"), SlotGrid.State.TRIMMED)
+	crash.windshield = true
+	var shake_rng := RandomNumberGenerator.new()
+	_check(crash.shake_loose(1, shake_rng).size() == 1 and crash.wreck.size() == 1 and crash.part_count() == 2, "a hard landing shakes one part loose")
+	crash.wreck_karosa()
+	_check(crash.part_count() == 0 and not crash.wheels_on and crash.bent_axle and not crash.windshield, "a wreck: every part off, wheels off, axle bent")
+	var shards := crash.wreck.filter(func(item: Dictionary) -> bool: return item.scrap.id in [&"broken_mirror", &"shattered_glass"]).size()
+	_check(crash.wreck.size() == 4 and shards >= 2, "everything waits at the shelter, the glass shattered (%d pieces)" % crash.wreck.size())
+	var crash_copy := Workshop.from_dict(JSON.parse_string(JSON.stringify(crash.to_dict())), chassis)
+	_check(crash_copy.wreck.size() == 4 and crash_copy.bent_axle, "the wreck is saved")
+	_check(crash.repair_cost() >= Workshop.AXLE_COST, "straightening the axle costs extra")
+	_check(crash.register_names("Bituin", "Team Araw") and not crash.register_names("Other", "Name") and crash.karosa_name == "Bituin", "karosa and team names are permanent")
 
 	# Saving and loading.
 	garage.grid.place(&"front", flower, SlotGrid.State.PAINTED_LIT, Color.RED)
@@ -491,6 +541,97 @@ func _new_feature_tests(chassis: ChassisDef) -> void:
 	_check(times.careless.bales_hit > 0 and times.careless.total_time() > times.light.total_time(), "not braking for bends ends in the hay bales")
 	_check(times.flat.total_time() > times.light.total_time(), "a flat tire slows you down")
 	_check(DerbySim.rival_times().size() == 3, "three rival barangays")
+	var course_a := DerbySim.new({}, 11)
+	var course_b := DerbySim.new({}, 12)
+	_check(course_a.route.length != course_b.route.length or course_a.features != course_b.features, "every derby draws a new course")
+	var kinds := {}
+	for f: Dictionary in course_a.features:
+		kinds[f.kind] = true
+	_check(kinds.has("ramp") and kinds.has("drop") and kinds.has("obstacle"), "courses have ramps, a drop and obstacles to swerve round")
+	_check(times.light.jumps >= 2 and times.light.hardest_landing < DerbySim.BAD_LANDING, "braking before ramps lands softly (%.1f m/s)" % times.light.hardest_landing)
+	# Full speed off a ramp: a hard landing; on a bent axle, a wreck.
+	var wild := DerbySim.new({"mass": 200.0}, 11)
+	var ramp: Dictionary = wild.features.filter(func(f: Dictionary) -> bool: return f.kind == "ramp")[0]
+	wild.s = ramp.s - 3.0
+	wild.speed = 17.0
+	wild.y = wild.ground_at(wild.s)
+	wild.vy = -wild.slope_at(wild.s) * wild.speed
+	var steps := 0
+	while steps < 600 and (wild.jumps == 0 or wild.airborne):
+		wild.step(1.0 / 60.0, 0.0, 0.0, 0.0)
+		steps += 1
+	_check(wild.jumps == 1 and wild.hardest_landing >= DerbySim.BAD_LANDING and wild.parts_lost >= 1, "17 m/s off a ramp: a bad landing shakes a part loose (%.1f m/s)" % wild.hardest_landing)
+	var bent := DerbySim.new({"mass": 200.0, "bent_axle": true}, 11)
+	bent.s = ramp.s - 3.0
+	bent.speed = 17.0
+	bent.y = bent.ground_at(bent.s)
+	bent.vy = -bent.slope_at(bent.s) * bent.speed
+	steps = 0
+	while steps < 600 and not bent.finished:
+		bent.step(1.0 / 60.0, 0.0, 0.0, 0.0)
+		steps += 1
+	_check(bent.wrecked, "the same landing on a bent axle breaks the karosa apart")
+	var stopper := DerbySim.new({"brake": 5}, 3)
+	var knees := DerbySim.new({"brake": 0}, 3)
+	for race_sim: DerbySim in [stopper, knees]:
+		race_sim.s = 30.0
+		race_sim.speed = 15.0
+		race_sim.y = race_sim.ground_at(30.0)
+		race_sim.vy = -race_sim.slope_at(30.0) * 15.0
+		for k in 60:
+			race_sim.step(1.0 / 60.0, 0.0, 1.0, 0.0)
+	_check(stopper.speed < knees.speed - 2.0, "car brakes stop much harder than your knees (%.1f vs %.1f m/s)" % [stopper.speed, knees.speed])
+	var names := RivalNames.pick(4, 5)
+	_check(names.size() == 4 and not names.has("SAN ROQUE") and not names.has("KAROSA") and RivalNames.pick(4, 5) == names and RivalNames.pick(4, 6) != names,
+		"rival barangays get made-up names, new each fiesta (%s)" % ", ".join(names))
+
+	# Other karosas on the streets: right-hand lane, one at a time through crossings.
+	var traffic := Traffic.new()
+	traffic.setup()
+	_check(traffic.cars.size() == Traffic.COUNT and traffic.nodes.size() == 21, "%d karosas on a street graph of 9 crossings and 12 street ends" % traffic.cars.size())
+	var crossed := 0
+	var overlap := false
+	var min_gap := INF
+	var last_to: Array[int] = []
+	for car: Dictionary in traffic.cars:
+		last_to.append(car.to)
+	for k in 60 * 120:
+		traffic.step(1.0 / 60.0)
+		var inside := {}
+		for car: Dictionary in traffic.cars:
+			if car.state == "turn" and not traffic.nodes[car.to].end:
+				if inside.has(car.to):
+					overlap = true
+				inside[car.to] = true
+		for i in traffic.cars.size():
+			if traffic.cars[i].to != last_to[i]:
+				crossed += 1
+				last_to[i] = traffic.cars[i].to
+			for j in range(i + 1, traffic.cars.size()):
+				min_gap = minf(min_gap, traffic.position_of(i).distance_to(traffic.position_of(j)))
+	_check(crossed > 20 and not overlap, "two minutes: %d turns and crossings, never two karosas in a crossing at once" % crossed)
+	_check(min_gap > 2.0, "they keep apart (closest %.1f m)" % min_gap)
+	# Two arriving together: the one on the right goes first.
+	var a_car: Dictionary = traffic.cars[0]
+	var b_car: Dictionary = traffic.cars[1]
+	for car: Dictionary in traffic.cars:
+		car.state = "lane"
+		car.to = 0
+		car.from = 0
+	traffic.busy[4] = -1
+	a_car.state = "wait"
+	a_car.from = 1
+	a_car.to = 4
+	a_car.arrived = 10.0
+	b_car.state = "wait"
+	b_car.from = 3
+	b_car.to = 4
+	b_car.arrived = 10.2
+	var a_dir: Vector3 = (traffic.nodes[4].pos - traffic.nodes[1].pos).normalized()
+	var b_dir: Vector3 = (traffic.nodes[4].pos - traffic.nodes[3].pos).normalized()
+	var b_on_right := a_dir.cross(b_dir).y > 0.5
+	_check(traffic._may_go(1) == b_on_right and traffic._may_go(0) != b_on_right, "arriving together, the karosa on the right has the right of way")
+	traffic.free()
 	# Parade with a flat tire: slower, pulls to one side, and it stays flat.
 	var layout := Town.parade_layout()
 	var grid := SlotGrid.new(chassis)
