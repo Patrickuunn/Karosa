@@ -152,6 +152,8 @@ func _setup(seed_value: int, lap_count: int, map_id: String, rival_count: int) -
 		sky.queue_free()
 	Maps.use(map_id)
 	sim = RaceSim.new(seed_value, lap_count)
+	# Your karosa decides the class; every rival races in the same one.
+	sim.race_class = "ebike" if shop.motor_power() else "pedal"
 	town = Town.build(self, false, 0)
 	sky = DayNight.new()
 	sky.lamps = town.lamps
@@ -184,7 +186,7 @@ func _setup(seed_value: int, lap_count: int, map_id: String, rival_count: int) -
 	_clock = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	Sfx.cue("cutscene", -2.0)
-	_big.text = "%s\n%s  -  %d laps  -  %s" % [Maps.info().name, sim.circuit_name(), sim.laps, sim.weather_name()]
+	_big.text = "%s\n%s  -  %d laps  -  %s\n%s" % [Maps.info().name, sim.circuit_name(), sim.laps, sim.weather_name(), RaceSim.CLASSES[sim.race_class].name]
 
 
 # --- Building ---
@@ -604,7 +606,7 @@ func _update_ui() -> void:
 	if sim.racers.is_empty():
 		return
 	var me: Dictionary = sim.racers[0]
-	_readout.text = "KAROSA GRAND PRIX\nLap %d / %d   Place %d / %d\nTime %s\nSpeed %d km/h\nWeather: %s\nView: %s (%s)" % [sim.lap_of(0), sim.laps,
+	_readout.text = RaceSim.CLASSES[sim.race_class].name.to_upper() + "\nLap %d / %d   Place %d / %d\nTime %s\nSpeed %d km/h\nWeather: %s\nView: %s (%s)" % [sim.lap_of(0), sim.laps,
 		sim.place_of(0), sim.racers.size(), _time_text(sim.elapsed), roundi(me.speed * 3.6), sim.weather_name(), VIEWS[_view], Keys.key_name("camera")]
 	var lines := PackedStringArray()
 	for e: Dictionary in me.events:

@@ -29,6 +29,7 @@ const ACTIONS := [
 	["camera", "Change camera (riding and parade)", KEY_C],
 	["tutorial_skip", "Skip the whole tutorial", KEY_BACKSPACE],
 	["panels", "Fold / open the info panels", KEY_TAB],
+	["photo", "Photo mode (free camera, take pictures)", KEY_K],
 ]
 ## Actions that may share a key because they are never used at the same time.
 const SHARED := [["jump", "perform"]]

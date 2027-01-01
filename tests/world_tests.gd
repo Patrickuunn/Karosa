@@ -972,6 +972,20 @@ func _batch_four(world: Node, shop: Workshop) -> void:
 	touch._selected = "use"
 	touch._resize(0.3)
 	_check(absf(float(Settings.touch_layout.use[2]) - 1.3) < 0.01 and touch._edit_bar.visible, "the layout editor resizes a button")
+	# Photo mode: K freezes the game, a free camera, Enter saves a picture.
+	var photo := PhotoMode.instance if PhotoMode.instance else PhotoMode.new()
+	if photo.get_parent() == null:
+		root.add_child(photo)
+		await _frames(2)
+	photo.enter()
+	await _frames(2)
+	_check(photo.active and paused and photo.camera.current and not world.hud.visible, "photo mode: frozen, free camera, HUD hidden")
+	await photo.take_photo()
+	# (Headless tests have no picture to save, so only the file name is checked.)
+	_check(PhotoMode.last_photo.begins_with("user://photos/karosa_"), "a photo is taken (%s)" % PhotoMode.last_photo)
+	photo.leave()
+	await _frames(2)
+	_check(not photo.active and not paused and world.hud.visible, "leaving photo mode: back to the game")
 	touch._reset_layout()
 	touch._set_editing(false)
 	Settings.touch = false

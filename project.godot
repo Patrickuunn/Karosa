@@ -10,6 +10,7 @@ config/features=PackedStringArray("4.8", "GL Compatibility")
 [autoload]
 
 TouchLayer="*res://scripts/core/touch_controls.gd"
+PhotoLayer="*res://scripts/core/photo_mode.gd"
 
 [display]
 

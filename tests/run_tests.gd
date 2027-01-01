@@ -678,7 +678,8 @@ func _new_feature_tests(chassis: ChassisDef) -> void:
 	for h: Dictionary in gp.hazards:
 		kinds_gp[h.kind] = true
 	_check(gp.all_done() and gp.racers.all(func(r: Dictionary) -> bool: return r.time > 30.0), "everyone finishes 2 laps of %s (%.0f s for the winner, %s)" % [gp.circuit_name(), gp.racers[gp.order()[0]].time, gp.weather_name()])
-	_check(gp.order()[0] == 0, "the motorcycle-wheeled karosa with fast gears wins")
+	var times_gp: Array = gp.racers.map(func(r: Dictionary) -> float: return r.time)
+	_check(times_gp.max() < times_gp.min() * 1.15, "one class: everyone finishes within 15%% of the winner (%.0f-%.0f s)" % [times_gp.min(), times_gp.max()])
 	_check(kinds_gp.has("pothole") and kinds_gp.size() >= 4, "the street has potholes, manholes, grates, plates or broken road (%s)" % ", ".join(kinds_gp.keys()))
 	var weathers := {}
 	for n in 12:

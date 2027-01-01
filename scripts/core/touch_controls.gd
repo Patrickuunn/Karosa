@@ -15,13 +15,13 @@ const BUTTONS := [
 	["wheels", "F\nWheels", "wheels"], ["drop", "Q\nDrop", "drop"], ["run", "Run", "run"], ["flashlight", "T\nLight", "flashlight"],
 	["camera", "C\nCam", "camera"], ["map", "M\nMap", "map"], ["hands", "B\nHands", "hands"], ["next", "Item\n>", ""],
 	["lean_left", "Z\nLean", "lean_left"], ["lean_right", "X\nLean", "lean_right"], ["pause", "II", ""],
-	["skip", "Skip", "tutorial_skip"], ["guide", "H\nHome", "guide"], ["parade", "P\nParade", "skip"],
+	["skip", "Skip", "tutorial_skip"], ["photo", "Photo", "photo"], ["guide", "H\nHome", "guide"], ["parade", "P\nParade", "skip"],
 ]
 const DEFAULTS := {
 	"stick": [0.13, 0.72, 1.0], "use": [0.9, 0.62, 1.0], "jump": [0.9, 0.82, 1.0], "ride": [0.79, 0.82, 1.0], "unscrew": [0.79, 0.62, 0.9],
 	"wheels": [0.68, 0.82, 0.9], "drop": [0.68, 0.62, 0.9], "run": [0.25, 0.9, 0.9], "flashlight": [0.95, 0.42, 0.8], "camera": [0.86, 0.42, 0.8],
 	"map": [0.95, 0.24, 0.8], "hands": [0.77, 0.42, 0.8], "next": [0.86, 0.24, 0.8], "lean_left": [0.04, 0.42, 0.8], "lean_right": [0.12, 0.42, 0.8],
-	"pause": [0.5, 0.06, 0.8], "skip": [0.62, 0.06, 0.8], "guide": [0.38, 0.06, 0.8], "parade": [0.27, 0.06, 0.8],
+	"pause": [0.5, 0.06, 0.8], "skip": [0.62, 0.06, 0.8], "guide": [0.38, 0.06, 0.8], "parade": [0.27, 0.06, 0.8], "photo": [0.73, 0.06, 0.8],
 }
 const BASE_SIZE := 86.0
 const STICK_SIZE := 220.0
